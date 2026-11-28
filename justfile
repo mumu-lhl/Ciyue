@@ -28,3 +28,6 @@ generate-changelog version:
 test-links:
     uv run --with playwright playwright install chromium
     uv run --with playwright python test/browser/dictionary_entry_links_test.py
+
+screenshots device="":
+    ./tools/capture_screenshots.sh {{device}}

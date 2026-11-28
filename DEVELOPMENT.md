@@ -34,6 +34,9 @@ The project uses `justfile` to manage common development tasks.
 | **Migrations** | `just make-migrations` | Generates database migrations using Drift. |
 | **Icons** | `just icon` | Generates app launcher icons. |
 | **Count Code** | `just count-codes` | Counts lines of code excluding generated files. |
+| **Screenshots** | `just screenshots` | Captures Linux desktop screenshots using disposable sample data. |
+
+The screenshot recipe requires Linux, `xvfb-run`, `xdotool`, and ImageMagick's `import` command. It runs a 420×800 desktop window inside an isolated X server and uses temporary XDG data/config directories; it does not use the current user's dictionaries or settings. The English and Simplified Chinese screenshots are staged before replacing `metadata/{en-US,zh-CN}/images/phoneScreenshots/`. Android capture is not supported by this recipe.
 
 ### Standard Flutter Commands
 *   **Run:** `flutter run`

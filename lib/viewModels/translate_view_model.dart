@@ -43,6 +43,15 @@ String resolveTranslateTargetDefault() {
 }
 
 class AiTranslateViewModel extends ChangeNotifier {
+  @visibleForTesting
+  static Future<TranslationResult> Function({
+    required String sourceId,
+    required String text,
+    required String sourceLanguage,
+    required String targetLanguage,
+  })?
+  debugTranslateOverride;
+
   final TextEditingController inputController = TextEditingController();
   final TranslateHistoryDao _historyDao;
   String _sourceLanguage = "auto";
@@ -207,12 +216,20 @@ class AiTranslateViewModel extends ChangeNotifier {
     String targetLanguage,
   ) async {
     try {
-      final result = await entry.source.translate(
-        context,
-        text: text,
-        sourceLanguage: sourceLanguage,
-        targetLanguage: targetLanguage,
-      );
+      final override = debugTranslateOverride;
+      final result = override != null
+          ? await override(
+              sourceId: entry.source.id,
+              text: text,
+              sourceLanguage: sourceLanguage,
+              targetLanguage: targetLanguage,
+            )
+          : await entry.source.translate(
+              context,
+              text: text,
+              sourceLanguage: sourceLanguage,
+              targetLanguage: targetLanguage,
+            );
       if (result.text.trim().isEmpty) {
         // A provider returning an empty body is a failure, not a
         // successful blank card with working copy/TTS buttons.

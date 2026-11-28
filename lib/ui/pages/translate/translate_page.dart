@@ -528,14 +528,18 @@ class _LanguageSelectionRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _LanguageChip(
-            languageName: localizedLanguageName(sourceLanguage, l10n),
-            onTap: onSourceTap,
+          Flexible(
+            child: _LanguageChip(
+              languageName: localizedLanguageName(sourceLanguage, l10n),
+              onTap: onSourceTap,
+            ),
           ),
           IconButton(icon: const Icon(Icons.swap_horiz), onPressed: onSwap),
-          _LanguageChip(
-            languageName: localizedLanguageName(targetLanguage, l10n),
-            onTap: onTargetTap,
+          Flexible(
+            child: _LanguageChip(
+              languageName: localizedLanguageName(targetLanguage, l10n),
+              onTap: onTargetTap,
+            ),
           ),
         ],
       ),
@@ -569,11 +573,14 @@ class _LanguageChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                languageName,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurface,
+              Flexible(
+                child: Text(
+                  languageName,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
