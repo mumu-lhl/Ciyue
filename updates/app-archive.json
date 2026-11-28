@@ -155,6 +155,14 @@
       "release": "https://mumulhl.eu.org/Ciyue/updates/releases/2.3.0/linux/release.json"
     },
     {
+      "version": "2.4.0",
+      "buildNumber": 4110,
+      "platform": "linux",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://mumulhl.eu.org/Ciyue/updates/releases/2.4.0/linux/release.json"
+    },
+    {
       "version": "1.23.1-beta.2",
       "buildNumber": 89,
       "platform": "windows",
@@ -305,11 +313,19 @@
       "channel": "stable",
       "mandatory": false,
       "release": "https://mumulhl.eu.org/Ciyue/updates/releases/2.3.0/windows/release.json"
+    },
+    {
+      "version": "2.4.0",
+      "buildNumber": 4110,
+      "platform": "windows",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://mumulhl.eu.org/Ciyue/updates/releases/2.4.0/windows/release.json"
     }
   ],
   "signature": {
     "algorithm": "ed25519",
     "publicKeyId": "release-f3d56da10d0866ff2cff4c65",
-    "value": "cW85V0shhH3jKkeQYtmjSB/XMzjhHnUqZ0GLHHahsGxWTXJiTediLWa/TxMeAS8nxKf+HD4bKOMmwwAW1X9XBw=="
+    "value": "q0XVnXdhZbiIr0bLcpmC4RnpCvzx10NWYEKUqcZth37wxmNdUp2ueW6jWi7vQ+2ImaUByxEnEFJsP3QJPshfDQ=="
   }
 }
