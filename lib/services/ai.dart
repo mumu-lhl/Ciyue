@@ -212,6 +212,22 @@ abstract class AIProvider {
   }
 }
 
+/// Key sent to endpoints that need no credentials.
+///
+/// The Genkit OpenAI plugin reads a blank key as "no credentials at all":
+/// the request then completes without emitting a single chunk, which reaches
+/// the UI as a blank answer rather than an error. A placeholder keeps the
+/// stream alive — a local server ignores the header, and a hosted endpoint
+/// that really requires a key answers 401 instead of nothing.
+const keylessPlaceholderApiKey = "none";
+
+/// The key to send for [provider], substituting
+/// [keylessPlaceholderApiKey] where the user left it empty.
+String resolveProviderApiKey(String provider, String apikey) =>
+    keylessAiProviders.contains(provider) && apikey.trim().isEmpty
+    ? keylessPlaceholderApiKey
+    : apikey;
+
 /// Strip a trailing `/chat/completions` (or similar) to get the OpenAI API
 /// base URL expected by the Genkit OpenAI plugin.
 String _openAIBaseUrl(String apiUrl) {
@@ -495,7 +511,7 @@ class OpenAICompatibleProvider implements AIProvider {
       plugins: [
         openAI(
           name: namespace,
-          apiKey: apikey,
+          apiKey: resolveProviderApiKey(provider, apikey),
           baseUrl: _openAIBaseUrl(apiUrl),
           models: [CustomModelDefinition(name: model)],
           headers: headers.isEmpty ? null : headers,
