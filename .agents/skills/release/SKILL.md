@@ -13,5 +13,6 @@ description: 发布新版本的更新日志流程。在用户要求发布新版�
 4. 迭代 `pubspec.yaml` 中的版本
 5. 在项目根目录执行以下命令生成 `CHANGELOG.md`：
    ```bash
-   git cliff --tag <version> --ignore-tags ".*-.*" -o
+   git cliff --tag <version> --ignore-tags ".*-.*|^nightly$" -o
    ```
+6. 提交，打 tag

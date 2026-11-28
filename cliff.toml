@@ -88,3 +88,5 @@ topo_order = false
 # Order of commits in each group/release within the changelog.
 # Allowed values: newest, oldest
 sort_commits = "oldest"
+# Ignore pre-release and nightly tags.
+ignore_tags = ".*-.*|^nightly$"

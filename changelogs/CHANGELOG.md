@@ -1,4 +1,32 @@
 ---
+## [2.4.0](https://github.com/mumu-lhl/Ciyue/compare/v2.3.0..v2.4.0) - 2026-11-28
+
+### Features
+
+- **Personal dictionary** - create your own dictionaries with Markdown entries and live preview, headword aliases, and DSL (`.dsl` / `.dsl.dz`) import and export
+- **In-app resource store** - browse and download dictionaries, Hunspell word lists, and audio packs in-app, with multilingual metadata, multiple catalog sources, and robust downloads
+- **Desktop system-level lookup** - look up or translate selected text anywhere on desktop via a customizable global hotkey (Ctrl+Alt+C, Cmd+Option+C on macOS) or an optional selection bubble, with an app exclusion list
+- **Live headword pane** - the split-view left pane now lists matched headwords with arrow-key navigation, an IME-safe search box, and Ctrl+B support inside the WebView
+- **Entry toolbar presets** - switch between one-line and two-line entry toolbar layout presets
+- **Expansion panel headers** - dictionary headers in expansion mode now tint with the primary colour and offer configurable header style and alignment, staying in place when panels expand
+- **AI word explanation** - added a manual trigger mode, gated explanations by provider configuration, and included source-language hints and romanization
+- **Hunspell word-list scoping** - Hunspell word lists can now be scoped to specific dictionary groups
+- **Storage management redesign** - redesigned the storage management page in a Telegram-style layout
+- **Browser extension & Web UI** - modernized the browser extension and built-in web UI with configurable theme colors, dark mode, unified Chinese/English i18n, and a clean native-style selection trigger
+- **Translations** - completed Traditional Chinese translations and added Small Seal (`zh_Seal`) as an interface language
+
+### Bug Fixes
+
+- **(linux)** restored mouse and touch text selection in the WPE WebView, fixed right-click context menu opening/dismissal, kept selection across right clicks, and prevented accidental scrolling during touch selection adjustments
+- **(android)** floating popups now stay clear of system bars
+- **(tabs)** dictionary name is now shown when only one dictionary matches
+- **(stardict)** short entries in expansion mode are now left-aligned
+- **(hunspell)** word lists are now bounded individually instead of dropping all suggestions
+- **(database)** v27 to v28 migration no longer crashes when no Hunspell source is enabled
+- **(settings)** moved the advance switch to the appearance page, refreshed audio controls on settings change, and prevented reading settings before preferences load
+- **(desktop)** repaired native selection providers on Windows, macOS, and Linux
+
+---
 ## [2.3.0](https://github.com/mumu-lhl/Ciyue/compare/v2.2.0..v2.3.0) - 2026-11-19
 
 ### Features

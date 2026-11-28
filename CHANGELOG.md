@@ -3,6 +3,135 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 ---
+## [2.4.0](https://github.com/mumu-lhl/Ciyue/compare/v2.3.0..v2.4.0) - 2026-11-28
+
+### Bug Fixes
+
+- **(android)** keep floating popups clear of system bars - ([1b30dfc](https://github.com/mumu-lhl/Ciyue/commit/1b30dfc02a8074b65890933262c6e5f4d22d9db8)) - yx
+- **(browser_extension)** replace raw text trigger with BookOpen icon, remove default badge, and silence rollup sourcemap warning - ([4ff131d](https://github.com/mumu-lhl/Ciyue/commit/4ff131db672d7221a0591eb515512f8ee3ce53d6)) - Mumulhl
+- **(database)** v27 to v28 migration must not crash with no hunspell source enabled - ([89b4816](https://github.com/mumu-lhl/Ciyue/commit/89b48167857964444ab360fc89f5633f6c395ab9)) - Mumulhl
+- **(deps)** resolve all open Dependabot alerts across frontend and docs - ([eb2527c](https://github.com/mumu-lhl/Ciyue/commit/eb2527c36bcb929a63da368a7e9ebb115e5b2d76)) - Mumulhl
+- **(desktop)** repair the native selection providers - ([25ffa1a](https://github.com/mumu-lhl/Ciyue/commit/25ffa1a9a5d83e2161922d33dfdc9b6fa3ae2891)) - YX
+- **(expansion)** keep panel headers in place when a panel expands - ([3522c14](https://github.com/mumu-lhl/Ciyue/commit/3522c14fddbe6e1bc5504456c0caa66d5e7ab554)) - YX
+- **(expansion)** soften the tinted header background - ([864b8df](https://github.com/mumu-lhl/Ciyue/commit/864b8df87e1abfda93de0ba3d80785d76eaa6996)) - YX
+- **(expansion)** let the AI header follow the alignment setting - ([671802a](https://github.com/mumu-lhl/Ciyue/commit/671802a8cb84957f335471ee3b25ecc2de9e33f7)) - YX
+- **(frontend)** resolve theme color switching, solid selection button, and CI pnpm latest setup - ([2fed449](https://github.com/mumu-lhl/Ciyue/commit/2fed44967547dfd3284985ad939604e76929a824)) - Mumulhl
+- **(frontend)** support dark mode switching via custom-variant and add extension themeMode settings - ([f84e756](https://github.com/mumu-lhl/Ciyue/commit/f84e756e1ac99a9026b2d10819d60e431df8abd2)) - Mumulhl
+- **(home)** keep the pane's search box out of the IME's way - ([8530f7d](https://github.com/mumu-lhl/Ciyue/commit/8530f7d4333117dafa4874e88f3ab05139f66636)) - yx
+- **(home)** make Ctrl+B work inside the WebView - ([8db0831](https://github.com/mumu-lhl/Ciyue/commit/8db0831d6b733b70ad23cad8063dd67d1f3e086a)) - yx
+- **(hunspell)** bound word lists individually instead of dropping all suggestions - ([119f8d9](https://github.com/mumu-lhl/Ciyue/commit/119f8d9f507a4c9067f426c17b2bb8bf0306ef1b)) - yx
+- **(l10n)** remove stale store keys from app_zh_Seal.arb - ([a0f8233](https://github.com/mumu-lhl/Ciyue/commit/a0f8233238aa23275a5d1f638e920fa33bdec8e8)) - Mumulhl
+- **(linux-webview)** open the context menu on mouse release - ([f1339d3](https://github.com/mumu-lhl/Ciyue/commit/f1339d36c25909f797bb7ba8efc3b828d677acb4)) - yx
+- **(linux-webview)** restore mouse text selection - ([cbad64e](https://github.com/mumu-lhl/Ciyue/commit/cbad64e56b2f7a6c07abcc77e511ab7b6e2207e8)) - yx
+- **(linux-webview)** open the context menu outside WebKit message callbacks - ([4582180](https://github.com/mumu-lhl/Ciyue/commit/45821809ee2bf867e9739f1abf3dc1f29249d7cc)) - yx
+- **(linux-webview)** keep WPE focused when a Flutter route takes focus - ([d205f9d](https://github.com/mumu-lhl/Ciyue/commit/d205f9dbf7f70dc8bcc39b0a7655335bda37d07e)) - yx
+- **(linux-webview)** clear stale pointer state when a menu is dismissed - ([b19460a](https://github.com/mumu-lhl/Ciyue/commit/b19460aef22c3643559a8c772188e863a8a6f2e4)) - yx
+- **(linux-webview)** keep a selection that survives a right click - ([5e1b2e7](https://github.com/mumu-lhl/Ciyue/commit/5e1b2e792395c33f0c33d69df77b3a2e763efacc)) - yx
+- **(linux-webview)** restore text selection without losing tab swipes - ([3264329](https://github.com/mumu-lhl/Ciyue/commit/32643293cbca52cadd8dc87bddfb36c01901e880)) - yx
+- **(linux-webview)** extend touch selection and open context menu - ([80bb22d](https://github.com/mumu-lhl/Ciyue/commit/80bb22d16589ff6edfb15ab86309885d86a67d34)) - yx
+- **(linux-webview)** stop scrolling while adjusting a touch selection - ([039bffb](https://github.com/mumu-lhl/Ciyue/commit/039bffbcf640b1af0d7bdfea3ca47a847b18bfb9)) - yx
+- **(linux-webview)** keep WPE from scrolling touch selection adjustments - ([4eafc35](https://github.com/mumu-lhl/Ciyue/commit/4eafc35cda9060eef3417a594b831a9189083ed0)) - yx
+- **(linux-webview)** rearm touch selection after a lookup in another tab - ([ef6b726](https://github.com/mumu-lhl/Ciyue/commit/ef6b726a27eeaa6c1d4ffbaa30f8c0d736e62f28)) - yx
+- **(linux-webview)** end a touch selection with a normal touch up - ([cd0ed21](https://github.com/mumu-lhl/Ciyue/commit/cd0ed21376ac70d40977162430005752d27362b2)) - yx
+- **(linux-webview)** release held buttons when a menu takes pointer focus - ([033fade](https://github.com/mumu-lhl/Ciyue/commit/033fade287897a830f9c4e84eb4e56388fe49c3a)) - yx
+- **(lookup)** don't read settings before prefs load - ([7c5b90f](https://github.com/mumu-lhl/Ciyue/commit/7c5b90fd372b439f89a1a7c042c3f65f35d511db)) - YX
+- **(macos)** avoid CF type downcasts in the selection channel - ([ca9c211](https://github.com/mumu-lhl/Ciyue/commit/ca9c2115065f208ad3f776cf7bf02924e02e90d7)) - YX
+- **(settings)** refresh audio settings controls when settings change - ([c8d5ba5](https://github.com/mumu-lhl/Ciyue/commit/c8d5ba5552306bbec46961ebd7e39d77943dad5a)) - Mumulhl
+- **(settings)** move the advance switch to the appearance page - ([0de5580](https://github.com/mumu-lhl/Ciyue/commit/0de5580f70bab6a5c15972e423b5ed5a4150fb24)) - yx
+- **(stardict)** left-align short entries in expansion mode - ([31046a5](https://github.com/mumu-lhl/Ciyue/commit/31046a5e418a00f41f4fb2b4a2368c44b51c2a82)) - YX
+- **(tabs)** show the dictionary name when only one dictionary matches - ([48ef14d](https://github.com/mumu-lhl/Ciyue/commit/48ef14d4231c7b4e1c4ea07fbf1bdd54af2a5100)) - YX
+- **(ui)** use one- and two-line icons for the toolbar presets - ([4690c0e](https://github.com/mumu-lhl/Ciyue/commit/4690c0e639620ba3bf3c8d1513c4e7b63b112936)) - YX
+
+### Documentation
+
+- **(agents)** define task completion and verification - ([111d7d8](https://github.com/mumu-lhl/Ciyue/commit/111d7d8562399d2a0bcac8d55230248f270be869)) - Mumulhl
+- **(agents)** add release skill - ([a9746d9](https://github.com/mumu-lhl/Ciyue/commit/a9746d9286ccdf8d30af36b5b665b19166ed63ea)) - Mumulhl
+- **(appearance)** document panel header style and alignment - ([0110523](https://github.com/mumu-lhl/Ciyue/commit/0110523513939720b012c5ff55ec1422a32f5a10)) - YX
+- **(tr)** add/update README.tr.md for Turkish README - ([fb2820d](https://github.com/mumu-lhl/Ciyue/commit/fb2820d7e2832b7c759cab35c64c7022bffdb8e3)) - Burakceliks
+- **(tr)** add/update README.md for Turkish README - ([1fcb45e](https://github.com/mumu-lhl/Ciyue/commit/1fcb45e976c0b09f955a4dd24aa4b408b64816b6)) - Burakceliks
+- **(tr)** add/update README_CN.md for Turkish README - ([8e43b5e](https://github.com/mumu-lhl/Ciyue/commit/8e43b5ea5175f01a51394ada3b08afb2beccc61f)) - Burakceliks
+- move development guide from AGENTS.md to DEVELOPMENT.md - ([13e1663](https://github.com/mumu-lhl/Ciyue/commit/13e1663ef08db2f529cbc538f55f2b0d03173166)) - Mumulhl
+- drop stale content from DEVELOPMENT.md - ([08f6e2c](https://github.com/mumu-lhl/Ciyue/commit/08f6e2cf75e6324063442f8d6e52355a96fa4b15)) - Mumulhl
+- add Code Comment Policy to AGENTS.md - ([a9f30a4](https://github.com/mumu-lhl/Ciyue/commit/a9f30a427a9e921c0c1470d24c3188dc902eb6ec)) - Mumulhl
+- streamline agent maintainability and comment guidance - ([eb308b3](https://github.com/mumu-lhl/Ciyue/commit/eb308b371b45af3d72fbe95471dc2ec04e9a1ce7)) - Mumulhl
+- document the Japanese ICONV path and drop the isolate jargon - ([d4f4afc](https://github.com/mumu-lhl/Ciyue/commit/d4f4afc0ab54197d7f0f9b0e1d6e9d8587cb9923)) - yx
+- add testing to AGENTS.md - ([a16e079](https://github.com/mumu-lhl/Ciyue/commit/a16e079020843996eade8347aca18ddd3e270685)) - Mumulhl
+- cover the split view's headword pane and Ctrl+B - ([70db938](https://github.com/mumu-lhl/Ciyue/commit/70db9385257cbddfe71c3442d2f8c9dcb6b6060c)) - yx
+- add download page with hero button and nav entry - ([3f92a48](https://github.com/mumu-lhl/Ciyue/commit/3f92a48941bda0df749c1eab5ef695e08af33b1c)) - Mumulhl
+- document UTF-8 requirement for Hunspell files - ([0a3156c](https://github.com/mumu-lhl/Ciyue/commit/0a3156c65ea132bf3739a70af749810199b62ed1)) - yx
+- fix Windows installer filename on download page - ([c4eb6f7](https://github.com/mumu-lhl/Ciyue/commit/c4eb6f7b9aa9c52f31dc8c52756ad2fe4fb0b39c)) - Mumulhl
+- add Turkish translation (README.tr.md) (#927) - ([7fef30d](https://github.com/mumu-lhl/Ciyue/commit/7fef30da1880ba8d8f135b247d7b18fc92b4e45b)) - Mumulhl
+
+### Features
+
+- **(ai)** gate word explanation by provider config and add manual mode - ([7930938](https://github.com/mumu-lhl/Ciyue/commit/79309389d168f8eeae42c43891a5eb8390b7012d)) - YX
+- **(ai)** add source-language hints and romanization to word explanations - ([2085dd8](https://github.com/mumu-lhl/Ciyue/commit/2085dd86e242f1680b386875acdccd864c7fe32d)) - YX
+- **(browser_extension)** support configurable theme colors with blue as default - ([afa49cf](https://github.com/mumu-lhl/Ciyue/commit/afa49cf706d6b8ebfad2c66c8df1715202c21972)) - Mumulhl
+- **(desktop)** system-level lookup with global hotkey, selection bubble and native providers (#909) - ([0a0094e](https://github.com/mumu-lhl/Ciyue/commit/0a0094ed89375e45d8fe770cce6a572348094ac2)) - Mumulhl
+- **(expansion)** colour dictionary headers with the primary colour - ([edea592](https://github.com/mumu-lhl/Ciyue/commit/edea5927d0927a892d40425a0c9d6b7f0e15681c)) - YX
+- **(expansion)** add panel header style setting - ([e0e3275](https://github.com/mumu-lhl/Ciyue/commit/e0e3275e570eb032deff578ab50c6c3341022881)) - YX
+- **(expansion)** add panel header alignment - ([13d33cb](https://github.com/mumu-lhl/Ciyue/commit/13d33cb795651a8f78807b314dc48e51993322ee)) - YX
+- **(frontend)** consolidate browser_extension and web_ui into pnpm workspace with @ciyue/shared - ([76170b0](https://github.com/mumu-lhl/Ciyue/commit/76170b06fe50d8d8c725b3c940b012474e032b56)) - Mumulhl
+- **(frontend)** add unified i18n support for zh and en across web_ui and browser_extension - ([a13490b](https://github.com/mumu-lhl/Ciyue/commit/a13490bd6c7ea01cbe5d85d35856d2c01b36eadd)) - Mumulhl
+- **(home)** show the matched headwords in the split view's left pane - ([e814237](https://github.com/mumu-lhl/Ciyue/commit/e8142377a18efd28fdf93d2e77affd6341c245ff)) - yx
+- **(home)** walk the pane's headword list with the arrow keys - ([c1eaf3e](https://github.com/mumu-lhl/Ciyue/commit/c1eaf3ec968d3fe41c2a94256cc92b9bb0ccf879)) - yx
+- **(hunspell)** scope word lists to dictionary groups - ([b1d30b8](https://github.com/mumu-lhl/Ciyue/commit/b1d30b82f3b2b9eda6e83857c4ed95638053cece)) - yx
+- **(l10n)** complete Traditional Chinese translations - ([c6ead4d](https://github.com/mumu-lhl/Ciyue/commit/c6ead4d3cdf2339ca9e784614d441b1698180fbc)) - yx
+- **(l10n)** add Small Seal (zh_Seal) interface language - ([2376549](https://github.com/mumu-lhl/Ciyue/commit/237654949f3e6d5080b3840f07bc7c98c6fe0c1c)) - yx
+- **(settings)** redesign storage management page Telegram-style - ([1ee2497](https://github.com/mumu-lhl/Ciyue/commit/1ee2497b461bddcb3cbbc4397d9b3afcad4d97c0)) - Mumulhl
+- **(store)** add multilingual metadata and robust downloads - ([538ff0b](https://github.com/mumu-lhl/Ciyue/commit/538ff0b20c75de64186de3b3b163558770e13b6f)) - yx
+- **(store)** support multiple catalog sources and catalog name - ([16a44b9](https://github.com/mumu-lhl/Ciyue/commit/16a44b98f0817771ca8e2d464dde750c031bb3bd)) - Mumulhl
+- **(ui)** add entry toolbar layout presets - ([fae8428](https://github.com/mumu-lhl/Ciyue/commit/fae84283c25f35fd1e9b046ae0c90a327d123af6)) - YX
+- **(web_ui)** extract built-in web UI into dedicated project with Svelte 5 and Tailwind CSS v4 - ([c19a1c2](https://github.com/mumu-lhl/Ciyue/commit/c19a1c265ebff605be9904986802cc0268490fe7)) - Mumulhl
+- personal dictionary (#244) (#882) - ([0fa25ea](https://github.com/mumu-lhl/Ciyue/commit/0fa25ea770a26c0283afbaf8e5764f6e9f54b336)) - Mumulhl
+- add in-app resource store for dictionaries, Hunspell, and audio packs (#921) - ([3aea309](https://github.com/mumu-lhl/Ciyue/commit/3aea30901691ae33f9149560e5e7a218d053bfc5)) - Mumulhl
+
+### Miscellaneous Chores
+
+- **(ci)** remove download links from nightly release note - ([1b25853](https://github.com/mumu-lhl/Ciyue/commit/1b258536056c1ce27d5687b4ef18a1a4adfe7c73)) - Mumulhl
+- **(deps)** bump the actions group with 7 updates - ([5e7ca66](https://github.com/mumu-lhl/Ciyue/commit/5e7ca6677d1a81e5ca8984f1e348bc36abef4ea4)) - dependabot[bot]
+- **(deps)** bump the actions group with 7 updates (#894) - ([61bd13d](https://github.com/mumu-lhl/Ciyue/commit/61bd13db83ab68411155f256901be5836731b4c7)) - Mumulhl
+- **(deps)** bump the all-dependencies group with 6 updates - ([2ba5ce7](https://github.com/mumu-lhl/Ciyue/commit/2ba5ce7c606de5c6960b2556d84812c4e64c2529)) - dependabot[bot]
+- **(deps)** bump the all-dependencies group across 1 directory with 7 updates (#903) - ([3a5dd25](https://github.com/mumu-lhl/Ciyue/commit/3a5dd251022f0b0d5b8144e7cb5e2cbf31fbe577)) - dependabot[bot]
+- **(deps)** bump the all-dependencies group with 10 updates (#922) - ([c8385f2](https://github.com/mumu-lhl/Ciyue/commit/c8385f2d5e97041a17efc5e4f1bc9aa680989c2b)) - dependabot[bot]
+- **(frontend)** migrate deprecated lucide-svelte to @lucide/svelte - ([4d2ec12](https://github.com/mumu-lhl/Ciyue/commit/4d2ec121bfb0e8bea95895081ec4239aa9bdae8d)) - Mumulhl
+- **(frontend)** update dependencies - ([b17f366](https://github.com/mumu-lhl/Ciyue/commit/b17f3664b802de9df52cc7f63eeb1b1649b651f0)) - Mumulhl
+- **(lint)** enable seven new lints and clean up comments per policy - ([33484a1](https://github.com/mumu-lhl/Ciyue/commit/33484a1c73a7d680caad4794e520bfaf1bb019be)) - Mumulhl
+- **(linux)** pin WPE runtime 2.54.2-2 - ([069446e](https://github.com/mumu-lhl/Ciyue/commit/069446ea2df72d18f9e4de7999094d356a958b15)) - yx
+- **(web_ui)** use bun to run copy-to-assets script - ([dce08ef](https://github.com/mumu-lhl/Ciyue/commit/dce08ef69ce238327fe7c417986d0c9a2665d131)) - Mumulhl
+- ignore the vendored secure-storage lockfile - ([1d1f090](https://github.com/mumu-lhl/Ciyue/commit/1d1f0908c7d99b1d60fe6b344ed8843512dd1b95)) - yx
+- remove .vscode/ - ([bb213a6](https://github.com/mumu-lhl/Ciyue/commit/bb213a62675d4ed7f8e5249bfc9e041a3d574940)) - Mumulhl
+- add github-actions to dependabot - ([6f5e7b6](https://github.com/mumu-lhl/Ciyue/commit/6f5e7b6499a26ebc8e18650270769bccfc83812e)) - Mumulhl
+- remove the useless agent rule - ([3de29d3](https://github.com/mumu-lhl/Ciyue/commit/3de29d33bcaad40443be7bb817dc26961488e26f)) - Mumulhl
+
+### Refactoring
+
+- **(browser_extension)** modernize extension with WXT, Svelte 5 and TypeScript - ([25c3000](https://github.com/mumu-lhl/Ciyue/commit/25c3000f968d57e204ddf6d3c785bb28e3801c01)) - Mumulhl
+- **(frontend)** migrate package manager to bun, fmt to bun fmt, check to bun check, and update CI - ([a478f93](https://github.com/mumu-lhl/Ciyue/commit/a478f937328a04a8f18c4889ca7e715ff0394ada)) - Mumulhl
+- **(lookup)** make the per-dictionary prefix limit a parameter - ([8030ab9](https://github.com/mumu-lhl/Ciyue/commit/8030ab99d3b6fb8d38503d97ae7929da13ecaab9)) - yx
+
+### Style
+
+- **(browser_extension)** modernize UI with Tailwind CSS v4 and Lucide icons - ([f9a0365](https://github.com/mumu-lhl/Ciyue/commit/f9a03652dba924c12f39ef01c06772e3f919617a)) - Mumulhl
+- **(browser_extension)** replace flashy gradient with solid native design for floating trigger - ([818cc49](https://github.com/mumu-lhl/Ciyue/commit/818cc4970f215d6f890bbfffc53c3696aa0d7464)) - Mumulhl
+- format - ([bc75ba4](https://github.com/mumu-lhl/Ciyue/commit/bc75ba4e913c03ef8a5bc981fe168b440b5b5b13)) - Mumulhl
+
+### Tests
+
+- **(browser_extension)** expand unit test suite to 45 tests and fix CI setup - ([3cfaed1](https://github.com/mumu-lhl/Ciyue/commit/3cfaed1d004106b0c68095ee69410d4b04b4356a)) - Mumulhl
+- **(fts)** stabilize parallel reader pool assertion - ([653bfa8](https://github.com/mumu-lhl/Ciyue/commit/653bfa8587eed1f691fa70d8084aba30ddb7aabf)) - yx
+- **(linux-webview)** match the touch-selection hooks - ([515f172](https://github.com/mumu-lhl/Ciyue/commit/515f172726e4afd6946803b5f2877f3e447d2e99)) - yx
+- **(shared)** add regression tests for theme application and CSS token sync - ([c057cff](https://github.com/mumu-lhl/Ciyue/commit/c057cff471f4e2a2ebee63a8056bd61dfa732951)) - Mumulhl
+
+### Ci
+
+- **(browser_extension)** add dedicated CI with oxlint, oxfmt, and vitest - ([ce45098](https://github.com/mumu-lhl/Ciyue/commit/ce45098d5f78e6ad5a505dc1d37554998ce6989e)) - Mumulhl
+- **(dependabot)** group dependency updates into single PRs - ([e88f2ec](https://github.com/mumu-lhl/Ciyue/commit/e88f2ec68a3ee2d6e738717542427d6bb2dbc7b0)) - Mumulhl
+- add browser_extension to dependabot config - ([b7b7d9f](https://github.com/mumu-lhl/Ciyue/commit/b7b7d9fa3be9917b0f2dc5ad64cd98f4b1e589ba)) - Mumulhl
+- ignore web_ui and assets/web in flutter workflow and monitor entry.ts in browser-tests - ([e60036f](https://github.com/mumu-lhl/Ciyue/commit/e60036fe428a1c0dccc8173c8fdee176e33bdadf)) - Mumulhl
+- add browser extension build and release support for Chrome and Firefox - ([dc508e1](https://github.com/mumu-lhl/Ciyue/commit/dc508e158acde19cf0f4396a61df00010c79ce4b)) - Mumulhl
+
+---
 ## [2.3.0](https://github.com/mumu-lhl/Ciyue/compare/v2.2.0..v2.3.0) - 2026-11-19
 
 ### Bug Fixes
@@ -396,19 +525,29 @@ All notable changes to this project will be documented in this file. See [conven
 - **(browser)** run the link rewriter regression on every change to it - ([a1d311c](https://github.com/mumu-lhl/Ciyue/commit/a1d311cd4858d804ff45c2b9466bebdd50b9acf1)) - YX
 
 ---
-## [2.0.0](https://github.com/mumu-lhl/Ciyue/compare/nightly..v2.0.0) - 2026-10-24
+## [2.0.0](https://github.com/mumu-lhl/Ciyue/compare/v1.23.2..v2.0.0) - 2026-10-24
 
 ### Bug Fixes
 
+- **(android)** hide gesture navigation bar - ([a3f5c76](https://github.com/mumu-lhl/Ciyue/commit/a3f5c76f3d002afc4c84dcc4e7d100b701f04ace)) - Mumulhl
+- **(android)** extend content behind navigation bar - ([abe6f08](https://github.com/mumu-lhl/Ciyue/commit/abe6f086bb4ec9c9899140670e1b34715eae96a8)) - Mumulhl
 - **(android)** restore flutter default-flavor so flavorless builds (F-Droid) work - ([2f1037f](https://github.com/mumu-lhl/Ciyue/commit/2f1037f75ffb5467420e62c8b1187d435984021d)) - Mumulhl
+- **(appimage)** keep a single root desktop entry - ([42a81f4](https://github.com/mumu-lhl/Ciyue/commit/42a81f42460cf5be5572b1ab4f166e758c063945)) - Mumulhl
 - **(build)** remove integration_test to fix Android release build failure - ([3ebf2dc](https://github.com/mumu-lhl/Ciyue/commit/3ebf2dcf649b7bed47946e83b350e356d3cb432f)) - Mumulhl
 - **(changelog)** language fallback, 2.0 notes, real F-Droid changelog - ([dd68699](https://github.com/mumu-lhl/Ciyue/commit/dd686996c6b74df410d8e24bdca48dab5be92101)) - Mumulhl
 - **(chat)** keep word context as system turn for prefix-cache stability - ([8fd6f19](https://github.com/mumu-lhl/Ciyue/commit/8fd6f1901261a44ba61885d411d7907a37ab41c9)) - Mumulhl
+- **(ci)** install libinput for Linux bundle step - ([5cbb47a](https://github.com/mumu-lhl/Ciyue/commit/5cbb47ad4e700369986086152e7de4d67f9c0d9a)) - Mumulhl
+- **(ci)** install enchant, libtasn1 and hyphen for Linux bundle step - ([c76c7f0](https://github.com/mumu-lhl/Ciyue/commit/c76c7f0bd3f845f0b286ec388c938af58ebf8e37)) - Mumulhl
 - **(ci)** locate macOS app bundle dynamically instead of assuming Products/Release - ([db30092](https://github.com/mumu-lhl/Ciyue/commit/db300929c0cdf9c36a6aa1457eeb78b8be148035)) - Muse
+- **(cloud_sync)** resolve conflict deadlocks, surface granular errors, and add one-tap sync - ([b597fea](https://github.com/mumu-lhl/Ciyue/commit/b597fea530f494a865a2dea044537767d9619190)) - Mumulhl
+- **(desktop)** fix stats calendar material error, remove audio back button and optimize desktop ui - ([bcad8ca](https://github.com/mumu-lhl/Ciyue/commit/bcad8cadf009b687dbe5ba8919a1f7182c691fda)) - Mumulhl
 - **(docs)** approve esbuild builds for pnpm 12 - ([1830e7e](https://github.com/mumu-lhl/Ciyue/commit/1830e7ea298d43ae2af3a6b2a8f31ab55b1729c2)) - Mumulhl
 - **(learn)** harden chat/quiz against crashes and AI format drift (1/3) - ([384c991](https://github.com/mumu-lhl/Ciyue/commit/384c99159560403c5e4cd01bfeb2e0ab6ae22b65)) - Mumulhl
 - **(learn)** harden chat/quiz against crashes and AI format drift (2/3) - ([4b1eda5](https://github.com/mumu-lhl/Ciyue/commit/4b1eda513eed3b078076a212d543159fa7a0fbd6)) - Mumulhl
 - **(learn)** harden chat/quiz against crashes and AI format drift (3/3) - ([1230e92](https://github.com/mumu-lhl/Ciyue/commit/1230e92206b5056775c77f3ebe854f04e1cd602c)) - Mumulhl
+- **(linux)** resolve WebView black screen, flickering, and WPE WebProcess crash - ([b81d507](https://github.com/mumu-lhl/Ciyue/commit/b81d507cd2a9c32584e82362be8ae78941e29cf5)) - Mumulhl
+- **(linux)** resolve WPE display flicker, black screen, and WebProcess lifecycle crash - ([2076d68](https://github.com/mumu-lhl/Ciyue/commit/2076d68d144845308b5fe0377d2f7a57a26352bf)) - Mumulhl
+- **(linux)** make is_disposing_ public for WPE FDO C callbacks - ([06b84d6](https://github.com/mumu-lhl/Ciyue/commit/06b84d6a4959a4a1600dcde09a6baf4acb1cf114)) - Mumulhl
 - **(linux)** retain WebView across word lookups - ([fbac8b5](https://github.com/mumu-lhl/Ciyue/commit/fbac8b5f46df542f6d727e2b7eed07aaab17c442)) - Mumulhl
 - **(linux)** harden webview callback lifetimes - ([76e25ca](https://github.com/mumu-lhl/Ciyue/commit/76e25ca10920aea821de4de67fee5b2d42857edf)) - Mumulhl
 - **(linux)** handle WPE frames and pointer cancels - ([b585690](https://github.com/mumu-lhl/Ciyue/commit/b58569040f7d4c81634d4631fb92e9782c4200f3)) - Mumulhl
@@ -431,13 +570,32 @@ All notable changes to this project will be documented in this file. See [conven
 - **(linux)** add GPU sync before releasing EGL buffers (fix hardware rendering corruption) - ([465a7fc](https://github.com/mumu-lhl/Ciyue/commit/465a7fcff30872e9994992a4d3e45be998292e9b)) - Mumulhl
 - **(macos)** add 'common' Xcode scheme so default-flavor builds work - ([5ec9d6f](https://github.com/mumu-lhl/Ciyue/commit/5ec9d6f39c32220f09d925ab0283550e4d3ea649)) - Mumulhl
 - **(macos)** add -common build configurations for the default flavor - ([1b85a25](https://github.com/mumu-lhl/Ciyue/commit/1b85a2518fe723c5ecfc6ac382946574f6acdb96)) - Mumulhl
+- **(mobile)** isolate search controllers and clear mobile tabs on exit to home - ([2babd24](https://github.com/mumu-lhl/Ciyue/commit/2babd24849f310f657fe227d00959f6651319cb2)) - Mumulhl
+- **(search)** prevent cleared text refill on rebuild and auto-select on open - ([5644599](https://github.com/mumu-lhl/Ciyue/commit/56445991ff97ed0cc5e4036e7128172f3a554406)) - Mumulhl
 - **(settings)** wrap mobile settings page in SafeArea - ([99acf7b](https://github.com/mumu-lhl/Ciyue/commit/99acf7be37d8cee619c9146026d0da2c11aae764)) - Mumulhl
 - **(settings)** learning settings layout/limits and flashcards page consistency - ([70d1864](https://github.com/mumu-lhl/Ciyue/commit/70d18646596840eaec5055cdc6b26933482af9b8)) - Mumulhl
+- **(startup)** eliminate home screen dictionary flicker and improve initial load experience - ([6a133b4](https://github.com/mumu-lhl/Ciyue/commit/6a133b4305b059bacd4d91411885810f97805f3b)) - Mumulhl
 - **(stats)** group wordbook/open-record counts by local day - ([6dee0a9](https://github.com/mumu-lhl/Ciyue/commit/6dee0a9cd54550104c854206f1dc7ab4c90e71e4)) - Mumulhl
+- **(translate)** use translation placeholder instead of prompt label when output is empty - ([60f3e9c](https://github.com/mumu-lhl/Ciyue/commit/60f3e9c575b26fdadb4d0d3e4918f2160189ace5)) - Mumulhl
 - **(translate)** fix review findings in multi-source translation - ([71371e2](https://github.com/mumu-lhl/Ciyue/commit/71371e29b35e5a759801eeb55adaccd03df67fff)) - Mumulhl
 - **(translate)** second review round — run control, staleness, CJK joins - ([2a6c98a](https://github.com/mumu-lhl/Ciyue/commit/2a6c98aa138e9130d08234c95908fffa5f4a2aa0)) - Mumulhl
 - **(webview)** retain desktop view across word changes - ([f553421](https://github.com/mumu-lhl/Ciyue/commit/f5534212216dd7938c968cf577a9d8497f248e60)) - Mumulhl
 - **(word-display)** dictionary pages follow the app theme; external .css/.js override .mdd copies (#756) - ([21dbd04](https://github.com/mumu-lhl/Ciyue/commit/21dbd04a8c9c4eb1113dc36f470f3b7b13db4ae2)) - Mumulhl
+- prevent IME popup when returning from settings sub-pages - ([7d9babc](https://github.com/mumu-lhl/Ciyue/commit/7d9babcfaec9398636aaab9696785c3b5187abac)) - Mumulhl
+- support gdlookup entry links (fixes #738) - ([7199a14](https://github.com/mumu-lhl/Ciyue/commit/7199a1428c52fb9d5792cc27ab954ba3b2c279ac)) - Mumulhl
+- allow cloud sync preferences - ([3afc6df](https://github.com/mumu-lhl/Ciyue/commit/3afc6df215c2fde230e2c94eaf97ef98dafdbcb3)) - Mumulhl
+- refresh custom dictionary background color - ([861e7b6](https://github.com/mumu-lhl/Ciyue/commit/861e7b6d7a4683a733202add77e3bd00c8d7c22c)) - Mumulhl
+- improve Windows dark-mode dictionary readability - ([b578b3d](https://github.com/mumu-lhl/Ciyue/commit/b578b3dc9cd32ae9780ec0c3a60732711d904d32)) - Mumulhl
+- migrate tray manager to native API - ([b955735](https://github.com/mumu-lhl/Ciyue/commit/b9557358bef718dd9d9fdede21f25cee70c0a8b1)) - Mumulhl
+- resolve dictionary management bugs and upgrade Linux WPE runtime to 2.54.1 - ([2636799](https://github.com/mumu-lhl/Ciyue/commit/26367991eb7d6cabf7214eec9605f88f226b2000)) - Mumulhl
+- refresh dictionary group enabled-count after toggle - ([6db7edf](https://github.com/mumu-lhl/Ciyue/commit/6db7edf107834dd1960991b1638a36af26e90716)) - Muse
+- batch of UI state and data bugs (Riverpod, WebView, sync, DB) - ([b083e02](https://github.com/mumu-lhl/Ciyue/commit/b083e02fba916d955fe17727bbf9b3e2e970959c)) - Muse
+- medium/low bugs and dictionary page GroupDialog refresh - ([3b27441](https://github.com/mumu-lhl/Ciyue/commit/3b27441640a39442d97d0abdcb2a77335eb505d6)) - Muse
+- dictionary page toggle error feedback and ghost row on delete - ([979bca0](https://github.com/mumu-lhl/Ciyue/commit/979bca019142c6a3186243edea0ed928d3bf5df9)) - Muse
+- settings reactive, hunspell races, tag dangling - ([6617644](https://github.com/mumu-lhl/Ciyue/commit/661764403d4ce69ebf33be0c1623ff9d71bd0f28)) - Muse
+- avoid deep word page stack when searching from word page - ([e9155e8](https://github.com/mumu-lhl/Ciyue/commit/e9155e8776be00bf8633d6889f44eb2c87286958)) - Muse
+- sync tab history on search-bar and context-menu navigation - ([d4bd7de](https://github.com/mumu-lhl/Ciyue/commit/d4bd7de9f1967a71a611f697e8bcd07ba9b1239d)) - Muse
+- remove unnecessary flutter/foundation import in settings.dart - ([6ca9ae6](https://github.com/mumu-lhl/Ciyue/commit/6ca9ae648d920beb33fbabc7687285eed545d1a4)) - Muse
 - repair CI test regressions from settings refactor and desktop nav buttons - ([cd40e9a](https://github.com/mumu-lhl/Ciyue/commit/cd40e9a11e636a6d36fbe03b8cd2dcea9bf6a10b)) - Mumulhl
 - refresh manage-dictionaries state when background dictionary load finishes - ([1bab85e](https://github.com/mumu-lhl/Ciyue/commit/1bab85efa2cb72c0e0081bab3a990543f2eb656d)) - Muse
 
@@ -459,6 +617,7 @@ All notable changes to this project will be documented in this file. See [conven
 
 ### Features
 
+- **(ai)** support fetching models via API and update model catalogs - ([77ff934](https://github.com/mumu-lhl/Ciyue/commit/77ff9349282e6268772cd0d925d042e0f271abf9)) - Mumulhl
 - **(ai)** stream AI responses token-by-token - ([c42cfa6](https://github.com/mumu-lhl/Ciyue/commit/c42cfa6ffd1ae9e950d89e956619a5f3b2398d6f)) - Mumulhl
 - **(ai)** improve prompts, add chat history and stream cancellation - ([7d2baf7](https://github.com/mumu-lhl/Ciyue/commit/7d2baf701c7455d4c740a3f7c7a267718e800a7d)) - Mumulhl
 - **(ai)** add Agnes AI provider - ([aabfda9](https://github.com/mumu-lhl/Ciyue/commit/aabfda995860008d631032d2fb01f3ec368b00e6)) - Mumulhl
@@ -467,6 +626,8 @@ All notable changes to this project will be documented in this file. See [conven
 - **(ai)** structured word explanations rendered natively (default on) - ([25cbb96](https://github.com/mumu-lhl/Ciyue/commit/25cbb96a665a572709546771eb792bf37122ab99)) - Mumulhl
 - **(ai-settings)** dedicated prompt management page - ([51d6652](https://github.com/mumu-lhl/Ciyue/commit/51d66520d655639699eab9232e193e5a134103e6)) - Mumulhl
 - **(ai-settings)** dedicated prompt management page - ([9c34e1c](https://github.com/mumu-lhl/Ciyue/commit/9c34e1c7f228dc245fe2038f0876ec1932b4b26f)) - Mumulhl
+- **(android)** add home screen search widget - ([2753f61](https://github.com/mumu-lhl/Ciyue/commit/2753f61a216b337a8d49b0e0507145c242c134d6)) - Mumulhl
+- **(audio)** add visual feedback while playing audio pronunciation (#198) - ([d2e79f4](https://github.com/mumu-lhl/Ciyue/commit/d2e79f4965071584867222b91865e8eb5bfd2dbc)) - Mumulhl
 - **(audio)** pronunciation modes, real TTS controls, labeled pack management - ([308f969](https://github.com/mumu-lhl/Ciyue/commit/308f9690a29d00659d308653e33ee1530a3c2912)) - Mumulhl
 - **(audio)** pronunciation modes, real TTS controls, labeled pack management - ([a11064c](https://github.com/mumu-lhl/Ciyue/commit/a11064c70ff2b96f4cbf870b718f41e63828b98b)) - Mumulhl
 - **(audio)** settings page rebuild and tests - ([258ece9](https://github.com/mumu-lhl/Ciyue/commit/258ece91350d3cb34327fad7da2e1afff3aeba38)) - Mumulhl
@@ -477,104 +638,6 @@ All notable changes to this project will be documented in this file. See [conven
 - **(chat)** image input (vision) and image generation - ([7a1c3d4](https://github.com/mumu-lhl/Ciyue/commit/7a1c3d433e5db971c32d6af32e979287424cf239)) - Mumulhl
 - **(chat)** image input (vision) and image generation - ([dd0307e](https://github.com/mumu-lhl/Ciyue/commit/dd0307e7373299cf8d3cacdd17c2d7bff11e57b5)) - Mumulhl
 - **(chat)** image input (vision) and image generation - ([865b397](https://github.com/mumu-lhl/Ciyue/commit/865b397c14496e77f3aede4293c10bb7ae9b0451)) - Mumulhl
-- **(dict)** switch the index cache to binary .cidx, StarDict single-entry lookup (Ciyue #755) - ([87bb12f](https://github.com/mumu-lhl/Ciyue/commit/87bb12f84188825bbfbd839e1ab348543757e780)) - Mumulhl
-- **(i18n)** localize flashcards pages - ([1ff7913](https://github.com/mumu-lhl/Ciyue/commit/1ff79132ea17bdb98bad6880e7d8379d25a0b965)) - Mumulhl
-- **(i18n)** add flashcard translations for all 15 locales - ([24b847e](https://github.com/mumu-lhl/Ciyue/commit/24b847e47fcd35b58c33216ccb55d6ba407ec27c)) - Mumulhl
-- **(learn)** turn chat into a language learning tool - ([3859ef6](https://github.com/mumu-lhl/Ciyue/commit/3859ef60a6dd0ea70fe7c53aee8275c98096d35e)) - Mumulhl
-- **(learn)** make language learning features customizable - ([4138f42](https://github.com/mumu-lhl/Ciyue/commit/4138f429f9af1dc88ce02a761ed014de11723a9e)) - Mumulhl
-- **(learn)** mistake review, more question types, TTS, chat persistence - ([07e174c](https://github.com/mumu-lhl/Ciyue/commit/07e174cb5aacfd88430dab6202d4784f52e7e591)) - Muse
-- **(learn)** mistake review reuses stored questions, works offline - ([3f82516](https://github.com/mumu-lhl/Ciyue/commit/3f8251620080d31b0e82ba714a77e21a82166301)) - Muse
-- **(stardict)** pin dict_reader with StarDictReader, add LoadedDictionary surface and field-to-HTML conversion - ([ea7ffad](https://github.com/mumu-lhl/Ciyue/commit/ea7ffad20ecb33c8b34237f99b88b6ad9ffa5b2c)) - Mumulhl
-- **(stardict)** Stardict dictionary class and format dispatch in the manager and add pipelines - ([63d5384](https://github.com/mumu-lhl/Ciyue/commit/63d53844f2fea83ece324fcd79bd5ee479a33836)) - Mumulhl
-- **(stardict)** format-aware word display and dictionary management UI, plus tests - ([86f298e](https://github.com/mumu-lhl/Ciyue/commit/86f298e2eff89a58e93d3a1cca242b5519660229)) - Mumulhl
-- **(stardict)** native entry rendering with WebView fallback for HTML entries - ([462aff3](https://github.com/mumu-lhl/Ciyue/commit/462aff3fa12c29b854ac2ff23e24c02441278fb3)) - Mumulhl
-- multi-source translation with 13 sources (1/2: sources, UI, view models) - ([d7eba7b](https://github.com/mumu-lhl/Ciyue/commit/d7eba7be0ece98d74e94cffd4dcbf26a3a43af1a)) - Mumulhl
-- multi-source translation with 13 sources (2/2: settings, l10n, prefs, tests) - ([bbf74e0](https://github.com/mumu-lhl/Ciyue/commit/bbf74e0024ce307f432a84d52dda3e877360eaa3)) - Mumulhl
-- AI providers as individual translation sources - ([ce246da](https://github.com/mumu-lhl/Ciyue/commit/ce246dae3c70b62fd4819ba83af74f8ce351c7d0)) - Mumulhl
-- free translation sources first; drop mobile group switcher - ([ea08474](https://github.com/mumu-lhl/Ciyue/commit/ea0847421b384f2144cc61f5903bae6d48996cd9)) - Mumulhl
-
-### Miscellaneous Chores
-
-- **(ci)** install pnpm via npm instead of corepack - ([5ff5e5d](https://github.com/mumu-lhl/Ciyue/commit/5ff5e5d9f3055d18f4d568cb61fc260725f840e3)) - Muse
-- **(deps)** pubspec.lock for the dict_reader a6416b5 pin (#755) - ([5fc1814](https://github.com/mumu-lhl/Ciyue/commit/5fc18147577352c67260c22a73e74984079232e2)) - Mumulhl
-- **(dict)** lockfile for the dict_reader .cidx pin (Ciyue #755) - ([9792fb6](https://github.com/mumu-lhl/Ciyue/commit/9792fb61ce789b75fbe89cf3e33878c8b07a9bf0)) - Mumulhl
-- **(docs)** drop packageManager field - ([79df022](https://github.com/mumu-lhl/Ciyue/commit/79df022431cfb7a48f7a1cddb05a25efecb33019)) - Mumulhl
-- update flutter version to 3.47.7 - ([9025f32](https://github.com/mumu-lhl/Ciyue/commit/9025f329f3a4f5865c0a6f4e6ceef201c48f3c98)) - Mumulhl
-- update flutter version to 3.47.8 - ([5d1fef6](https://github.com/mumu-lhl/Ciyue/commit/5d1fef6304dc2e70aa605b874b7268dbeec980ba)) - Mumulhl
-
-### Performance
-
-- **(dictionaries)** index cache lives in the support directory now (#755) - ([8f3c15b](https://github.com/mumu-lhl/Ciyue/commit/8f3c15ba015e7ff56b064e0e392eeb2f99d1d78a)) - Mumulhl
-- **(floating-window)** keep the engine warm for the process lifetime (#755) - ([f7f8b00](https://github.com/mumu-lhl/Ciyue/commit/f7f8b005135e9cc644058454338b86d5b9886a14)) - Mumulhl
-- **(search)** reduce suggestion debounce from 250ms to 100ms - ([ad554ba](https://github.com/mumu-lhl/Ciyue/commit/ad554baa52d020536714186eb67eeb6b7fdf4a63)) - Mumulhl
-- **(search)** reduce suggestion debounce from 250ms to 100ms - ([481160b](https://github.com/mumu-lhl/Ciyue/commit/481160b7a49c9fe673401beda8c8ecca3aefd463)) - Mumulhl
-
-### Refactoring
-
-- **(ai)** migrate LLM providers to Genkit Dart 1.0 - ([967da59](https://github.com/mumu-lhl/Ciyue/commit/967da59fa4101545ad53a2abf62cbdfe147729b1)) - Mumulhl
-- **(dictionaries)** drop the interim support-dir cache fallback (#755) - ([1a8a65d](https://github.com/mumu-lhl/Ciyue/commit/1a8a65d85b9be9362999708dd8797acad1275bce)) - Mumulhl
-- **(linux)** remove dead SetTextureOffset code - ([75548ee](https://github.com/mumu-lhl/Ciyue/commit/75548eeb7c6c1287d174c72e871f1efdfc1d2a8e)) - Mumulhl
-
-### Revert
-
-- **(dictionaries)** index cache back in the cache directory (#755) - ([6a3ecbb](https://github.com/mumu-lhl/Ciyue/commit/6a3ecbbe26efb20e89ac742ef5bb7f7c7378efb9)) - Mumulhl
-
-### Tests
-
-- **(stardict)** native view, structured-fields cache, binary-only and fragment cases - ([0eb2d0c](https://github.com/mumu-lhl/Ciyue/commit/0eb2d0cdd7779cd5b024da581a46fec714d0a429)) - Mumulhl
-- **(word-display)** update user-script expectations for the #756 theme marker - ([7976c6b](https://github.com/mumu-lhl/Ciyue/commit/7976c6b4cb34dc994bb815889aa9b8fdfe3edcba)) - Mumulhl
-
-### I18n
-
-- complete all missing translations for 15 locales - ([f920687](https://github.com/mumu-lhl/Ciyue/commit/f92068786c043f357132b6ee704aef7f1ad262a5)) - Mumulhl
-- complete all missing translations for 15 locales - ([eaca768](https://github.com/mumu-lhl/Ciyue/commit/eaca7681b15c55212e780bbd1780fb9555f792c0)) - Mumulhl
-- complete all missing translations for 15 locales - ([ab9e2a7](https://github.com/mumu-lhl/Ciyue/commit/ab9e2a78ccffdcd668df5562bfe3e5b4ed599467)) - Mumulhl
-- complete all missing translations for 15 locales (remaining files) - ([481447d](https://github.com/mumu-lhl/Ciyue/commit/481447de7f6ef6e4da00286524bd38929935d629)) - Muse
-
-### Tools
-
-- rewrite find_missing_translations for humans and agents - ([970d928](https://github.com/mumu-lhl/Ciyue/commit/970d928d6748d7f3795dccabc6c889dbd531587c)) - Muse
-
----
-## [nightly](https://github.com/mumu-lhl/Ciyue/compare/v1.23.2..nightly) - 2026-10-16
-
-### Bug Fixes
-
-- **(android)** hide gesture navigation bar - ([a3f5c76](https://github.com/mumu-lhl/Ciyue/commit/a3f5c76f3d002afc4c84dcc4e7d100b701f04ace)) - Mumulhl
-- **(android)** extend content behind navigation bar - ([abe6f08](https://github.com/mumu-lhl/Ciyue/commit/abe6f086bb4ec9c9899140670e1b34715eae96a8)) - Mumulhl
-- **(appimage)** keep a single root desktop entry - ([42a81f4](https://github.com/mumu-lhl/Ciyue/commit/42a81f42460cf5be5572b1ab4f166e758c063945)) - Mumulhl
-- **(ci)** install libinput for Linux bundle step - ([5cbb47a](https://github.com/mumu-lhl/Ciyue/commit/5cbb47ad4e700369986086152e7de4d67f9c0d9a)) - Mumulhl
-- **(ci)** install enchant, libtasn1 and hyphen for Linux bundle step - ([c76c7f0](https://github.com/mumu-lhl/Ciyue/commit/c76c7f0bd3f845f0b286ec388c938af58ebf8e37)) - Mumulhl
-- **(cloud_sync)** resolve conflict deadlocks, surface granular errors, and add one-tap sync - ([b597fea](https://github.com/mumu-lhl/Ciyue/commit/b597fea530f494a865a2dea044537767d9619190)) - Mumulhl
-- **(desktop)** fix stats calendar material error, remove audio back button and optimize desktop ui - ([bcad8ca](https://github.com/mumu-lhl/Ciyue/commit/bcad8cadf009b687dbe5ba8919a1f7182c691fda)) - Mumulhl
-- **(linux)** resolve WebView black screen, flickering, and WPE WebProcess crash - ([b81d507](https://github.com/mumu-lhl/Ciyue/commit/b81d507cd2a9c32584e82362be8ae78941e29cf5)) - Mumulhl
-- **(linux)** resolve WPE display flicker, black screen, and WebProcess lifecycle crash - ([2076d68](https://github.com/mumu-lhl/Ciyue/commit/2076d68d144845308b5fe0377d2f7a57a26352bf)) - Mumulhl
-- **(linux)** make is_disposing_ public for WPE FDO C callbacks - ([06b84d6](https://github.com/mumu-lhl/Ciyue/commit/06b84d6a4959a4a1600dcde09a6baf4acb1cf114)) - Mumulhl
-- **(mobile)** isolate search controllers and clear mobile tabs on exit to home - ([2babd24](https://github.com/mumu-lhl/Ciyue/commit/2babd24849f310f657fe227d00959f6651319cb2)) - Mumulhl
-- **(search)** prevent cleared text refill on rebuild and auto-select on open - ([5644599](https://github.com/mumu-lhl/Ciyue/commit/56445991ff97ed0cc5e4036e7128172f3a554406)) - Mumulhl
-- **(startup)** eliminate home screen dictionary flicker and improve initial load experience - ([6a133b4](https://github.com/mumu-lhl/Ciyue/commit/6a133b4305b059bacd4d91411885810f97805f3b)) - Mumulhl
-- **(translate)** use translation placeholder instead of prompt label when output is empty - ([60f3e9c](https://github.com/mumu-lhl/Ciyue/commit/60f3e9c575b26fdadb4d0d3e4918f2160189ace5)) - Mumulhl
-- prevent IME popup when returning from settings sub-pages - ([7d9babc](https://github.com/mumu-lhl/Ciyue/commit/7d9babcfaec9398636aaab9696785c3b5187abac)) - Mumulhl
-- support gdlookup entry links (fixes #738) - ([7199a14](https://github.com/mumu-lhl/Ciyue/commit/7199a1428c52fb9d5792cc27ab954ba3b2c279ac)) - Mumulhl
-- allow cloud sync preferences - ([3afc6df](https://github.com/mumu-lhl/Ciyue/commit/3afc6df215c2fde230e2c94eaf97ef98dafdbcb3)) - Mumulhl
-- refresh custom dictionary background color - ([861e7b6](https://github.com/mumu-lhl/Ciyue/commit/861e7b6d7a4683a733202add77e3bd00c8d7c22c)) - Mumulhl
-- improve Windows dark-mode dictionary readability - ([b578b3d](https://github.com/mumu-lhl/Ciyue/commit/b578b3dc9cd32ae9780ec0c3a60732711d904d32)) - Mumulhl
-- migrate tray manager to native API - ([b955735](https://github.com/mumu-lhl/Ciyue/commit/b9557358bef718dd9d9fdede21f25cee70c0a8b1)) - Mumulhl
-- resolve dictionary management bugs and upgrade Linux WPE runtime to 2.54.1 - ([2636799](https://github.com/mumu-lhl/Ciyue/commit/26367991eb7d6cabf7214eec9605f88f226b2000)) - Mumulhl
-- refresh dictionary group enabled-count after toggle - ([6db7edf](https://github.com/mumu-lhl/Ciyue/commit/6db7edf107834dd1960991b1638a36af26e90716)) - Muse
-- batch of UI state and data bugs (Riverpod, WebView, sync, DB) - ([b083e02](https://github.com/mumu-lhl/Ciyue/commit/b083e02fba916d955fe17727bbf9b3e2e970959c)) - Muse
-- medium/low bugs and dictionary page GroupDialog refresh - ([3b27441](https://github.com/mumu-lhl/Ciyue/commit/3b27441640a39442d97d0abdcb2a77335eb505d6)) - Muse
-- dictionary page toggle error feedback and ghost row on delete - ([979bca0](https://github.com/mumu-lhl/Ciyue/commit/979bca019142c6a3186243edea0ed928d3bf5df9)) - Muse
-- settings reactive, hunspell races, tag dangling - ([6617644](https://github.com/mumu-lhl/Ciyue/commit/661764403d4ce69ebf33be0c1623ff9d71bd0f28)) - Muse
-- avoid deep word page stack when searching from word page - ([e9155e8](https://github.com/mumu-lhl/Ciyue/commit/e9155e8776be00bf8633d6889f44eb2c87286958)) - Muse
-- sync tab history on search-bar and context-menu navigation - ([d4bd7de](https://github.com/mumu-lhl/Ciyue/commit/d4bd7de9f1967a71a611f697e8bcd07ba9b1239d)) - Muse
-- remove unnecessary flutter/foundation import in settings.dart - ([6ca9ae6](https://github.com/mumu-lhl/Ciyue/commit/6ca9ae648d920beb33fbabc7687285eed545d1a4)) - Muse
-
-### Features
-
-- **(ai)** support fetching models via API and update model catalogs - ([77ff934](https://github.com/mumu-lhl/Ciyue/commit/77ff9349282e6268772cd0d925d042e0f271abf9)) - Mumulhl
-- **(android)** add home screen search widget - ([2753f61](https://github.com/mumu-lhl/Ciyue/commit/2753f61a216b337a8d49b0e0507145c242c134d6)) - Mumulhl
-- **(audio)** add visual feedback while playing audio pronunciation (#198) - ([d2e79f4](https://github.com/mumu-lhl/Ciyue/commit/d2e79f4965071584867222b91865e8eb5bfd2dbc)) - Mumulhl
 - **(desktop)** add master-detail split view and integrate toolbar actions - ([81b216a](https://github.com/mumu-lhl/Ciyue/commit/81b216a8af6f6997201bd91c89a63aefe2398b1f)) - Mumulhl
 - **(desktop)** add keyboard shortcuts for search, list navigation, and pronunciation - ([0235102](https://github.com/mumu-lhl/Ciyue/commit/0235102503b3fa9dc4a308509d674b2f255eaa78)) - Mumulhl
 - **(desktop)** optimize translation, wordbook split view, and settings layout - ([616bf22](https://github.com/mumu-lhl/Ciyue/commit/616bf22f0b91830efb0499ee5856278780c8510a)) - Mumulhl
@@ -582,8 +645,19 @@ All notable changes to this project will be documented in this file. See [conven
 - **(desktop)** add GoldenDict-style tabbed word browsing and middle-click open - ([246a9f8](https://github.com/mumu-lhl/Ciyue/commit/246a9f8020c86c879c0523722a4caa5ea10c1435)) - Mumulhl
 - **(desktop)** support drag-and-drop reordering for word tabs - ([1cd4353](https://github.com/mumu-lhl/Ciyue/commit/1cd43537a9c8198d9cd073e8a906db025f2713ef)) - Mumulhl
 - **(dict)** default to source dictionary on entry jump and lookup (#727) - ([cb56876](https://github.com/mumu-lhl/Ciyue/commit/cb56876c50c12bb18e74ef93ec7f0a09c238c7f0)) - Mumulhl
+- **(dict)** switch the index cache to binary .cidx, StarDict single-entry lookup (Ciyue #755) - ([87bb12f](https://github.com/mumu-lhl/Ciyue/commit/87bb12f84188825bbfbd839e1ab348543757e780)) - Mumulhl
+- **(i18n)** localize flashcards pages - ([1ff7913](https://github.com/mumu-lhl/Ciyue/commit/1ff79132ea17bdb98bad6880e7d8379d25a0b965)) - Mumulhl
+- **(i18n)** add flashcard translations for all 15 locales - ([24b847e](https://github.com/mumu-lhl/Ciyue/commit/24b847e47fcd35b58c33216ccb55d6ba407ec27c)) - Mumulhl
 - **(l10n)** add missing Chinese translations for zh, zh_HK, and zh_TW - ([20eda47](https://github.com/mumu-lhl/Ciyue/commit/20eda47d76a554f8b036599cf0e072af1dab35c2)) - Mumulhl
+- **(learn)** turn chat into a language learning tool - ([3859ef6](https://github.com/mumu-lhl/Ciyue/commit/3859ef60a6dd0ea70fe7c53aee8275c98096d35e)) - Mumulhl
+- **(learn)** make language learning features customizable - ([4138f42](https://github.com/mumu-lhl/Ciyue/commit/4138f429f9af1dc88ce02a761ed014de11723a9e)) - Mumulhl
+- **(learn)** mistake review, more question types, TTS, chat persistence - ([07e174c](https://github.com/mumu-lhl/Ciyue/commit/07e174cb5aacfd88430dab6202d4784f52e7e591)) - Muse
+- **(learn)** mistake review reuses stored questions, works offline - ([3f82516](https://github.com/mumu-lhl/Ciyue/commit/3f8251620080d31b0e82ba714a77e21a82166301)) - Muse
 - **(mobile)** add Chrome-style bottom bar and tab browsing for small screens - ([abd532d](https://github.com/mumu-lhl/Ciyue/commit/abd532d34326abfd5687fa8748df2d3cd2ceeca0)) - Mumulhl
+- **(stardict)** pin dict_reader with StarDictReader, add LoadedDictionary surface and field-to-HTML conversion - ([ea7ffad](https://github.com/mumu-lhl/Ciyue/commit/ea7ffad20ecb33c8b34237f99b88b6ad9ffa5b2c)) - Mumulhl
+- **(stardict)** Stardict dictionary class and format dispatch in the manager and add pipelines - ([63d5384](https://github.com/mumu-lhl/Ciyue/commit/63d53844f2fea83ece324fcd79bd5ee479a33836)) - Mumulhl
+- **(stardict)** format-aware word display and dictionary management UI, plus tests - ([86f298e](https://github.com/mumu-lhl/Ciyue/commit/86f298e2eff89a58e93d3a1cca242b5519660229)) - Mumulhl
+- **(stardict)** native entry rendering with WebView fallback for HTML entries - ([462aff3](https://github.com/mumu-lhl/Ciyue/commit/462aff3fa12c29b854ac2ff23e24c02441278fb3)) - Mumulhl
 - **(wordbook)** swipe through words in wordbook - ([6a588f1](https://github.com/mumu-lhl/Ciyue/commit/6a588f141397dbd139af2787a077832ac31800b8)) - Mumulhl
 - improve search and dictionary group switching UX - ([35e936e](https://github.com/mumu-lhl/Ciyue/commit/35e936ece0a214c6a31529a654caa40acdcdcbf3)) - Mumulhl
 - sync selected dictionaries over WebDAV - ([34cbfb9](https://github.com/mumu-lhl/Ciyue/commit/34cbfb9ea0ca074d82d6d6b2c1d17c5072c7fbd1)) - Mumulhl
@@ -595,18 +669,32 @@ All notable changes to this project will be documented in this file. See [conven
 - enable Dark Reader on Linux - ([60c75b7](https://github.com/mumu-lhl/Ciyue/commit/60c75b75de5029bdf7640ac169c54460d3cdb84e)) - Mumulhl
 - add back/forward buttons to desktop word page AppBar - ([10407bb](https://github.com/mumu-lhl/Ciyue/commit/10407bb70e1e9c1108c01389875d430c4ccb1862)) - Muse
 - update channel selector (Stable / Beta-Alpha / Nightly) - ([35e4e42](https://github.com/mumu-lhl/Ciyue/commit/35e4e42f1f0bd90907e09e878bd25136626de458)) - Muse
+- multi-source translation with 13 sources (1/2: sources, UI, view models) - ([d7eba7b](https://github.com/mumu-lhl/Ciyue/commit/d7eba7be0ece98d74e94cffd4dcbf26a3a43af1a)) - Mumulhl
+- multi-source translation with 13 sources (2/2: settings, l10n, prefs, tests) - ([bbf74e0](https://github.com/mumu-lhl/Ciyue/commit/bbf74e0024ce307f432a84d52dda3e877360eaa3)) - Mumulhl
+- AI providers as individual translation sources - ([ce246da](https://github.com/mumu-lhl/Ciyue/commit/ce246dae3c70b62fd4819ba83af74f8ce351c7d0)) - Mumulhl
+- free translation sources first; drop mobile group switcher - ([ea08474](https://github.com/mumu-lhl/Ciyue/commit/ea0847421b384f2144cc61f5903bae6d48996cd9)) - Mumulhl
 
 ### Miscellaneous Chores
 
 - **(ci)** clean up redundant steps and unused inputs in workflows - ([a7850e4](https://github.com/mumu-lhl/Ciyue/commit/a7850e49f5d61544726b359dbcc773ca83c83b0c)) - Mumulhl
+- **(ci)** install pnpm via npm instead of corepack - ([5ff5e5d](https://github.com/mumu-lhl/Ciyue/commit/5ff5e5d9f3055d18f4d568cb61fc260725f840e3)) - Muse
 - **(deps)** update - ([58eb70e](https://github.com/mumu-lhl/Ciyue/commit/58eb70e1abf4c1c79ecda79309b9de01cb0784e0)) - Mumulhl
+- **(deps)** pubspec.lock for the dict_reader a6416b5 pin (#755) - ([5fc1814](https://github.com/mumu-lhl/Ciyue/commit/5fc18147577352c67260c22a73e74984079232e2)) - Mumulhl
+- **(dict)** lockfile for the dict_reader .cidx pin (Ciyue #755) - ([9792fb6](https://github.com/mumu-lhl/Ciyue/commit/9792fb61ce789b75fbe89cf3e33878c8b07a9bf0)) - Mumulhl
+- **(docs)** drop packageManager field - ([79df022](https://github.com/mumu-lhl/Ciyue/commit/79df022431cfb7a48f7a1cddb05a25efecb33019)) - Mumulhl
 - update flutter version to 3.47.5 - ([c0e4aa4](https://github.com/mumu-lhl/Ciyue/commit/c0e4aa44aed013fcab3d803ec4e55bfe852c6b8c)) - Mumulhl
+- update flutter version to 3.47.7 - ([9025f32](https://github.com/mumu-lhl/Ciyue/commit/9025f329f3a4f5865c0a6f4e6ceef201c48f3c98)) - Mumulhl
+- update flutter version to 3.47.8 - ([5d1fef6](https://github.com/mumu-lhl/Ciyue/commit/5d1fef6304dc2e70aa605b874b7268dbeec980ba)) - Mumulhl
 
 ### Performance
 
+- **(dictionaries)** index cache lives in the support directory now (#755) - ([8f3c15b](https://github.com/mumu-lhl/Ciyue/commit/8f3c15ba015e7ff56b064e0e392eeb2f99d1d78a)) - Mumulhl
+- **(floating-window)** keep the engine warm for the process lifetime (#755) - ([f7f8b00](https://github.com/mumu-lhl/Ciyue/commit/f7f8b005135e9cc644058454338b86d5b9886a14)) - Mumulhl
 - **(history)** add schema v20 migration step for history word index - ([7d6f642](https://github.com/mumu-lhl/Ciyue/commit/7d6f642591649b9ca2616592aae2c674aa008fa1)) - Mumulhl
 - **(history)** upsert with word index and in-memory list update - ([5ac99ed](https://github.com/mumu-lhl/Ciyue/commit/5ac99ed269c0d6a021317e872099dd8de2ffb699)) - Mumulhl
 - **(history)** regenerate app.g.dart with idx_history_word (schema v20) - ([7bb2e42](https://github.com/mumu-lhl/Ciyue/commit/7bb2e420b1b6177d70809ce833ad6f49c3a7139a)) - Mumulhl
+- **(search)** reduce suggestion debounce from 250ms to 100ms - ([ad554ba](https://github.com/mumu-lhl/Ciyue/commit/ad554baa52d020536714186eb67eeb6b7fdf4a63)) - Mumulhl
+- **(search)** reduce suggestion debounce from 250ms to 100ms - ([481160b](https://github.com/mumu-lhl/Ciyue/commit/481160b7a49c9fe673401beda8c8ecca3aefd463)) - Mumulhl
 - debounce search suggestions and parallelize dictionary lookup - ([4c63e59](https://github.com/mumu-lhl/Ciyue/commit/4c63e59515ae48179d5db08ad7b041f3a524383b)) - Mumulhl
 - fix WebView height update storms and narrow provider subscriptions - ([b93601d](https://github.com/mumu-lhl/Ciyue/commit/b93601d96ea0f63f5cd73a13948f37b5f344a90a)) - Mumulhl
 - second batch of optimizations (lookup, startup, history import, schema v21 indexes) - ([05860db](https://github.com/mumu-lhl/Ciyue/commit/05860dbf96a56b4281fe934252dbc05d18c748f3)) - Mumulhl
@@ -614,10 +702,17 @@ All notable changes to this project will be documented in this file. See [conven
 
 ### Refactoring
 
+- **(ai)** migrate LLM providers to Genkit Dart 1.0 - ([967da59](https://github.com/mumu-lhl/Ciyue/commit/967da59fa4101545ad53a2abf62cbdfe147729b1)) - Mumulhl
+- **(dictionaries)** drop the interim support-dir cache fallback (#755) - ([1a8a65d](https://github.com/mumu-lhl/Ciyue/commit/1a8a65d85b9be9362999708dd8797acad1275bce)) - Mumulhl
+- **(linux)** remove dead SetTextureOffset code - ([75548ee](https://github.com/mumu-lhl/Ciyue/commit/75548eeb7c6c1287d174c72e871f1efdfc1d2a8e)) - Mumulhl
 - **(state)** completely unify state management to riverpod and remove provider - ([f8173b7](https://github.com/mumu-lhl/Ciyue/commit/f8173b7a1046960c20c9b1a9d4054e6eb8d86f4e)) - Mumulhl
 - remove duplicate home group switcher - ([9e9473f](https://github.com/mumu-lhl/Ciyue/commit/9e9473f41c60fd45bf191f41ac942b3d5ed3f247)) - Mumulhl
 - migrate Home and Search to Riverpod (Phase 1) - ([874b398](https://github.com/mumu-lhl/Ciyue/commit/874b39822af7f10c4b73eae3b874572c63c5e170)) - Mumulhl
 - migrate Wordbook, Dictionaries, and Audio to Riverpod (Phase 2) - ([57948d8](https://github.com/mumu-lhl/Ciyue/commit/57948d84ff0db76c5b01e955082b7ebc821cd518)) - Mumulhl
+
+### Revert
+
+- **(dictionaries)** index cache back in the cache directory (#755) - ([6a3ecbb](https://github.com/mumu-lhl/Ciyue/commit/6a3ecbbe26efb20e89ac742ef5bb7f7c7378efb9)) - Mumulhl
 
 ### Style
 
@@ -628,10 +723,23 @@ All notable changes to this project will be documented in this file. See [conven
 
 ### Tests
 
+- **(stardict)** native view, structured-fields cache, binary-only and fragment cases - ([0eb2d0c](https://github.com/mumu-lhl/Ciyue/commit/0eb2d0cdd7779cd5b024da581a46fec714d0a429)) - Mumulhl
+- **(word-display)** update user-script expectations for the #756 theme marker - ([7976c6b](https://github.com/mumu-lhl/Ciyue/commit/7976c6b4cb34dc994bb815889aa9b8fdfe3edcba)) - Mumulhl
 - prune redundant and tautological test suites - ([51c56b0](https://github.com/mumu-lhl/Ciyue/commit/51c56b0e6016e77abe4a97119961e583475eb005)) - Mumulhl
 - add schema v20 fixture for history word index migration - ([0f34ca0](https://github.com/mumu-lhl/Ciyue/commit/0f34ca0fe3f54f6bf22b335f8babc51e28ab5e53)) - Mumulhl
 - refresh mocks after history model change - ([0412eab](https://github.com/mumu-lhl/Ciyue/commit/0412eabff1f869049b32a9255be591eaddda845f)) - Mumulhl
 - register schema v20 in migration test helper - ([1c75a6b](https://github.com/mumu-lhl/Ciyue/commit/1c75a6be6282ab72be2281ea7901904190956465)) - Mumulhl
+
+### I18n
+
+- complete all missing translations for 15 locales - ([f920687](https://github.com/mumu-lhl/Ciyue/commit/f92068786c043f357132b6ee704aef7f1ad262a5)) - Mumulhl
+- complete all missing translations for 15 locales - ([eaca768](https://github.com/mumu-lhl/Ciyue/commit/eaca7681b15c55212e780bbd1780fb9555f792c0)) - Mumulhl
+- complete all missing translations for 15 locales - ([ab9e2a7](https://github.com/mumu-lhl/Ciyue/commit/ab9e2a78ccffdcd668df5562bfe3e5b4ed599467)) - Mumulhl
+- complete all missing translations for 15 locales (remaining files) - ([481447d](https://github.com/mumu-lhl/Ciyue/commit/481447de7f6ef6e4da00286524bd38929935d629)) - Muse
+
+### Tools
+
+- rewrite find_missing_translations for humans and agents - ([970d928](https://github.com/mumu-lhl/Ciyue/commit/970d928d6748d7f3795dccabc6c889dbd531587c)) - Muse
 
 ---
 ## [1.23.2](https://github.com/mumu-lhl/Ciyue/compare/v1.23.1..v1.23.2) - 2026-09-19
