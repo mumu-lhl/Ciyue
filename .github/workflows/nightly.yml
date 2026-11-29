@@ -145,11 +145,18 @@ jobs:
           DELIMITER
           EOF
 
-      - name: Delete existing nightly release
+      - name: Prepare nightly release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete nightly --cleanup-tag -y || true
+          LATEST_TAG=$(gh release list --exclude-drafts --limit 1 --json tagName -q '.[0].tagName' || true)
+          if [ "$LATEST_TAG" = "nightly" ]; then
+            echo "Nightly is already the latest release; updating in place."
+            git push -f origin HEAD:refs/tags/nightly
+          else
+            echo "Latest release is '$LATEST_TAG'; recreating nightly release."
+            gh release delete nightly --cleanup-tag -y || true
+          fi
 
       - uses: ncipollo/release-action@v1
         with:
@@ -159,4 +166,4 @@ jobs:
           body: ${{ steps.release_body.outputs.body }}
           prerelease: true
           allowUpdates: true
-          replacesArtifacts: true
+          removeArtifacts: true
