@@ -13,6 +13,7 @@ import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/ai_markdown.dart";
 import "package:ciyue/ui/core/word_display/entry_anchor.dart";
 import "package:ciyue/utils.dart";
+import "package:flutter/rendering.dart" show RenderAbstractViewport, RenderBox;
 import "package:material_ui/material_ui.dart";
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
 import "package:go_router/go_router.dart";
@@ -217,10 +218,50 @@ EntryLinkTarget wordFromEntryUrl(WebUri url) {
 ///
 /// `scrollIntoView` is used instead of assigning `location.hash`, which would
 /// push a history entry into the WebView's own back stack.
-String scrollToAnchorScript(String anchor) =>
+String scrollToAnchorScript(String anchor) => _entryAnchorScript(
+  anchor,
+  "el.scrollIntoView({block:'start'});return true;",
+);
+
+String entryAnchorOffsetScript(String anchor) => _entryAnchorScript(
+  anchor,
+  "return el.getBoundingClientRect().top + window.scrollY;",
+);
+
+String _entryAnchorScript(String anchor, String action) =>
     "(function(){var a=${jsonEncode(anchor)};if(!a)return false;"
     "var el=document.getElementById(a)||document.getElementsByName(a)[0];"
-    "if(!el)return false;el.scrollIntoView({block:'start'});return true;})()";
+    "if(!el)return false;$action})()";
+
+/// Reveals a position inside an expanded WebView in the parent Flutter viewport.
+bool revealExpansionAnchor(BuildContext context, double documentOffset) {
+  final entry = context.findRenderObject();
+  final scrollable = Scrollable.maybeOf(context, axis: Axis.vertical);
+  if (entry is! RenderBox ||
+      !entry.hasSize ||
+      scrollable == null ||
+      !scrollable.position.hasContentDimensions ||
+      !documentOffset.isFinite ||
+      documentOffset < 0 ||
+      documentOffset > entry.size.height) {
+    return false;
+  }
+  final viewport = RenderAbstractViewport.maybeOf(entry);
+  if (viewport == null) return false;
+
+  final target = viewport.getOffsetToReveal(
+    entry,
+    0,
+    rect: Rect.fromLTWH(0, documentOffset, entry.size.width, 1),
+  );
+  final position = scrollable.position;
+  position.jumpTo(
+    target.offset
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble(),
+  );
+  return true;
+}
 
 /// The file name of a `sound://` link. New pages carry it percent-encoded in
 /// the path (`sound://localhost/<file>`); entries that still reach us in the
@@ -286,7 +327,11 @@ Future<NavigationActionPolicy?> Function(
   InAppWebViewController controller,
   NavigationAction navigationAction,
 )
-shouldOverrideUrlLoadingWarpper(int dictId, BuildContext context) {
+shouldOverrideUrlLoadingWarpper(
+  int dictId,
+  BuildContext context, {
+  Future<bool> Function(InAppWebViewController, String)? onLocalAnchor,
+}) {
   return (controller, navigationAction) async {
     final url = navigationAction.request.url;
     if (url == null) return NavigationActionPolicy.CANCEL;
@@ -304,9 +349,13 @@ shouldOverrideUrlLoadingWarpper(int dictId, BuildContext context) {
       // there is no word to look up and no page to load.
       if (target.word.isEmpty) {
         if (anchor != null) {
-          await controller.evaluateJavascript(
-            source: scrollToAnchorScript(anchor),
-          );
+          if (onLocalAnchor != null) {
+            await onLocalAnchor(controller, anchor);
+          } else {
+            await controller.evaluateJavascript(
+              source: scrollToAnchorScript(anchor),
+            );
+          }
         }
         return NavigationActionPolicy.CANCEL;
       }

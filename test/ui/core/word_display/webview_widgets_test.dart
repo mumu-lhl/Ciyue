@@ -9,6 +9,43 @@ import "package:flutter_test/flutter_test.dart";
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
 
 void main() {
+  testWidgets(
+    "an Expansion anchor reveals its position in the outer scroll view",
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final entry = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              height: 400,
+              width: 400,
+              child: SingleChildScrollView(
+                controller: controller,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 120),
+                    SizedBox(key: entry, height: 1800),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // The anchor is below the viewport and below the preceding header.
+      expect(revealExpansionAnchor(entry.currentContext!, 840), isTrue);
+      await tester.pump();
+      expect(controller.offset, 960);
+      expect(tester.getTopLeft(find.byKey(entry)).dy + 840, 0);
+      expect(revealExpansionAnchor(entry.currentContext!, 2000), isFalse);
+      expect(controller.offset, 960);
+    },
+  );
+
   test("dictionary link normalization runs at document start", () {
     final scripts = dictionaryUserScripts(useBridge: false);
     final linkScript = scripts.singleWhere(

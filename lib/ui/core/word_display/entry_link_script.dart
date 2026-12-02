@@ -18,6 +18,7 @@ const String _dictionaryEntryLinkScriptBody = r"""
 // when it is injected without the flag, which is what the browser regression
 // test does when it extracts this body verbatim.
 var __CIYUE_BRIDGE__ = false;
+var __CIYUE_ROUTE_LOCAL_ANCHORS__ = false;
 
 function _extractWordFromHref(href) {
   if (!href) return null;
@@ -108,11 +109,9 @@ function _encodedWord(word) {
   return out;
 }
 
-// An empty word with an anchor means "scroll the entry on screen", which never
-// becomes a navigation.
 function _targetHref(link) {
   var encoded = _encodedWord(link.word);
-  if (!encoded) return '';
+  if (!encoded && !link.anchor) return '';
   var href = 'gdlookup://localhost/' + encoded;
   if (link.anchor) href += '?gdanchor=' + _encodedWord(link.anchor);
   return href;
@@ -209,7 +208,9 @@ document.addEventListener('click', function (event) {
   // A link naming only an anchor scrolls the entry already on screen: there is
   // no word to look up and therefore no page to load.
   if (!link.word && link.anchor) {
-    if (_scrollToAnchor(link.anchor)) {
+    if (__CIYUE_ROUTE_LOCAL_ANCHORS__) {
+      anchor.setAttribute('href', _targetHref(link));
+    } else if (_scrollToAnchor(link.anchor)) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -338,11 +339,22 @@ document.addEventListener('mousedown', function (event) {
 /// untouched. [useBridge] selects which behaviour the injected script uses;
 /// [dictionaryUserScripts] passes `Platform.isWindows`.
 ///
-/// The flag is declared inside the script body so that the body stays valid
-/// JavaScript on its own; only its value is rewritten here.
-String dictionaryEntryLinkScript({bool useBridge = false}) {
-  return _dictionaryEntryLinkScriptBody.replaceFirst(
-    "var __CIYUE_BRIDGE__ = false;",
-    "var __CIYUE_BRIDGE__ = $useBridge;",
-  );
+/// [routeLocalAnchors] sends anchor-only taps through native navigation so
+/// Android Expansion can scroll the enclosing Flutter viewport.
+///
+/// The flags are declared inside the script body so it remains valid
+/// JavaScript when extracted for browser tests.
+String dictionaryEntryLinkScript({
+  bool useBridge = false,
+  bool routeLocalAnchors = false,
+}) {
+  return _dictionaryEntryLinkScriptBody
+      .replaceFirst(
+        "var __CIYUE_BRIDGE__ = false;",
+        "var __CIYUE_BRIDGE__ = $useBridge;",
+      )
+      .replaceFirst(
+        "var __CIYUE_ROUTE_LOCAL_ANCHORS__ = false;",
+        "var __CIYUE_ROUTE_LOCAL_ANCHORS__ = $routeLocalAnchors;",
+      );
 }
