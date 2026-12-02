@@ -594,8 +594,9 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
       // The WebView reports its document height before Flutter lays out the
       // expanded panel. Wait for that frame before reading the scroll bounds.
       await WidgetsBinding.instance.endOfFrame;
+      // Callbacks can wrap the same Android controller in different objects.
       return mounted &&
-          _webViewController == controller &&
+          _webViewController?.platform == controller.platform &&
           widget.dictId == target.dictId &&
           widget.word == target.word &&
           widget.content == target.content &&
@@ -797,7 +798,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         _applyDictionaryTheme(controller, isDarkTheme: !isLightTheme);
         final pager = _entryPager;
         if (pager != null) unawaited(pager.syncPagingSetting());
-        await _applyAnchor(controller);
+        if (!widget.isExpansion) await _applyAnchor(controller);
       },
       onWebViewCreated: (controller) async {
         _webViewController = controller;
@@ -824,6 +825,9 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
               ref
                   .read(webviewHeightsProvider.notifier)
                   .setHeight(widget.word, widget.dictId, newHeight);
+              // onLoadStop can run before Expansion has measured the page.
+              // Use the height report so the outer viewport can reach the anchor.
+              if (widget.anchor != null) unawaited(_applyAnchor(controller));
             },
           );
         }
