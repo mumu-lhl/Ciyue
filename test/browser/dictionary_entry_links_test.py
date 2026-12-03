@@ -29,6 +29,7 @@ PREFIX = "gdlookup://localhost/"
 # The script declares the JS-bridge flag itself; the Dart side rewrites its
 # value. The test needs both variants, so it rewrites the same declaration.
 FLAG = "var __CIYUE_BRIDGE__ = false;"
+LOCAL_ANCHOR_FLAG = "var __CIYUE_ROUTE_LOCAL_ANCHORS__ = false;"
 
 # Records every callHandler call the script makes.
 BRIDGE_STUB = """
@@ -41,11 +42,14 @@ window.flutter_inappwebview = {
 """
 
 
-def script(use_bridge=False):
+def script(use_bridge=False, route_local_anchors=False):
     """The injected script, with the JS-bridge flag set the way the app sets it."""
     body = re.search(r'r"""\n(.*?)""";', SOURCE.read_text(), re.S).group(1)
     value = "true" if use_bridge else "false"
-    return body.replace(FLAG, f"var __CIYUE_BRIDGE__ = {value};", 1)
+    local = "true" if route_local_anchors else "false"
+    return body.replace(FLAG, f"var __CIYUE_BRIDGE__ = {value};", 1).replace(
+        LOCAL_ANCHOR_FLAG, f"var __CIYUE_ROUTE_LOCAL_ANCHORS__ = {local};", 1
+    )
 
 
 class DictionaryEntryLinksTest(unittest.TestCase):
@@ -61,8 +65,11 @@ class DictionaryEntryLinksTest(unittest.TestCase):
         cls.playwright.stop()
 
     def setUp(self):
+        self._open_page(self.script)
+
+    def _open_page(self, source):
         self.page = self.browser.new_page()
-        self.page.add_init_script(self.script)
+        self.page.add_init_script(source)
         # A real document navigation runs the same document-start script as
         # initialUserScripts; set_content alone does not run init scripts.
         self.page.route("http://ciyue.internal/**", lambda r: r.fulfill(
@@ -225,6 +232,17 @@ class DictionaryEntryLinksTest(unittest.TestCase):
         # There is no headword to look up, so nothing may reach the handler.
         self.assertFalse(self.targets, "an anchor-only link must not navigate")
         self.assertGreater(self.page.evaluate("window.scrollY"), 0)
+
+    def test_expansion_passes_the_local_anchor_to_the_host(self):
+        self.page.close()
+        self._open_page(script(route_local_anchors=True))
+        self._load_scroll_page("id")
+        self.page.locator('a[href="entry://#sumeru"]').click()
+
+        href = self.page.locator("a[href]").get_attribute("href")
+        self.assertEqual(self.target_of(href), ("", "sumeru"))
+        self.assertTrue(self.targets, "click did not request navigation")
+        self.assertEqual(self.page.evaluate("window.scrollY"), 0)
 
     def test_anchor_only_link_matches_a_name_attribute(self):
         self._load_scroll_page("name")

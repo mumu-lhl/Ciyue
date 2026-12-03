@@ -182,6 +182,7 @@ UnmodifiableListView<UserScript> dictionaryUserScripts({
   bool isDarkTheme = false,
   double contentScale = 1.0,
   bool? useBridge,
+  bool routeLocalAnchors = false,
   bool isDesktop = false,
   bool desktopContextMenu = false,
 }) {
@@ -232,6 +233,7 @@ UnmodifiableListView<UserScript> dictionaryUserScripts({
     UserScript(
       source: dictionaryEntryLinkScript(
         useBridge: useBridge ?? Platform.isWindows,
+        routeLocalAnchors: routeLocalAnchors,
       ),
       injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
     ),
@@ -312,21 +314,30 @@ UnmodifiableListView<UserScript> dictionaryUserScripts({
 Future<bool> _scrollToAnchor(
   InAppWebViewController controller,
   String anchor, {
+  Future<bool> Function(double)? revealOffset,
   int attempt = 0,
 }) async {
   var found = false;
   try {
-    found =
-        await controller.evaluateJavascript(
-          source: scrollToAnchorScript(anchor),
-        ) ==
-        true;
+    final result = await controller.evaluateJavascript(
+      source: revealOffset == null
+          ? scrollToAnchorScript(anchor)
+          : entryAnchorOffsetScript(anchor),
+    );
+    found = revealOffset == null
+        ? result == true
+        : result is num && await revealOffset(result.toDouble());
   } catch (e) {
     talker.warning("Failed to scroll to anchor $anchor: $e");
   }
   if (found || attempt >= 1) return found;
   await Future<void>.delayed(const Duration(milliseconds: 150));
-  return _scrollToAnchor(controller, anchor, attempt: attempt + 1);
+  return _scrollToAnchor(
+    controller,
+    anchor,
+    revealOffset: revealOffset,
+    attempt: attempt + 1,
+  );
 }
 
 /// Applies [anchor] to the entry rendered by [dictId] and consumes the pending
@@ -342,10 +353,15 @@ Future<void> _applyPendingAnchor(
   WidgetRef ref,
   int dictId,
   String word,
-  String? anchor,
-) async {
+  String? anchor, {
+  Future<bool> Function(double)? revealOffset,
+}) async {
   if (anchor == null || anchor.isEmpty) return;
-  final found = await _scrollToAnchor(controller, anchor);
+  final found = await _scrollToAnchor(
+    controller,
+    anchor,
+    revealOffset: revealOffset,
+  );
   if (!found) return;
   try {
     final pending = ref.read(pendingAnchorProvider);
@@ -565,18 +581,50 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
     if (widget.anchor != oldWidget.anchor && widget.anchor != null) {
       final controller = _webViewController;
       if (controller != null) {
-        unawaited(
-          _applyPendingAnchor(
-            controller,
-            ref,
-            widget.dictId,
-            widget.word,
-            widget.anchor,
-          ),
-        );
+        unawaited(_applyAnchor(controller));
       }
     }
   }
+
+  Future<bool> Function(double) _expansionAnchorScroller(
+    InAppWebViewController controller,
+  ) {
+    final target = widget;
+    return (offset) async {
+      // The WebView reports its document height before Flutter lays out the
+      // expanded panel. Wait for that frame before reading the scroll bounds.
+      await WidgetsBinding.instance.endOfFrame;
+      // Callbacks can wrap the same Android controller in different objects.
+      return mounted &&
+          _webViewController?.platform == controller.platform &&
+          widget.dictId == target.dictId &&
+          widget.word == target.word &&
+          widget.content == target.content &&
+          widget.anchor == target.anchor &&
+          revealExpansionAnchor(context, offset);
+    };
+  }
+
+  Future<void> _applyAnchor(InAppWebViewController controller) =>
+      _applyPendingAnchor(
+        controller,
+        ref,
+        widget.dictId,
+        widget.word,
+        widget.anchor,
+        revealOffset: widget.isExpansion
+            ? _expansionAnchorScroller(controller)
+            : null,
+      );
+
+  Future<bool> _scrollLocalExpansionAnchor(
+    InAppWebViewController controller,
+    String anchor,
+  ) => _scrollToAnchor(
+    controller,
+    anchor,
+    revealOffset: _expansionAnchorScroller(controller),
+  );
 
   // Memoized build objects (3.8): avoid recreating on every build.
   InAppWebViewSettings? _cachedSettings;
@@ -720,6 +768,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         background: settings.dictionaryBackgroundColor,
         isDarkTheme: !isLightTheme,
         contentScale: settings.contentScale,
+        routeLocalAnchors: widget.isExpansion,
       ),
       initialData: InAppWebViewInitialData(
         data: normalizeDictionaryUrls(widget.content),
@@ -743,18 +792,13 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
       shouldOverrideUrlLoading: shouldOverrideUrlLoadingWarpper(
         widget.dictId,
         context,
+        onLocalAnchor: widget.isExpansion ? _scrollLocalExpansionAnchor : null,
       ),
       onLoadStop: (controller, url) async {
         _applyDictionaryTheme(controller, isDarkTheme: !isLightTheme);
         final pager = _entryPager;
         if (pager != null) unawaited(pager.syncPagingSetting());
-        await _applyPendingAnchor(
-          controller,
-          ref,
-          widget.dictId,
-          widget.word,
-          widget.anchor,
-        );
+        if (!widget.isExpansion) await _applyAnchor(controller);
       },
       onWebViewCreated: (controller) async {
         _webViewController = controller;
@@ -781,6 +825,9 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
               ref
                   .read(webviewHeightsProvider.notifier)
                   .setHeight(widget.word, widget.dictId, newHeight);
+              // onLoadStop can run before Expansion has measured the page.
+              // Use the height report so the outer viewport can reach the anchor.
+              if (widget.anchor != null) unawaited(_applyAnchor(controller));
             },
           );
         }
