@@ -37,7 +37,7 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^2.0.0
-  desktop_updater: ^3.2.12
+  desktop_updater: ^3.2.14
   drift: ^2.35.3
   drift_flutter: ^0.3.1
   dict_reader:
@@ -77,10 +77,10 @@ dependencies:
   permission_handler: ^13.0.2
   logger: ^2.8.0
   translator: ^1.0.4+1
-  talker: ^5.2.0
+  talker: ^5.3.0
   talker_flutter: ^5.1.16
-  talker_dio_logger: ^5.2.0
-  flutter_smart_dialog: ^5.3.0
+  talker_dio_logger: ^5.3.0
+  flutter_smart_dialog: ^5.3.2
   device_info_plus: ^12.4.0
   table_calendar: ^3.3.0
   launch_at_startup: ^0.5.1
@@ -94,8 +94,8 @@ dependencies:
   material_ui: ^1.11.1
   cupertino_ui: ^1.1.7
   nativeapi: ^0.6.1
-  simple_secure_storage: ^0.4.3
-  dartssh2: ^4.1.0
+  simple_secure_storage: ^0.4.5
+  dartssh2: ^4.2.0
   dbus: ^0.8.1
   s3_client: ^1.0.0
   http: ^1.6.0
