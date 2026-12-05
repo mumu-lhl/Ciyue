@@ -373,10 +373,10 @@ packages:
     dependency: "direct main"
     description:
       name: dartssh2
-      sha256: "39359aceafcf5940b868249e3c9c6d86e4e0f989eec7417d033c943157c84c51"
+      sha256: ea87fd9d8ef39556d9f9302fde82a7002d3e326fccf247ff4399c907f521dbda
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.0"
+    version: "4.2.0"
   dbus:
     dependency: "direct main"
     description:
@@ -397,10 +397,10 @@ packages:
     dependency: "direct main"
     description:
       name: desktop_updater
-      sha256: fabf380ea5b0157a33a1bb36984428f5680109b92b3ca57d5dc0a087a581b45f
+      sha256: e8d727e1211061e0a4b9fe55934b2fb65ede045bcee19b77578ffa09d3d5b17f
       url: "https://pub.dev"
     source: hosted
-    version: "3.2.12"
+    version: "3.2.14"
   device_info_plus:
     dependency: "direct main"
     description:
@@ -748,10 +748,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_smart_dialog
-      sha256: f397a3795797e29d64e1e61f05a779473d3d8f092cde0c24bbf56410e0d55d7f
+      sha256: "9dd21f21415501501a4dc934ab01045ba8557fa6a499745c06ff7ff3a2573b39"
       url: "https://pub.dev"
     source: hosted
-    version: "5.3.1"
+    version: "5.3.2"
   flutter_test:
     dependency: "direct dev"
     description: flutter
@@ -1679,18 +1679,18 @@ packages:
     dependency: "direct main"
     description:
       name: simple_secure_storage
-      sha256: ed3957b7c6d33b03a5443aa509b2c80b0f15d8764f0851a069d33ca583386e06
+      sha256: "7420d09426597021c8041e8359ed53d76cac2f91c8e1e370e2897c8971390165"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.3"
+    version: "0.4.5"
   simple_secure_storage_android:
     dependency: transitive
     description:
       name: simple_secure_storage_android
-      sha256: "447dd1a995a5fe17c6dacab4ef7a11b441214c25edc446506cbbbc5256f2bf4d"
+      sha256: "32ab232c7a8b772de729f1dbf8548609b3649bb929b4fecbbe3961ab2e970324"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.2"
+    version: "0.3.3"
   simple_secure_storage_darwin:
     dependency: transitive
     description:
@@ -1883,18 +1883,18 @@ packages:
     dependency: "direct main"
     description:
       name: talker
-      sha256: "8ff6a942960ffdecc659dbf2ae339630ca0484ddc64345c89dd18a30e9d997bd"
+      sha256: "749e3fe1a2605e7a62f00a014fdfa994a65dff74972f19d9424c01b5823108f3"
       url: "https://pub.dev"
     source: hosted
-    version: "5.2.0"
+    version: "5.3.0"
   talker_dio_logger:
     dependency: "direct main"
     description:
       name: talker_dio_logger
-      sha256: b0dec455ea427be7ccb13560f22e16d697a78abd561cb7dff0d860f91a6c6552
+      sha256: "21e7faa6901ccdc9a65b103508eeee38b34f66d25826b05855312b86f5a7655c"
       url: "https://pub.dev"
     source: hosted
-    version: "5.2.0"
+    version: "5.3.0"
   talker_flutter:
     dependency: "direct main"
     description:
@@ -1907,10 +1907,10 @@ packages:
     dependency: transitive
     description:
       name: talker_logger
-      sha256: cb06b63799a38afd13887de2f5230b051952a69f0bce5c21c81906d6e8400228
+      sha256: "1317a1358b41d20ccb0b87e26be3cf1bbb4d4d215d4cc22e2068599d9292fe67"
       url: "https://pub.dev"
     source: hosted
-    version: "5.2.0"
+    version: "5.3.0"
   term_glyph:
     dependency: transitive
     description:
