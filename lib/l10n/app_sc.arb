@@ -111,7 +111,7 @@
     "includePrerelease": "Inclui versiones preliminares",
     "checkingForUpdates": "Chirchende atualizatziones...",
     "aiExplainWordPrompt": "Indicatzione de ispricatzione de paràula",
-    "customExplainPromptHelper": "Podes impreare $word e $targetLanguage in s'indicatzione.",
+    "customExplainPromptHelper": "Podes impreare $word, $sourceLanguage e $targetLanguage in s'indicatzione.",
     "aiTranslatePrompt": "Indicatzione de tradutzione de IA",
     "customTranslatePromptHelper": "Podes impreare $sourceLanguage, $targetLanguage e $text in s'indicatzione.",
     "tabBarPosition": "Positzione de s'istanga de sas ischedas in sa visualizatzione de sa paràula",
@@ -153,8 +153,8 @@
     "save": "Sarva",
     "dictionarySwitchStyle": "Istile de càmbiu de ditzionàriu",
     "expansion": "Espansione",
-    "tab": "Ischedas",
-    "manageStorage": "Manìgia s'archiviatzione",
+    "tab": "A ischedas",
+    "manageStorage": "Manìgia sa memòria",
     "confirmDelete": "Cunfirma s'iscantzelladura",
     "confirmDeleteMessage": "Ses seguru de bòlere iscantzellare '{name}'?",
     "@confirmDeleteMessage": {
@@ -422,7 +422,7 @@
     "questionTypeCloze": "Cumpleta su bòidu",
     "questionTypeSpelling": "Ortografia",
     "questionTypes": "Tipos de preguntas",
-    "quizLoadFailed": "No at fatu a generare su quiz. Verìfica sas impostatziones de IA e sa rete, poi torra a proare.",
+    "quizLoadFailed": "No at fatu a generare su quiz. Verìfica sas impostatziones de IA e sa rete, a pustis torra a proare.",
     "quizNeedWords": "Annanghe a su mancu 4 paràulas a su libru de paràulas pro incumintzare unu quiz",
     "quizPromptHelper": "Indicatzione pro generare preguntas de quiz de vocabulàriu. Variàbiles: $count, $words, $targetLanguage",
     "quizPromptTitle": "Indicatzione de su quiz",
@@ -538,7 +538,7 @@
     "previousScreen": "Ischermu pretzedente",
     "nextScreen": "Ischermu imbeniente",
     "aiExplainStructuredPrompt": "Indicatzione de ispricatzione de paràula (istruturada)",
-    "customExplainStructuredPromptHelper": "Podes impreare $word e $targetLanguage in s'indicatzione. Sa risposta depet èssere un'ogetu JSON ebbia; s'aplicatzione l'ammustrat in manera nativa.",
+    "customExplainStructuredPromptHelper": "Podes impreare $word, $sourceLanguage e $targetLanguage in s'indicatzione. Sa risposta depet èssere un'ogetu JSON ebbia; s'aplicatzione l'ammustrat in manera nativa.",
     "aiStructuredExplanation": "Ispricatzione istruturada",
     "aiStructuredExplanationDescription": "S'IA rispondet cun datos istruturados chi s'aplicatzione ammustrat in manera nativa, in logu de testu Markdown. Imprea un'indicatzione sua.",
     "aiExplanationMeanings": "Significados",
@@ -718,7 +718,7 @@
     "webServiceAllowLanDescription": "Permite a sos dispositivos de sa matessi rete locale de atzèdere a su ditzionàriu web",
     "webServiceOpenInBrowser": "Aberi in su navigadore",
     "browserExtension": "Estensione pro su navigadore",
-    "browserExtensionDescription": "Installa s'estensione pro su navigadore pro chircare deretu sas paràulas e sincronizare su libru de paràulas mentras nàvigas.",
+    "browserExtensionDescription": "Installa s'estensione pro su navigadore pro chircare deretu sas paràulas e sincronizare su libru de paràulas in s'ìnteri chi nàvigas.",
     "openExtensionFolder": "Aberi sa cartella de s'estensione",
     "copyServerUrl": "Còpia s'URL de su serbidore",
     "urlCopied": "URL de su serbidore copiadu in punta de billete",
@@ -805,5 +805,292 @@
     "wheelGesture": "Gestu cun sa rodedda (mantene incarcadu su butone de manca e gira sa rodedda)",
     "gestureActionOff": "Disativadu",
     "gestureActionDictionaryTabs": "Càmbia ischeda de ditzionàriu",
-    "gestureActionWordTabs": "Càmbia ischeda de paràula"
+    "gestureActionWordTabs": "Càmbia ischeda de paràula",
+    "aiExplainWordManual": "Pedi s'ispricatzione de s'IA a manu",
+    "aiExplainWordManualDescription": "Imbia sa rechesta isceti cando tocas su butone in sa pàgina de s'IA. Sas ispricatziones giai sarvadas in sa memòria temporànea benint ammustradas su matessi.",
+    "requestAIExplanation": "Pedi s'ispricatzione de s'IA",
+    "aiSourceLanguageMode": "Limba de orìgine pro s'IA",
+    "aiSourceLanguageFixed": "Limba fissa",
+    "aiSourceLanguageFromGroup": "Dae su grupu de ditzionàrios",
+    "aiSourceLanguageFromGroupDescription": "Impreat su nùmene de su grupu ativu, pro esèmpiu 日语 → Japanese. Su grupu Predefinidu impreat su rilevamentu automàticu.",
+    "mobileToolbarPreset": "Dispositzione de s'istanga de sas ainas de s'intrada",
+    "mobileToolbarPresetFloating": "Butones flutuantes",
+    "mobileToolbarPresetBottomSingle": "Istanga in bassu, una riga",
+    "mobileToolbarPresetBottomDouble": "Istanga in bassu, duas rigas",
+    "mobileToolbarPresetEInkPaging": "Istanga in bassu, pàgina pro pàgina",
+    "cloudSyncPersonalDictionariesNotSynced": "Sos ditzionàrios personales non sunt sincronizados e abarrant isceti in custu dispositivu.",
+    "hunspellInCurrentGroup": "Imprea in su grupu de ditzionàrios atuale",
+    "hunspellAvailableToAllGroups": "Disponìbile pro totu sos grupos",
+    "hunspellGloballyDisabled": "Disabilitadu pro totu sos grupos",
+    "panelHeaderStyle": "Istile de s'intestatzione de sos pannellos",
+    "panelHeaderStylePlain": "Simpre",
+    "panelHeaderStylePrimaryText": "Testu de colore primàriu",
+    "panelHeaderStyleTintedBackground": "Fundu coloradu",
+    "panelHeaderAlignment": "Alliniamentu de s'intestatzione de sos pannellos",
+    "panelHeaderAlignmentLeft": "A manca",
+    "panelHeaderAlignmentRight": "A dereta",
+    "storageDictionaries": "Ditzionàrios",
+    "storageDictionaryIndexCache": "Memòria temporànea de sos ìnditzes de sos ditzionàrios",
+    "storagePronunciationCache": "Memòria temporànea de sas pronùntzias",
+    "storageOtherCache": "Àtera memòria temporànea",
+    "storageAppDatabase": "Base de datos de s'aplicatzione",
+    "storagePersonalDictionaries": "Ditzionàrios personales",
+    "storagePersonalDictionarySizeEstimated": "Mannària istimada dae su testu de sas intradas — sos ditzionàrios personales cumpartzint s'archìviu de sa base de datos de s'aplicatzione.",
+    "storageAudioPacks": "Pachetes de pronùntzia",
+    "storageChatImages": "Immàgines de sas tzarradas",
+    "storageTotalUsed": "Memòria impreada in totale",
+    "storageUsage": "Memòria impreada",
+    "storageTotalExcludesUnknown": "No at fatu a mesurare unos cantos elementos e non sunt contados in su totale.",
+    "storageClearCache": "Isbòida sa memòria temporànea",
+    "storageClearAllCache": "Isbòida totu sa memòria temporànea",
+    "storageRebuildsAutomatically": "Si torrat a creare in automàticu",
+    "storageDownloadsAgain": "Si torrat a iscarrigare cando b'at bisòngiu",
+    "storageFileManager": "Gestore de archìvios",
+    "storageClearConfirmTitle": "Cheres isboidare sa memòria temporànea?",
+    "storageClearConfirmMessage": "Cheres iscantzellare {size} de datos de sa memòria temporànea? Ant a èssere creados o iscarrigados torra cando b'at a èssere bisòngiu.",
+    "@storageClearConfirmMessage": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "storageSizeUnknown": "Disconnotu",
+    "storageCleared": "Memòria temporànea isboidada",
+    "storageMeasuring": "Mesurende…",
+    "enableLookupHotkey": "Incurtzadura de chirca",
+    "enableLookupHotkeyDescription": "Chirca su testu seberadu in una ventanedda cun Ctrl+Alt+C.",
+    "enableLookupHotkeyWaylandUnsupported": "No est disponìbile in Wayland: su gestore de ventanas non permitit a un'aplicatzione de registrare un'incurtzadura globale. Imposta imbetzes s'incurtzadura in sas impostatziones de s'iscrivania tua.",
+    "lookupHotkeyRegisterFailed": "No at fatu a registrare s'incurtzadura: podet èssere chi un'àteru programma la siat giai impreende.",
+    "lookupPopupSection": "Ventanedda de chirca",
+    "lookupHotkeyChangeShortcut": "Càmbia s'incurtzadura",
+    "lookupHotkeyCaptureTitle": "Incarca s'incurtzadura noa…",
+    "lookupHotkeyCaptureHint": "Incarca sas teclas de s'incurtzadura noa.",
+    "lookupHotkeyChordNoModifier": "Annanghe a su mancu una tecla modificadora (Ctrl, Alt, Majùsculas o Cmd).",
+    "lookupHotkeyChordCopy": "Custa incurtzadura est giai impreada pro copiare.",
+    "lookupHotkeyChordConflict": "Custa incurtzadura est giai impreada pro ammustrare o cuare Ciyue.",
+    "lookupHotkeyChordUnusableKey": "Custa tecla non si podet impreare comente incurtzadura.",
+    "lookupHotkeyChordDroppedModifier": "Fn e Blocu majùsculas non podent èssere parte de un'incurtzadura: su sistema los lassat a banda.",
+    "lookupHotkeyChordShiftOnly": "Majùsculas non podet èssere s'ùnica tecla modificadora cun una lìtera o unu nùmeru.",
+    "enableLookupBubble": "Ammustra sa bulla de chirca",
+    "enableLookupBubbleDescription": "Ammustra una bulla pitica cando sèberas testu in un'àtera aplicatzione; toca·la pro chircare su testu.",
+    "enableLookupBubbleWaylandUnsupported": "No est disponìbile in Wayland: pro sighire sas seletziones de testu b'at bisòngiu de AT-SPI2, chi inoghe no est disponìbile.",
+    "lookupBubbleTrigger": "Ativatzione de sa bulla",
+    "lookupBubbleTriggerSelection": "Cale si siat seletzione",
+    "lookupBubbleTriggerModifier": "Mantenende incarcada sa tecla modificadora",
+    "lookupBubbleTriggerModifierUnavailable": "S'ativatzione cun sa tecla modificadora tenet bisòngiu de X11: in Wayland non funtzionat mai.",
+    "lookupBubbleTriggerDoubleClick": "Incarcada dòpia pro seberare",
+    "lookupBubbleModifier": "Tecla modificadora",
+    "lookupBubbleModifierControl": "Ctrl",
+    "lookupBubbleModifierAlt": "Alt",
+    "lookupBubbleModifierShift": "Majùsculas",
+    "lookupExcludedApps": "Aplicatziones esclùdidas",
+    "lookupExcludedAppsDescription": "Sa ventanedda de chirca non s'ammustrat mai pro su testu seberadu in custas aplicatziones.",
+    "lookupExcludedAppsHint": "Nùmene o ID de s'aplicatzione, pro es. firefox",
+    "lookupExcludedAppsAdd": "Annanghe",
+    "personalDictionaryNew": "Ditzionàriu personale nou",
+    "personalDictionaryName": "Nùmene de su ditzionàriu",
+    "personalDictionaryNameEmpty": "Inserta unu nùmene pro su ditzionàriu",
+    "personalDictionaryCreated": "Ditzionàriu personale creadu",
+    "personalDictionaryRename": "Càmbia su nùmene",
+    "personalDictionaryRenamed": "Nùmene de su ditzionàriu personale cambiadu",
+    "personalDictionaryDeleted": "Ditzionàriu personale iscantzelladu",
+    "personalDictionaryDelete": "Iscantzella su ditzionàriu",
+    "personalDictionaryDeleteConfirm": "Cheres iscantzellare custu ditzionàriu personale e totu sas intradas suas?",
+    "personalDictionaryEditEntries": "Modìfica sas intradas",
+    "personalDictionaryImportDsl": "Importa DSL",
+    "personalDictionaryExportDsl": "Esporta DSL",
+    "personalDictionaryEntries": "Intradas",
+    "personalDictionaryEntryCount": "{count} intradas",
+    "@personalDictionaryEntryCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "personalDictionaryNoEntries": "Galu non b'at intradas",
+    "personalDictionarySearchHint": "Chirca sos lemmas pro prefissu",
+    "personalDictionaryAddEntry": "Annanghe un'intrada",
+    "personalDictionaryEditEntry": "Modìfica s'intrada",
+    "personalDictionaryNewEntry": "Intrada noa",
+    "personalDictionaryHeadwords": "Lemmas",
+    "personalDictionaryHeadwordsHint": "Separa sos lemmas cun vìrgulas, puntos e vìrgula o lìnias noas. Sos àlias tenent sa matessi definitzione.",
+    "personalDictionaryBody": "Definitzione (Markdown)",
+    "personalDictionaryBodyHint": "Iscrie sa definitzione in Markdown",
+    "personalDictionaryPreview": "Anteprima",
+    "personalDictionaryEmptyPreview": "Galu non b'at nudda de ammustrare in anteprima — in antis iscrie una definitzione.",
+    "personalDictionaryEdit": "Modìfica",
+    "personalDictionaryHeadwordsEmpty": "Inserta a su mancu unu lemma",
+    "personalDictionaryBodyEmpty": "Inserta una definitzione",
+    "personalDictionaryEntrySaved": "Intrada sarvada",
+    "personalDictionaryEntryDeleted": "Intrada iscantzellada",
+    "personalDictionaryDeleteEntryConfirm": "Cheres iscantzellare custa intrada?",
+    "personalDictionaryImportDone": "{count} intradas importadas",
+    "@personalDictionaryImportDone": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "personalDictionaryImportEmpty": "S'archìviu est bòidu — no est istadu importadu nudda",
+    "personalDictionaryImportWarnings": "Avisos de importatzione",
+    "personalDictionaryExported": "Archìviu DSL esportadu",
+    "personalDictionaryExportEmpty": "Custu ditzionàriu non tenet intradas, duncas s'archìviu esportadu at a èssere bòidu.",
+    "personalDictionaryLoadFailed": "No at fatu a carrigare sas intradas",
+    "personalDictionaryDiscardChanges": "Cheres iscartare sas mudàntzias non sarvadas?",
+    "personalDictionaryDiscard": "Iscarta",
+    "personalDictionaryNameAlreadyExists": "Esistit giai unu ditzionàriu personale cun custu nùmene",
+    "personalDictionaryNameTooLong": "Su nùmene de su ditzionàriu podet tènnere a su màssimu {max} caràteres",
+    "@personalDictionaryNameTooLong": {
+        "placeholders": {
+            "max": {
+                "type": "int"
+            }
+        }
+    },
+    "personalDictionaryHeadwordAlreadyExists": "Su lemma “{headword}” esistit giai in custu ditzionàriu",
+    "@personalDictionaryHeadwordAlreadyExists": {
+        "placeholders": {
+            "headword": {
+                "type": "String"
+            }
+        }
+    },
+    "personalDictionaryNotFound": "Custu ditzionàriu personale no esistit prus",
+    "personalDictionaryOperationFailed": "Calicuna cosa est andada male. Torra a proare.",
+    "personalDictionaryImportWarningTags": "Sas etichetas DSL (pro esèmpiu [b]) sunt sarvadas comente testu simpre e su formadu non benit aplicadu.",
+    "personalDictionaryImportWarningTilde": "Sas lìnias chi cuntenent ~ sunt sarvadas comente testu simpre.",
+    "personalDictionaryImportWarningParentheses": "Su testu intre parèntesis (...) est sarvadu comente testu simpre.",
+    "personalDictionaryImportWarningDoubleBraces": "Sos marcadores cun parèntesis grafas dòpias sunt sarvados comente testu simpre.",
+    "personalDictionaryImportWarningAtReference": "Sos riferimentos (pro esèmpiu @see) sunt sarvados comente testu simpre: non sunt rimandos.",
+    "personalDictionaryImportWarningNoBody": "Intrada “{headwords}” brincada: non tenet cuntenutu.",
+    "@personalDictionaryImportWarningNoBody": {
+        "placeholders": {
+            "headwords": {
+                "type": "String"
+            }
+        }
+    },
+    "personalDictionaryImportWarningDuplicate": "Intrada “{headwords}” brincada: su lemma esistit giai in custu ditzionàriu.",
+    "@personalDictionaryImportWarningDuplicate": {
+        "placeholders": {
+            "headwords": {
+                "type": "String"
+            }
+        }
+    },
+    "personalDictionaryImportWarningOrphanBodyLines": "{count, plural, =1{Brincada 1 lìnia de cuntenutu chene lemma.} other{Brincadas {count} lìnias de cuntenutu chene lemma.}}",
+    "@personalDictionaryImportWarningOrphanBodyLines": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "personalDictionaryImportWarningInvalidEntry": "Intrada “{headwords}” brincada: no at fatu a la sarvare.",
+    "@personalDictionaryImportWarningInvalidEntry": {
+        "placeholders": {
+            "headwords": {
+                "type": "String"
+            }
+        }
+    },
+    "lookupPopupLookup": "Chirca",
+    "lookupPopupTranslate": "Tradue",
+    "lookupPopupSearchHint": "Iscrie una paràula de chircare",
+    "lookupPopupTranslating": "Traduende…",
+    "lookupPopupTranslateError": "Tradutzione fallida.",
+    "lookupPopupTranslateRetry": "Torra a proare",
+    "lookupPopupNoTextSelected": "Perunu testu seberadu",
+    "lookupPopupNoTranslationSource": "Non b'at peruna fonte de tradutzione impostada. Aberi s'ischeda Tradue in sa ventana printzipale pro nde impostare una.",
+    "storeTitle": "Butega de sas risorsas",
+    "storeSettings": "Impostatziones de sa butega",
+    "storeSearchHint": "Chirca ditzionàrios, Hunspell o pachetes de pronùntzia",
+    "storeAllLanguages": "Totu sas limbas",
+    "storeFilterAll": "Totu",
+    "storeFilterDictionaries": "Ditzionàrios",
+    "storeFilterHunspell": "Hunspell",
+    "storeFilterAudio": "Pachetes de pronùntzia",
+    "storeLoadFailed": "No at fatu a carrigare su catàlogu de sa butega: {error}",
+    "@storeLoadFailed": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "storeEmpty": "Peruna risorsa currispondente agatada.",
+    "storeAuthor": "De {author}",
+    "@storeAuthor": {
+        "placeholders": {
+            "author": {
+                "type": "String"
+            }
+        }
+    },
+    "storeInstalled": "Installadu",
+    "storeUpdateAvailable": "Atualizatzione a disponimentu",
+    "storeHomepage": "Pàgina printzipale",
+    "storeDownload": "Iscàrriga",
+    "storeRedownload": "Torra a iscarrigare",
+    "storeUpdate": "Atualiza",
+    "storeUninstall": "Disinstalla",
+    "storeCancelDownload": "Annulla",
+    "storeDownloadCancelled": "Iscarrigamentu annulladu.",
+    "storeInstallSuccess": "{name} installadu.",
+    "@storeInstallSuccess": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "storeInstallFailed": "Installatzione fallida: {error}",
+    "@storeInstallFailed": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "storeUninstallConfirm": "Cheres bogare {name} e iscantzellare sos archìvios iscarrigados?",
+    "@storeUninstallConfirm": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "storeUninstallSuccess": "{name} disinstalladu.",
+    "@storeUninstallSuccess": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "storeMirrorMode": "Ispigru de iscarrigamentu",
+    "storeMirrorNone": "Perunu (diretu)",
+    "storeMirrorCustom": "Prefissu personalizadu de su serbidore intermediàriu",
+    "storeCustomMirrorPrefix": "Prefissu personalizadu de s'ispigru",
+    "storeOfficialSource": "Ufitziale",
+    "storeCatalogSources": "Fontes de su catàlogu",
+    "storeAddSource": "Annanghe una fonte",
+    "storeSourceNameOptional": "Nùmene (optzionale)",
+    "storeSourceUrl": "URL de su catàlogu (YAML)",
+    "storeSourceUrlRequired": "Inserta un'URL de catàlogu.",
+    "storeSourceUrlInvalid": "Inserta un'URL http/https vàlidu.",
+    "storeSourceUrlDuplicate": "Custu URL de catàlogu esistit giai.",
+    "storeNoEnabledSources": "Non b'at peruna fonte de catàlogu abilitada. Abìlita a su mancu una fonte in sas Impostatziones de sa butega.",
+    "storePartialLoadFailed": "No at fatu a carrigare unas cantas fontes de catàlogu: {sources}",
+    "@storePartialLoadFailed": {
+        "placeholders": {
+            "sources": {
+                "type": "String"
+            }
+        }
+    },
+    "storeEntryDescription": "Iscàrriga e manìgia ditzionàrios autorizados, Hunspell e pachetes de pronùntzia"
 }
