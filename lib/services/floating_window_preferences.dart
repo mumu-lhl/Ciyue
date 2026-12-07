@@ -15,6 +15,11 @@ enum FloatingWindowMode {
   /// multi-window compositor to paint black.
   halfScreen("half"),
 
+  /// The on-screen OCR lookup. It is never persisted: Android sends it with
+  /// the lookup that came from the floating screen button, and the Dart shell
+  /// makes the dictionary card draggable and resizable.
+  ocr("ocr"),
+
   /// No floating window: open the main Activity instead.
   off("off");
 
@@ -24,6 +29,7 @@ enum FloatingWindowMode {
 
   static FloatingWindowMode parse(String? value) => switch (value) {
     "half" => FloatingWindowMode.halfScreen,
+    "ocr" => FloatingWindowMode.ocr,
     "off" => FloatingWindowMode.off,
     _ => FloatingWindowMode.transparent,
   };
@@ -103,6 +109,13 @@ class FloatingWindowPanelFraction {
 final ValueNotifier<FloatingWindowMode> floatingWindowMode = ValueNotifier(
   FloatingWindowMode.transparent,
 );
+
+/// The box of the word the OCR lookup came from, in screenshot pixels.
+///
+/// The OCR shell uses it to place the dictionary card next to the selected
+/// word instead of always centring it. Like the mode, it travels with the
+/// lookup and is not persisted.
+final ValueNotifier<Rect?> floatingWindowAnchor = ValueNotifier(null);
 
 /// The card size of the current floating-window engine.
 ///

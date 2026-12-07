@@ -4,6 +4,15 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- On-screen OCR lookup: a floating button over other apps, a screen
+         capture session, and a persistent foreground service that keeps the
+         button alive. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Cloud sync supports user-configured local WebDAV servers over plain
          HTTP; Android blocks cleartext traffic by default. -->
     <application
@@ -90,6 +99,32 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Transparent helper that collects the overlay and MediaProjection
+             permissions, then hands the projection token to ScreenOcrService. -->
+        <activity
+            android:name=".screenocr.ScreenCaptureRequestActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.Transparent"
+            android:launchMode="singleTop"
+            android:taskAffinity="org.eu.mumulhl.ciyue.screenocr" />
+        <service
+            android:name=".screenocr.ScreenOcrService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Floating on-screen OCR lookup button" />
+        </service>
+        <receiver
+            android:name=".screenocr.BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <!-- Impeller is disabled: flutter/flutter#195424 — EGL_BAD_ACCESS on
              Mali GPUs leaves the window black after returning to the
              foreground. Re-enable once the engine fix lands. -->

@@ -9,6 +9,8 @@ import "package:ciyue/services/desktop_selection_atspi.dart";
 import "package:ciyue/services/global_hotkey.dart";
 import "package:ciyue/services/lookup_hotkey.dart";
 import "package:ciyue/services/platform.dart";
+import "package:ciyue/services/screen_ocr.dart";
+import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:ciyue/services/startup.dart";
 import "package:ciyue/services/toast.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -157,6 +159,228 @@ class _FloatingWindowState extends State<FloatingWindow> {
             color: Theme.of(context).colorScheme.outlineVariant,
           ),
           _PopupPositionTile(position: _position, onSelected: _setPosition),
+        ],
+      ],
+    );
+  }
+}
+
+/// Android on-screen OCR: the floating button, its permissions and the
+/// recognition script.
+class ScreenOcrSection extends StatefulWidget {
+  const ScreenOcrSection({super.key});
+
+  @override
+  State<ScreenOcrSection> createState() => _ScreenOcrSectionState();
+}
+
+class _ScreenOcrSectionState extends State<ScreenOcrSection>
+    with WidgetsBindingObserver {
+  final ScreenOcrPreferences _preferences = ScreenOcrPreferences();
+
+  bool _loading = true;
+  bool _enabled = false;
+  bool _overlayGranted = false;
+  bool _running = false;
+  ScreenOcrScript _script = ScreenOcrScript.auto;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The overlay permission is granted in a system screen outside the app,
+    // and its result code is unreliable, so the permission is re-checked
+    // whenever the app comes back.
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshPermission());
+    }
+  }
+
+  Future<void> _load() async {
+    final enabled = await _preferences.readEnabled();
+    final script = await _preferences.readScript();
+    final granted = await ScreenOcr.canDrawOverlays();
+    final running = await ScreenOcr.isRunning();
+    if (!mounted) return;
+    setState(() {
+      _enabled = enabled;
+      _script = script;
+      _overlayGranted = granted;
+      _running = running;
+      _loading = false;
+    });
+    if (enabled && granted && !running) {
+      final started = await ScreenOcr.start();
+      if (mounted && started) setState(() => _running = true);
+    }
+  }
+
+  Future<void> _refreshPermission() async {
+    // The notification can turn the feature off, so re-read the switch as
+    // well as the live state instead of trusting the state kept here.
+    final enabled = await _preferences.readEnabled();
+    final granted = await ScreenOcr.canDrawOverlays();
+    final running = await ScreenOcr.isRunning();
+    if (!mounted) return;
+    setState(() {
+      _enabled = enabled;
+      _overlayGranted = granted;
+      _running = running;
+    });
+    if (enabled && granted && !running) {
+      final started = await ScreenOcr.start();
+      if (mounted && started) setState(() => _running = true);
+    }
+  }
+
+  Future<void> _setEnabled(bool enabled) async {
+    setState(() => _enabled = enabled);
+    await _preferences.writeEnabled(enabled);
+
+    if (!enabled) {
+      await ScreenOcr.stop();
+      if (mounted) setState(() => _running = false);
+      return;
+    }
+
+    // The persistent button is a foreground service, so its notification is
+    // the user's way back to it. Ask once, at the moment the feature is
+    // turned on.
+    await PlatformMethod.flutterLocalNotificationsPlugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.requestNotificationsPermission();
+
+    final granted = await ScreenOcr.canDrawOverlays();
+    if (!mounted) return;
+    setState(() => _overlayGranted = granted);
+    if (!granted) {
+      // The service cannot show its button without this permission, so ask
+      // for it immediately instead of failing silently.
+      await ScreenOcr.openOverlaySettings();
+      return;
+    }
+
+    final started = await ScreenOcr.start();
+    if (mounted) setState(() => _running = started);
+  }
+
+  Future<void> _setScript(ScreenOcrScript? script) async {
+    if (script == null) return;
+    setState(() => _script = script);
+    await _preferences.writeScript(script);
+  }
+
+  String _scriptLabel(AppLocalizations locale, ScreenOcrScript script) =>
+      switch (script) {
+        ScreenOcrScript.auto => locale.screenOcrScriptAuto,
+        ScreenOcrScript.latin => locale.screenOcrScriptLatin,
+        ScreenOcrScript.cyrillic => locale.screenOcrScriptCyrillic,
+        ScreenOcrScript.chinese => locale.screenOcrScriptChinese,
+        ScreenOcrScript.japanese => locale.screenOcrScriptJapanese,
+        ScreenOcrScript.korean => locale.screenOcrScriptKorean,
+        ScreenOcrScript.devanagari => locale.screenOcrScriptDevanagari,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.document_scanner_outlined),
+          title: Text(locale.screenOcrSwitchTitle),
+          subtitle: Text(locale.screenOcrSwitchDescription),
+          value: _enabled,
+          onChanged: _loading ? null : _setEnabled,
+        ),
+        if (_enabled) ...[
+          ListTile(
+            leading: Icon(
+              _overlayGranted ? Icons.check_circle : Icons.layers_outlined,
+              color: _overlayGranted ? colors.primary : null,
+            ),
+            title: Text(locale.screenOcrOverlayPermission),
+            subtitle: Text(
+              _overlayGranted
+                  ? locale.screenOcrOverlayGranted
+                  : locale.screenOcrOverlayPermissionDescription,
+            ),
+            trailing: _overlayGranted
+                ? null
+                : TextButton(
+                    onPressed: () => unawaited(ScreenOcr.openOverlaySettings()),
+                    child: Text(locale.screenOcrGrant),
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.translate),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            locale.screenOcrScript,
+                            style: Theme.of(context).textTheme.bodyLarge,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            locale.screenOcrScriptDescription,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                AppDropdown<ScreenOcrScript>(
+                  value: _script,
+                  items: [
+                    for (final script in ScreenOcrScript.values)
+                      DropdownMenuItem(
+                        value: script,
+                        child: Text(_scriptLabel(locale, script)),
+                      ),
+                  ],
+                  onChanged: _setScript,
+                ),
+                if (_enabled && !_running) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _overlayGranted
+                        ? locale.screenOcrStartFailed
+                        : locale.screenOcrPermissionMissing,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ],
     );
@@ -324,6 +548,10 @@ class OtherSettingsPage extends StatelessWidget {
                   ],
                 ],
               ),
+              if (Platform.isAndroid) ...[
+                const SizedBox(height: 16),
+                const SettingsGroupCard(children: [ScreenOcrSection()]),
+              ],
               if (isDesktop()) ...[
                 const SizedBox(height: 16),
                 SettingsSectionLabel(locale.lookupPopupSection),

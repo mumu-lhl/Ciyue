@@ -526,6 +526,50 @@ void _attachEntryPagerHandler(
   unawaited(pager.syncPagingSetting());
 }
 
+/// Sizes an expansion panel's WebView to its content.
+///
+/// `body.scrollHeight` alone is short by the body's margins, and the viewport
+/// then clips the last line. Measure the border box plus those margins and
+/// round up; also re-measure once the viewport has settled, because a floating
+/// window can still be laying out when the page commits and a wider card
+/// reflows the text into fewer (or more) lines.
+const _webViewHeightScript = r"""
+(function() {
+  if (!document.body) return;
+  var body = document.body;
+  var lastHeight = -1;
+  function measure() {
+    var style = getComputedStyle(body);
+    var margins = (parseFloat(style.marginTop) || 0) +
+        (parseFloat(style.marginBottom) || 0);
+    var box = body.getBoundingClientRect().height;
+    return Math.ceil(Math.max(body.scrollHeight, box) + margins);
+  }
+  function reportHeight() {
+    var currentHeight = measure();
+    if (currentHeight !== lastHeight) {
+      lastHeight = currentHeight;
+      window.flutter_inappwebview.callHandler('WebViewHeight', currentHeight);
+    }
+  }
+  new MutationObserver(reportHeight).observe(body, {
+    childList: true, subtree: true, attributes: true, characterData: true
+  });
+  if (window.ResizeObserver) {
+    new ResizeObserver(reportHeight).observe(body);
+  }
+  window.addEventListener('resize', reportHeight);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(reportHeight);
+  }
+  requestAnimationFrame(function() {
+    requestAnimationFrame(reportHeight);
+  });
+  setTimeout(reportHeight, 300);
+  reportHeight();
+})();
+""";
+
 class WebviewAndroid extends ConsumerStatefulWidget {
   final String word;
   final String content;
@@ -880,26 +924,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         if (widget.isExpansion) {
           unawaited(
             controller.evaluateJavascript(
-              source: """
-(function() {
-  if (!document.body) return;
-  var lastHeight = 0;
-  function reportHeight() {
-    var currentHeight = document.body.scrollHeight;
-    if (currentHeight !== lastHeight) {
-      lastHeight = currentHeight;
-      window.flutter_inappwebview.callHandler('WebViewHeight', currentHeight);
-    }
-  }
-  new MutationObserver(reportHeight).observe(document.body, {
-    childList: true, subtree: true, attributes: true, characterData: true
-  });
-  if (window.ResizeObserver) {
-    new ResizeObserver(reportHeight).observe(document.body);
-  }
-  reportHeight();
-})();
-""",
+              source: _webViewHeightScript,
             ),
           );
         }

@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#3D7DE8</color>
+
+    <!-- Screen OCR overlay. The word boxes are translucent so the text under
+         them stays readable. -->
+    <color name="screen_ocr_bubble">#3D7DE8</color>
+    <color name="screen_ocr_word_fill">#1A3D7DE8</color>
+    <color name="screen_ocr_word_stroke">#663D7DE8</color>
+    <color name="screen_ocr_word_selected_fill">#593D7DE8</color>
+    <color name="screen_ocr_word_selected_stroke">#FF3D7DE8</color>
 </resources>

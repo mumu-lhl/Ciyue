@@ -14,6 +14,8 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrPermissions
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrService
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -52,9 +54,10 @@ class EngineConfigurator(context: Context) {
         val id: Long,
         val text: String,
         val mode: String,
+        val anchor: List<Int>? = null,
     ) {
-        fun toMap(): Map<String, Any> =
-            mapOf("id" to id, "text" to text, "mode" to mode)
+        fun toMap(): Map<String, Any?> =
+            mapOf("id" to id, "text" to text, "mode" to mode, "anchor" to anchor)
     }
 
     interface Callback {
@@ -66,6 +69,7 @@ class EngineConfigurator(context: Context) {
         fun onGetDirectory() {}
         fun onSetSecureFlag(secure: Boolean) {}
         fun onDismissFloatingWindow() {}
+        fun onOpenOverlaySettings() {}
     }
 
     var callback: Callback? = null
@@ -145,6 +149,28 @@ class EngineConfigurator(context: Context) {
 
                     "dismissFloatingWindow" -> {
                         callback?.onDismissFloatingWindow()
+                        result.success(0)
+                    }
+
+                    "screenOcrStart" -> {
+                        result.success(ScreenOcrService.start(context))
+                    }
+
+                    "screenOcrStop" -> {
+                        ScreenOcrService.stop(context)
+                        result.success(0)
+                    }
+
+                    "screenOcrIsRunning" -> {
+                        result.success(ScreenOcrService.isRunning)
+                    }
+
+                    "screenOcrCanDrawOverlays" -> {
+                        result.success(ScreenOcrPermissions.canDrawOverlays(context))
+                    }
+
+                    "screenOcrOpenOverlaySettings" -> {
+                        callback?.onOpenOverlaySettings()
                         result.success(0)
                     }
 
@@ -445,6 +471,7 @@ class EngineConfigurator(context: Context) {
     fun handleProcessText(
         text: String,
         mode: String = FloatingWindowSettings.Mode.TRANSPARENT.value,
+        anchor: List<Int>? = null,
     ) {
         if (text.isBlank()) {
             return
@@ -452,7 +479,7 @@ class EngineConfigurator(context: Context) {
 
         // Keep the latest request until Dart acknowledges it. The method call
         // may arrive before the Dart entrypoint has installed its handler.
-        val request = ProcessTextRequest(++nextProcessTextId, text, mode)
+        val request = ProcessTextRequest(++nextProcessTextId, text, mode, anchor)
         pendingProcessText = request
         methodChannel?.invokeMethod("processText", request.toMap())
     }

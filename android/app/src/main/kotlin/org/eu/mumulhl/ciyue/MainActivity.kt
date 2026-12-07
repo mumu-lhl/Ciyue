@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.core.net.toUri
@@ -13,6 +14,9 @@ import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrPermissions
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrService
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrSettings
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -75,6 +79,21 @@ class MainActivity : FlutterActivity() {
         startActivityForResult(intent, GET_DIRECTORY)
     }
 
+    private fun openOverlaySettings() {
+        try {
+            startActivityForResult(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    "package:$packageName".toUri(),
+                ),
+                REQUEST_OVERLAY_PERMISSION,
+            )
+        } catch (error: Exception) {
+            // Some devices do not expose the screen; the settings page
+            // re-checks the permission when the app resumes.
+        }
+    }
+
     private fun setSecureFlag(secure: Boolean) {
         if (secure) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -98,6 +117,16 @@ class MainActivity : FlutterActivity() {
             return
         }
 
+        // The overlay settings screen reports RESULT_CANCELED even when the
+        // user granted the permission, so the result code is ignored and the
+        // permission is checked directly.
+        if (requestCode == REQUEST_OVERLAY_PERMISSION) {
+            if (ScreenOcrSettings.isEnabled(this) && ScreenOcrPermissions.canDrawOverlays(this)) {
+                ScreenOcrService.start(this)
+            }
+            return
+        }
+
         if (resultCode == RESULT_OK) {
             when (requestCode) {
                 OPEN_DICTIONARY_DOCUMENT_TREE -> openDocumentTree(data, "dictionaries")
@@ -105,7 +134,6 @@ class MainActivity : FlutterActivity() {
                 OPEN_HUNSPELL_DOCUMENT_TREE -> openDocumentTree(data, "hunspell")
                 CREATE_FILE -> createFileHandler(data)
                 GET_DIRECTORY -> getDirectoryHandler(data)
-                REQUEST_OVERLAY_PERMISSION -> {}
             }
         }
     }
@@ -153,6 +181,7 @@ class MainActivity : FlutterActivity() {
                 override fun onCreateFile() = createFile()
                 override fun onGetDirectory() = getDirectory()
                 override fun onSetSecureFlag(secure: Boolean) = setSecureFlag(secure)
+                override fun onOpenOverlaySettings() = openOverlaySettings()
             }
         }
     }
@@ -201,6 +230,9 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         ensureConfigurator()
+        // If the user enabled the floating lookup and the service was killed
+        // (for example by a low-memory kill), opening the app brings it back.
+        ScreenOcrService.startIfEnabled(this)
         handleProcessTextIntent(intent)
     }
 

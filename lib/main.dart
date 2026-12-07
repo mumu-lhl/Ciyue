@@ -483,6 +483,11 @@ class _CiyueState extends State<Ciyue> with WidgetsBindingObserver {
           // system-bar insets it inherits would only shrink the card
           // (issue #905).
           if (runningInFloatingWindow) {
+            // The OCR card needs the app's theme and localizations, so its
+            // draggable shell lives inside the MaterialApp. It also captures
+            // the system-bar insets before they are removed below, because
+            // the card can sit against any edge of the display.
+            content = floatingWindowContent(context, content);
             content = floatingWindowSafeArea(context, content);
           }
           // Some dependencies still use package:flutter/material.dart.

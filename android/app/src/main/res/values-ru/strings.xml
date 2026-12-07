@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="app_name">Ciyue</string>
+
+  <string name="screen_ocr_bubble_description">Перевести текст на экране</string>
+  <string name="screen_ocr_select_hint">Нажмите на слово или проведите, чтобы выбрать фразу</string>
+  <string name="screen_ocr_recognizing">Распознавание текста…</string>
+  <string name="screen_ocr_no_text">На экране не найден текст</string>
+  <string name="screen_ocr_error">Не удалось найти текст в словаре</string>
+  <string name="screen_ocr_rescan">Сканировать снова</string>
+  <string name="screen_ocr_close">Закрыть</string>
+  <string name="screen_ocr_stop">Остановить</string>
+  <string name="screen_ocr_notification_channel">Поиск на экране</string>
+  <string name="screen_ocr_notification_title">Поиск на экране включён</string>
+  <string name="screen_ocr_notification_text">Нажмите плавающую кнопку, чтобы прочитать экран</string>
+  <string name="screen_ocr_permission_needed">Разрешите Ciyue показываться поверх других приложений</string>
+  <string name="screen_ocr_projection_denied">Разрешение на захват экрана не выдано</string>
+  <string name="screen_ocr_capture_failed">Не удалось захватить экран</string>
+  <string name="screen_ocr_start_failed">Не удалось запустить поиск на экране</string>
 </resources>

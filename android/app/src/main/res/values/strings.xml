@@ -4,4 +4,20 @@
   <string name="search_widget_name">Search</string>
   <string name="search_widget_hint">Search in Ciyue</string>
   <string name="search_widget_description">Quick search in Ciyue</string>
+
+  <string name="screen_ocr_bubble_description">Look up text on screen</string>
+  <string name="screen_ocr_select_hint">Tap a word, or drag to select a phrase</string>
+  <string name="screen_ocr_recognizing">Recognizing text…</string>
+  <string name="screen_ocr_no_text">No text was found on the screen</string>
+  <string name="screen_ocr_error">Could not look the text up</string>
+  <string name="screen_ocr_rescan">Scan again</string>
+  <string name="screen_ocr_close">Close</string>
+  <string name="screen_ocr_stop">Stop</string>
+  <string name="screen_ocr_notification_channel">On-screen lookup</string>
+  <string name="screen_ocr_notification_title">On-screen lookup is on</string>
+  <string name="screen_ocr_notification_text">Tap the floating button to read the screen</string>
+  <string name="screen_ocr_permission_needed">Allow Ciyue to draw over other apps to use on-screen lookup</string>
+  <string name="screen_ocr_projection_denied">Screen capture permission was not granted</string>
+  <string name="screen_ocr_capture_failed">Could not capture the screen</string>
+  <string name="screen_ocr_start_failed">Could not start on-screen lookup</string>
 </resources>

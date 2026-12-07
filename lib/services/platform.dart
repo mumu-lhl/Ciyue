@@ -24,11 +24,13 @@ class _ProcessTextRequest {
   final int id;
   final String text;
   final FloatingWindowMode mode;
+  final Rect? anchor;
 
   const _ProcessTextRequest({
     required this.id,
     required this.text,
     required this.mode,
+    this.anchor,
   });
 
   factory _ProcessTextRequest.fromPlatform(Object? arguments) {
@@ -48,7 +50,18 @@ class _ProcessTextRequest {
       text: text,
       // Older payloads and requests from the main engine have no mode.
       mode: FloatingWindowMode.parse(modeValue is String ? modeValue : null),
+      anchor: _parseAnchor(arguments["anchor"]),
     );
+  }
+
+  /// Android sends the OCR word box as `[left, top, right, bottom]` in
+  /// screenshot pixels. Anything else is ignored rather than failing a lookup.
+  static Rect? _parseAnchor(Object? value) {
+    if (value is! List || value.length != 4) return null;
+    final numbers = value.whereType<num>().map((number) => number.toDouble());
+    if (numbers.length != 4) return null;
+    final box = numbers.toList(growable: false);
+    return Rect.fromLTRB(box[0], box[1], box[2], box[3]);
   }
 }
 
@@ -125,6 +138,7 @@ void navigateToProcessText(
   String text, {
   int? requestId,
   FloatingWindowMode? mode,
+  Rect? anchor,
 }) {
   final normalizedText = text.trim();
   if (normalizedText.isEmpty) {
@@ -136,6 +150,13 @@ void navigateToProcessText(
   // engine, so this is how the floating engine learns about a mode change.
   if (mode != null) {
     floatingWindowMode.value = mode;
+  }
+  // A normal lookup has no OCR word to anchor to, so a stale box must not
+  // place the next card.
+  if (mode == FloatingWindowMode.ocr) {
+    floatingWindowAnchor.value = anchor;
+  } else if (mode != null) {
+    floatingWindowAnchor.value = null;
   }
 
   if (requestId != null) {
@@ -188,6 +209,7 @@ class PlatformMethod {
               request.text,
               requestId: request.id,
               mode: request.mode,
+              anchor: request.anchor,
             );
             await _acknowledgeProcessText(request);
           } catch (error, stackTrace) {
@@ -340,6 +362,7 @@ class PlatformMethod {
         request.text,
         requestId: request.id,
         mode: request.mode,
+        anchor: request.anchor,
       );
       await _acknowledgeProcessText(request);
     } catch (error, stackTrace) {

@@ -3,22 +3,38 @@ package org.eu.mumulhl.ciyue
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.media.ImageReader
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowManager
+import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
+import io.flutter.embedding.android.FlutterSurfaceView
+import io.flutter.embedding.android.FlutterTextureView
+import io.flutter.embedding.android.FlutterView
+import org.eu.mumulhl.ciyue.screenocr.DictionaryPopup
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrService
 import java.lang.ref.WeakReference
 
 class FloatingWindowActivity : FlutterActivity() {
     companion object {
         private var activityReference: WeakReference<FloatingWindowActivity>? = null
         private var secureFlag = false
+        private var ocrBackdrop: Bitmap? = null
 
         fun current(): FloatingWindowActivity? = activityReference?.get()
 
@@ -27,6 +43,21 @@ class FloatingWindowActivity : FlutterActivity() {
             activityReference?.get()?.let { activity ->
                 activity.runOnUiThread { activity.applySecureFlag() }
             }
+        }
+
+        /**
+         * Provides the screenshot the OCR overlay was showing to the window
+         * that is about to open.
+         *
+         * The Activity window is full-screen and the Flutter view is
+         * transparent outside the card, so the system does not clear the whole
+         * window between frames. Dragging or resizing the card then leaves a
+         * frozen copy of its previous position. An opaque window background
+         * makes every frame overwrite the window; using the scan screenshot
+         * keeps the screen the user was reading visible behind the card.
+         */
+        fun setOcrBackdrop(backdrop: Bitmap?) {
+            ocrBackdrop = backdrop
         }
 
         fun dismissCurrent() {
@@ -38,6 +69,32 @@ class FloatingWindowActivity : FlutterActivity() {
 
     private var releaseEngineOnDestroy = false
     private var mode = FloatingWindowSettings.Mode.TRANSPARENT
+
+    private var flutterView: FlutterView? = null
+    private var legacyRenderSurface: View? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var attachedImageReader: ImageReader? = null
+
+    /**
+     * A new Flutter frame is ready for the [io.flutter.embedding.android.FlutterImageView].
+     *
+     * The image view draws a bitmap that is transparent around the card. If
+     * Android only redraws the card's new bounds, the pixels it moved away
+     * from keep the previous frames — the card leaves a stack of copies
+     * behind while it is dragged. Marking the whole window dirty makes the
+     * compositor clear those pixels before drawing the new frame.
+     *
+     * The image is not acquired here; the engine acquires it on its own.
+     */
+    private val imageAvailableListener = ImageReader.OnImageAvailableListener {
+        window.decorView.invalidate()
+    }
+
+    private val renderSurfaceSync = ViewTreeObserver.OnPreDrawListener {
+        syncOcrRenderSurface()
+        true
+    }
 
     // Tell FlutterActivity that the engine is cached and owned by the engine
     // holder. This prevents the Activity from treating it as a new engine on
@@ -63,6 +120,11 @@ class FloatingWindowActivity : FlutterActivity() {
             intent?.getStringExtra(FloatingWindowSettings.EXTRA_MODE),
         )
     }
+
+    private fun readAnchor(intent: Intent?): List<Int>? =
+        intent?.getIntArrayExtra(DictionaryPopup.EXTRA_ANCHOR)
+            ?.takeIf { it.size == 4 }
+            ?.toList()
 
     /**
      * The area this window may occupy, in pixels.
@@ -166,18 +228,131 @@ class FloatingWindowActivity : FlutterActivity() {
         window.attributes = layoutParams
     }
 
+    /**
+     * Gives the OCR window an opaque backdrop (see [setOcrBackdrop]).
+     *
+     * Without it, the transparent full-screen window keeps the pixels the
+     * draggable card moves away from, so a frozen copy of the previous card
+     * stays on screen. Other modes fill their window with Flutter content and
+     * use the normal transparent background.
+     */
+    private fun applyOcrBackdrop() {
+        val backdrop = ocrBackdrop
+        if (mode == FloatingWindowSettings.Mode.OCR && backdrop != null) {
+            val drawable = BitmapDrawable(resources, backdrop).apply {
+                gravity = Gravity.FILL
+                isFilterBitmap = true
+            }
+            window.setBackgroundDrawable(drawable)
+            // The decor owns the drawable, and with it the bitmap, from here.
+            window.decorView.background = drawable
+            ocrBackdrop = null
+        } else if (mode == FloatingWindowSettings.Mode.OCR) {
+            // The OCR window is opaque (see onCreate); a transparent
+            // background would leave the pixels the card moves away from
+            // untouched even when the window is fully redrawn.
+            window.setBackgroundDrawable(ColorDrawable(Color.BLACK))
+            window.decorView.setBackgroundColor(Color.BLACK)
+        } else {
+            window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            window.decorView.background = null
+        }
+    }
+
+    /**
+     * Hides the paused texture surface while hybrid composition is active.
+     *
+     * Adding the dictionary WebView makes Flutter render into a
+     * [io.flutter.embedding.android.FlutterImageView] and keep the
+     * [FlutterTextureView] in the hierarchy, paused, showing the last frame
+     * it received. That frame stays behind the image view, and the OCR card
+     * is transparent around itself, so the old frame shows through as a
+     * frozen copy of the card at its previous position. Hiding the paused
+     * surface leaves the window backdrop visible instead.
+     *
+     * Flutter only removes the image view once the texture has received a
+     * fresh frame, so showing the texture again as soon as the image surface
+     * goes away cannot bring the stale frame back.
+     */
+    private fun installOcrRenderSurfaceFix() {
+        if (mode != FloatingWindowSettings.Mode.OCR) return
+        val flutter = findViewById<FlutterView>(FLUTTER_VIEW_ID) ?: return
+        if (flutterView === flutter) {
+            syncOcrRenderSurface()
+            return
+        }
+        detachOcrRenderSurfaceFix()
+        flutterView = flutter
+        legacyRenderSurface = (0 until flutter.childCount)
+            .map(flutter::getChildAt)
+            .firstOrNull { it is FlutterTextureView || it is FlutterSurfaceView }
+        flutter.viewTreeObserver.addOnPreDrawListener(renderSurfaceSync)
+        syncOcrRenderSurface()
+    }
+
+    private fun detachOcrRenderSurfaceFix() {
+        flutterView?.viewTreeObserver?.removeOnPreDrawListener(renderSurfaceSync)
+        attachedImageReader?.runCatching {
+            setOnImageAvailableListener(null, null)
+        }
+        attachedImageReader = null
+        flutterView = null
+        legacyRenderSurface = null
+    }
+
+    private fun syncOcrRenderSurface() {
+        val flutter = flutterView ?: return
+        val image = flutter.currentImageSurface
+        legacyRenderSurface?.let { surface ->
+            val visibility = if (image != null) View.INVISIBLE else View.VISIBLE
+            if (surface.visibility != visibility) surface.visibility = visibility
+        }
+        val reader = image?.imageReader
+        if (reader !== attachedImageReader) {
+            attachedImageReader?.runCatching {
+                setOnImageAvailableListener(null, null)
+            }
+            reader?.setOnImageAvailableListener(imageAvailableListener, mainHandler)
+            attachedImageReader = reader
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         readConfiguration(intent)
+        if (mode == FloatingWindowSettings.Mode.OCR) {
+            // The OCR window always paints its own opaque content (the scan
+            // screenshot and the card). Asking for an opaque surface lets the
+            // renderer clear the whole window every frame; a translucent
+            // surface keeps the pixels the moving card leaves behind, which
+            // showed up as a frozen copy of the previous position.
+            window.setFormat(PixelFormat.OPAQUE)
+        }
         FloatingWindowEngine.prepare(
             this,
             intent?.getStringExtra(FloatingWindowEngine.EXTRA_TEXT_TO_SHOW).orEmpty(),
             mode.value,
+            readAnchor(intent),
         )
         activityReference = WeakReference(this)
         applySecureFlag()
         super.onCreate(savedInstanceState)
 
+        applyDecorFits()
         applyWindowLayout()
+        applyOcrBackdrop()
+        installOcrRenderSurfaceFix()
+    }
+
+    /**
+     * OCR anchors are measured in screenshot pixels, which cover the whole
+     * display. Let the Flutter view do the same so the card can be placed
+     * against the word without a status-bar offset.
+     */
+    private fun applyDecorFits() {
+        WindowCompat.setDecorFitsSystemWindows(
+            window,
+            mode != FloatingWindowSettings.Mode.OCR,
+        )
     }
 
     private fun keepFlutterViewVisible() {
@@ -187,6 +362,13 @@ class FloatingWindowActivity : FlutterActivity() {
     override fun onStart() {
         super.onStart()
         keepFlutterViewVisible()
+        installOcrRenderSurfaceFix()
+        // The OCR service must not capture while this window is on screen:
+        // the frozen screenshot would contain the dictionary card.
+        ScreenOcrService.onLookupWindowVisible(true)
+        if (mode == FloatingWindowSettings.Mode.OCR) {
+            ScreenOcrService.hideBubble()
+        }
     }
 
     override fun onStop() {
@@ -199,6 +381,14 @@ class FloatingWindowActivity : FlutterActivity() {
         // itself is already hidden; keep the Flutter view and surface alive.
         keepFlutterViewVisible()
 
+        ScreenOcrService.onLookupWindowVisible(false)
+
+        // The OCR popup hides the floating button while it is open; put it
+        // back as soon as the popup leaves the screen.
+        if (mode == FloatingWindowSettings.Mode.OCR) {
+            ScreenOcrService.restoreBubble()
+        }
+
         // Keep this Activity attached to the cached engine while the
         // window is hidden. The engine now lives for the lifetime of the
         // process (FloatingWindowEngine releases it on memory pressure),
@@ -210,11 +400,25 @@ class FloatingWindowActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readConfiguration(intent)
+        window.setFormat(
+            if (mode == FloatingWindowSettings.Mode.OCR) {
+                PixelFormat.OPAQUE
+            } else {
+                PixelFormat.TRANSLUCENT
+            },
+        )
+        applyDecorFits()
         applyWindowLayout()
+        applyOcrBackdrop()
+        installOcrRenderSurfaceFix()
+        // A warm singleTop activity is already resumed, so onStart will not run
+        // again; the OCR capture gate still has to know the window is visible.
+        ScreenOcrService.onLookupWindowVisible(true)
         FloatingWindowEngine.prepare(
             this,
             intent.getStringExtra(FloatingWindowEngine.EXTRA_TEXT_TO_SHOW).orEmpty(),
             mode.value,
+            readAnchor(intent),
         )
     }
 
@@ -252,7 +456,13 @@ class FloatingWindowActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        detachOcrRenderSurfaceFix()
         val engine = getFlutterEngine()
+        ocrBackdrop = null
+        ScreenOcrService.onLookupWindowVisible(false)
+        if (mode == FloatingWindowSettings.Mode.OCR) {
+            ScreenOcrService.restoreBubble()
+        }
         if (activityReference?.get() === this) {
             activityReference = null
         }

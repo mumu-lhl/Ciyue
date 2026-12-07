@@ -14,3 +14,4 @@ Future<void> dismissFloatingWindow() async {
     talker.error("Failed to dismiss floating window", error, stackTrace);
   }
 }
+
