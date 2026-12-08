@@ -159,6 +159,9 @@ class ScreenOcrService : Service() {
 
     @Volatile
     private var ocrScript: ScreenOcrSettings.Script? = null
+
+    @Volatile
+    private var ocrModelPath: String? = null
     private var foregroundStarted = false
     private var foregroundHasProjection = false
     private var capturing = false
@@ -482,6 +485,13 @@ class ScreenOcrService : Service() {
         // A rescan replaces the overlay while the previous recognition may
         // still be running; the old result must not land on the new capture.
         val target = overlay ?: return
+        val modelDirectory = ScreenOcrSettings.modelDirectory(this, script)
+        if (modelDirectory == null) {
+            ScreenOcrSettings.requestModelStore(this)
+            target.showError()
+            toast(getString(R.string.screen_ocr_model_unavailable))
+            return
+        }
 
         scope.launch {
             try {
@@ -489,11 +499,16 @@ class ScreenOcrService : Service() {
                 // sessions, so it runs with recognition on a worker thread.
                 val result = withContext(Dispatchers.Default) {
                     engineMutex.withLock {
-                        val engine = if (ocrEngine == null || ocrScript != script) {
+                        val engine = if (
+                            ocrEngine == null ||
+                            ocrScript != script ||
+                            ocrModelPath != modelDirectory.path
+                        ) {
                             ocrEngine?.close()
-                            OcrEngine(applicationContext, script).also {
+                            OcrEngine(modelDirectory, script).also {
                                 ocrEngine = it
                                 ocrScript = script
+                                ocrModelPath = modelDirectory.path
                             }
                         } else {
                             checkNotNull(ocrEngine)

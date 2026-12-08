@@ -16,6 +16,9 @@ object ScreenOcrSettings {
     const val ENABLED_FILE = "screen_ocr_enabled"
     const val SCRIPT_FILE = "screen_ocr_script"
     const val PINNED_FILE = "screen_ocr_pinned"
+    const val MODEL_DIR_FILE = "screen_ocr_model"
+    const val MODEL_SCRIPTS_FILE = "screen_ocr_model_scripts"
+    const val OPEN_STORE_FILE = "screen_ocr_open_store"
 
     enum class Script(val value: String) {
         AUTO("auto"),
@@ -25,14 +28,6 @@ object ScreenOcrSettings {
         JAPANESE("japanese"),
         KOREAN("korean"),
         DEVANAGARI("devanagari");
-
-        /** The bundled recognition model for this writing system. */
-        fun model(): Model = when (this) {
-            AUTO, LATIN, CHINESE, JAPANESE -> Model("rec_v6")
-            CYRILLIC -> Model("rec_cyrillic")
-            KOREAN -> Model("rec_korean")
-            DEVANAGARI -> Model("rec_devanagari")
-        }
 
         /** Locale used to split recognized lines into dictionary words. */
         fun locale(): Locale = when (this) {
@@ -50,16 +45,47 @@ object ScreenOcrSettings {
         }
     }
 
-    /** Asset names under `assets/ppocr`. */
-    data class Model(val name: String) {
-        val onnxAsset: String get() = "ppocr/$name.onnx"
-        val keysAsset: String get() = "ppocr/$name.txt"
-    }
+    /** A downloaded OCR model directory and the scripts it recognizes. */
+    data class ActiveModel(val directory: File, val scripts: Set<String>)
 
     private val CYRILLIC_LANGUAGES = setOf(
         "ru", "uk", "be", "bg", "sr", "mk", "kk", "ky", "tg", "mn",
         "ba", "ce", "cv", "os", "tt", "udm", "sah",
     )
+
+    /** The selected model, or null when its files are gone. */
+    fun activeModel(context: Context): ActiveModel? = runCatching {
+        val directory = read(context, MODEL_DIR_FILE)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let(::File)
+            ?: return null
+        val required = listOf("det.onnx", "rec.onnx", "keys.txt")
+        if (required.any { !File(directory, it).isFile }) return null
+        val scripts = read(context, MODEL_SCRIPTS_FILE)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            .orEmpty()
+        if (scripts.isEmpty()) return null
+        ActiveModel(directory, scripts)
+    }.getOrNull()
+
+    /** Model that can recognize [script], or null when none is installed. */
+    fun modelDirectory(context: Context, script: Script): File? {
+        val model = activeModel(context) ?: return null
+        return model.directory.takeIf { script.value in model.scripts }
+    }
+
+    /** Asks the Flutter app to open the OCR model section of the store. */
+    fun requestModelStore(context: Context) {
+        runCatching {
+            File(
+                PathUtils.getDataDirectory(context.applicationContext),
+                OPEN_STORE_FILE,
+            ).writeText("true")
+        }
+    }
 
     fun isEnabled(context: Context): Boolean =
         read(context, ENABLED_FILE)?.equals("true", ignoreCase = true) == true

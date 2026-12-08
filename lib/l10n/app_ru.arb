@@ -516,5 +516,15 @@
   "screenOcrScriptDevanagari": "Деванагари",
   "screenOcrPermissionMissing": "Разрешите показ поверх других приложений, чтобы запустить плавающую кнопку.",
   "screenOcrStartFailed": "Плавающая кнопка не запущена. Попробуйте выключить и снова включить переключатель.",
-  "screenOcrPopupTitle": "Поиск"
+  "screenOcrPopupTitle": "Поиск",
+  "screenOcrModels": "Модели OCR",
+  "screenOcrModelsManage": "Управлять моделями",
+  "screenOcrModelMissing": "Модель OCR не выбрана",
+  "storeFilterOcrModels": "Модели OCR",
+  "storeRecommended": "Рекомендуется",
+  "storeOcrModelActive": "Активна",
+  "storeOcrUseModel": "Использовать",
+  "storeOcrDownload": "Скачать модель",
+  "storeOcrModelActivated": "Модель {name} теперь активна для OCR.",
+  "storeOcrModelMissing": "Для поиска на экране нужна модель для вашего языка. Скачайте её, чтобы начать."
 }

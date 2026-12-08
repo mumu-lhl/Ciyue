@@ -49,4 +49,45 @@ void main() {
     expect(ScreenOcrScript.parse(null), ScreenOcrScript.auto);
     expect(ScreenOcrScript.parse(""), ScreenOcrScript.auto);
   });
+
+  test("resolves automatic scripts from the device language", () {
+    expect(ScreenOcrScript.resolveAuto("ru"), ScreenOcrScript.cyrillic);
+    expect(ScreenOcrScript.resolveAuto("uk"), ScreenOcrScript.cyrillic);
+    expect(ScreenOcrScript.resolveAuto("zh"), ScreenOcrScript.chinese);
+    expect(ScreenOcrScript.resolveAuto("ja"), ScreenOcrScript.japanese);
+    expect(ScreenOcrScript.resolveAuto("ko"), ScreenOcrScript.korean);
+    expect(ScreenOcrScript.resolveAuto("hi"), ScreenOcrScript.devanagari);
+    expect(ScreenOcrScript.resolveAuto("en"), ScreenOcrScript.latin);
+  });
+
+  test("remembers and clears the active OCR model", () async {
+    const model = ScreenOcrModelSelection(
+      id: "ppocr-v6-small",
+      name: "PP-OCRv6 Small",
+      directory: "/data/model",
+      scripts: ["latin", "chinese"],
+    );
+    await store().writeActiveModel(model);
+
+    final loaded = await store().readActiveModel();
+    expect(loaded?.id, model.id);
+    expect(loaded?.name, model.name);
+    expect(loaded?.directory, model.directory);
+    expect(loaded?.scripts, model.scripts);
+
+    await store().clearActiveModelIfDirectory("/data/other");
+    expect(await store().readActiveModel(), isNotNull);
+
+    await store().clearActiveModelIfDirectory("/data/model");
+    expect(await store().readActiveModel(), isNull);
+  });
+
+  test("consumes the open-store request only once", () async {
+    expect(await store().takeOpenStoreRequest(), isFalse);
+    await File("${directory.path}/$screenOcrOpenStoreFileName")
+        .writeAsString("true");
+
+    expect(await store().takeOpenStoreRequest(), isTrue);
+    expect(await store().takeOpenStoreRequest(), isFalse);
+  });
 }

@@ -22,4 +22,8 @@
   <string name="screen_ocr_projection_denied">Screen capture permission was not granted</string>
   <string name="screen_ocr_capture_failed">Could not capture the screen</string>
   <string name="screen_ocr_start_failed">Could not start on-screen lookup</string>
+  <string name="screen_ocr_model_missing_title">OCR model required</string>
+  <string name="screen_ocr_model_missing_message">On-screen lookup needs a recognition model. Download one in the Resource Store, then tap the button again.</string>
+  <string name="screen_ocr_model_open_store">Open Resource Store</string>
+  <string name="screen_ocr_model_unavailable">No OCR model is available. Download one in the Resource Store.</string>
 </resources>

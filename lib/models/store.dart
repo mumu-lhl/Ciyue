@@ -9,13 +9,15 @@ const officialStoreSourceId = "official";
 enum StoreItemType {
   dictionary,
   hunspell,
-  audio;
+  audio,
+  ocrModel;
 
   static StoreItemType? tryParse(String? value) {
     return switch (value?.trim().toLowerCase()) {
       "dictionary" => StoreItemType.dictionary,
       "hunspell" => StoreItemType.hunspell,
       "audio" => StoreItemType.audio,
+      "ocr_model" || "ocrmodel" => StoreItemType.ocrModel,
       _ => null,
     };
   }
@@ -57,7 +59,8 @@ enum StoreItemFormat {
   hunspell,
   audioMdd,
   audioZip,
-  audioZips;
+  audioZips,
+  ppocr;
 
   static StoreItemFormat? tryParse(String? value) {
     return switch (value?.trim().toLowerCase()) {
@@ -68,6 +71,7 @@ enum StoreItemFormat {
       "audio_mdd" => StoreItemFormat.audioMdd,
       "audio_zip" => StoreItemFormat.audioZip,
       "audio_zips" => StoreItemFormat.audioZips,
+      "ppocr" => StoreItemFormat.ppocr,
       _ => null,
     };
   }
@@ -129,6 +133,13 @@ class StoreItem {
   final StoreSourceConfig source;
   final Map<String, StoreTranslation> translations;
 
+  /// Marks the catalog's suggested choice (shown as a "Recommended" badge).
+  final bool recommended;
+
+  /// Writing systems an OCR model can recognize, using the values of
+  /// `ScreenOcrScript` (`latin`, `cyrillic`, …).
+  final List<String> scripts;
+
   const StoreItem({
     required this.id,
     required this.type,
@@ -142,6 +153,8 @@ class StoreItem {
     required this.extract,
     required this.source,
     this.translations = const {},
+    this.recommended = false,
+    this.scripts = const [],
   });
 
   /// Returns the translation for [localeTag], falling back from a
@@ -186,6 +199,8 @@ class StoreItem {
       extract: extract,
       source: source,
       translations: translations,
+      recommended: recommended,
+      scripts: scripts,
     );
   }
 }
@@ -421,9 +436,15 @@ class StoreCatalogParser {
       StoreItemFormat.zim => false,
       StoreItemFormat.mdx ||
       StoreItemFormat.stardict ||
-      StoreItemFormat.hunspell => false,
+      StoreItemFormat.hunspell ||
+      StoreItemFormat.ppocr => false,
     };
     final extract = _asBool(raw["extract"]) ?? defaultExtract;
+    final recommended = _asBool(raw["recommended"]) ?? false;
+    final scripts = _parseStringList(raw["scripts"])
+        .map((e) => e.toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
 
     return StoreItem(
       id: id,
@@ -438,6 +459,8 @@ class StoreCatalogParser {
       extract: extract,
       source: source,
       translations: translations,
+      recommended: recommended,
+      scripts: scripts,
     );
   }
 

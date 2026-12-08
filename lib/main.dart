@@ -20,6 +20,7 @@ import "package:ciyue/ui/core/font_fallback.dart";
 import "package:ciyue/ui/core/lookup_popup_host.dart";
 import "package:ciyue/ui/pages/lookup_popup/lookup_bubble_page.dart";
 import "package:ciyue/services/floating_window_preferences.dart";
+import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:ciyue/ui/core/floating_window_shell.dart";
 import "package:ciyue/utils.dart";
 import "package:drift/drift.dart" as drift;
@@ -525,7 +526,23 @@ class _CiyueState extends State<Ciyue> with WidgetsBindingObserver {
       HardwareKeyPaging.start(
         ProviderScope.containerOf(context, listen: false),
       );
+      unawaited(_openPendingOcrModelStore());
     });
+  }
+
+  /// The scanner opens the Resource Store when no OCR model is installed.
+  /// The native side leaves a flag so a cold start lands here too.
+  Future<void> _openPendingOcrModelStore() async {
+    if (!await ScreenOcrPreferences().takeOpenStoreRequest()) return;
+    if (!mounted) return;
+    unawaited(router.push("/store?type=ocr_model"));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_openPendingOcrModelStore());
+    }
   }
 
   @override

@@ -5,6 +5,7 @@ import "package:ciyue/core/providers.dart";
 import "package:ciyue/database/app/app.dart";
 import "package:ciyue/models/store.dart";
 import "package:ciyue/repositories/settings.dart";
+import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:ciyue/services/store.dart";
 import "package:ciyue/services/toast.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -50,23 +51,56 @@ class _StorePageState extends ConsumerState<StorePage> {
   Map<String, StoreInstalledItem> _installedById = const {};
   final Map<String, bool> _updatesAvailable = {};
   final Map<String, _DownloadProgress> _activeDownloads = {};
+  ScreenOcrModelSelection? _activeOcrModel;
+  ScreenOcrScript _script = ScreenOcrScript.auto;
 
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _filterScrollController = ScrollController();
+  final Map<StoreItemType?, GlobalKey> _filterKeys = {
+    for (final type in <StoreItemType?>[null, ...StoreItemType.values])
+      type: GlobalKey(),
+  };
 
   @override
   void initState() {
     super.initState();
     _selectedType = widget.initialType;
+    if (_selectedType != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _revealSelectedFilter(animate: false),
+      );
+    }
     unawaited(_loadStore(forceRefresh: false));
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _filterScrollController.dispose();
     for (final dl in _activeDownloads.values) {
       dl.cancelToken.cancel("Page disposed");
     }
     super.dispose();
+  }
+
+  void _selectType(StoreItemType? type) {
+    setState(() => _selectedType = type);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _revealSelectedFilter(animate: true),
+    );
+  }
+
+  /// Keeps the selected category visible in the single-row filter strip, for
+  /// example when the scanner deep-links to the OCR models.
+  void _revealSelectedFilter({required bool animate}) {
+    final target = _filterKeys[_selectedType]?.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      alignment: 0.5,
+      duration: animate ? const Duration(milliseconds: 200) : Duration.zero,
+      curve: Curves.easeOut,
+    );
   }
 
   Future<void> _loadStore({required bool forceRefresh}) async {
@@ -82,9 +116,13 @@ class _StorePageState extends ConsumerState<StorePage> {
         forceRefresh: forceRefresh,
       );
       final installedFuture = storeInstalledItemDao.all();
+      final activeModelFuture = ScreenOcrPreferences().readActiveModel();
+      final scriptFuture = ScreenOcrPreferences().readScript();
 
       final result = await resultFuture;
       final installed = await installedFuture;
+      final activeModel = await activeModelFuture;
+      final script = await scriptFuture;
 
       final installedMap = <String, StoreInstalledItem>{
         for (final row in installed) row.itemId: row,
@@ -96,7 +134,9 @@ class _StorePageState extends ConsumerState<StorePage> {
         _sourceFailures = result.failures;
         _enabledSourceCount = result.enabledSourceCount;
         _installedById = installedMap;
-        _loadError = result.allFailed
+        _activeOcrModel = activeModel;
+        _script = script;
+        _loadError = result.allFailed && result.entries.isEmpty
             ? result.failures
                   .map((f) => "${f.source.url}: ${f.error}")
                   .join("\n")
@@ -182,6 +222,17 @@ class _StorePageState extends ConsumerState<StorePage> {
       if (item.type == StoreItemType.dictionary) {
         ref.read(dictManagerModelProvider).update();
       }
+      if (item.type == StoreItemType.ocrModel) {
+        final selection = ScreenOcrModelSelection(
+          id: key,
+          name: displayItem.name,
+          directory: installed.installDir,
+          scripts: item.scripts,
+        );
+        await ScreenOcrPreferences().writeActiveModel(selection);
+        if (!mounted) return;
+        setState(() => _activeOcrModel = selection);
+      }
 
       if (!mounted) return;
       setState(() {
@@ -229,6 +280,55 @@ class _StorePageState extends ConsumerState<StorePage> {
     _activeDownloads[storageKey]?.cancelToken.cancel("Cancelled by user");
   }
 
+  Future<void> _activateModel(
+    StoreItemEntry entry,
+    StoreInstalledItem installed,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    final selection = ScreenOcrModelSelection(
+      id: entry.storageKey,
+      name: entry.item.localizedName(
+        Localizations.localeOf(context).toLanguageTag(),
+      ),
+      directory: installed.installDir,
+      scripts: entry.item.scripts,
+    );
+    await ScreenOcrPreferences().writeActiveModel(selection);
+    if (!mounted) return;
+    setState(() => _activeOcrModel = selection);
+    await ToastService.show(
+      l10n.storeOcrModelActivated(selection.name),
+      context,
+      type: ToastType.success,
+    );
+  }
+
+  ScreenOcrScript _effectiveScript() {
+    if (_script != ScreenOcrScript.auto) return _script;
+    return ScreenOcrScript.resolveAuto(
+      WidgetsBinding.instance.platformDispatcher.locale.languageCode,
+    );
+  }
+
+  /// The missing-model prompt offers the recommended model when it handles
+  /// [script], otherwise the first model that does.
+  StoreItemEntry? _pickOcrPromptModel(ScreenOcrScript script) {
+    StoreItemEntry? recommended;
+    StoreItemEntry? compatible;
+    StoreItemEntry? fallback;
+    for (final entry in _entries) {
+      if (entry.item.type != StoreItemType.ocrModel) continue;
+      fallback ??= entry;
+      if (!entry.item.scripts.contains(script.value)) continue;
+      compatible ??= entry;
+      if (entry.item.recommended) {
+        recommended = entry;
+        break;
+      }
+    }
+    return recommended ?? compatible ?? fallback;
+  }
+
   Future<void> _uninstallItem(
     StoreItemEntry entry,
     StoreInstalledItem installed,
@@ -263,12 +363,14 @@ class _StorePageState extends ConsumerState<StorePage> {
       if (item.type == StoreItemType.dictionary) {
         ref.read(dictManagerModelProvider).update();
       }
+      final activeModel = await ScreenOcrPreferences().readActiveModel();
       if (!mounted) return;
       setState(() {
         final next = Map<String, StoreInstalledItem>.of(_installedById);
         next.remove(key);
         _installedById = next;
         _updatesAvailable.remove(key);
+        _activeOcrModel = activeModel;
       });
       await ToastService.show(
         l10n.storeUninstallSuccess(displayName),
@@ -419,45 +521,46 @@ class _StorePageState extends ConsumerState<StorePage> {
                     ),
                     const SizedBox(height: 10),
                     SingleChildScrollView(
+                      controller: _filterScrollController,
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
                           FilterChip(
+                            key: _filterKeys[null],
                             label: Text(l10n.storeFilterAll),
                             selected: _selectedType == null,
-                            onSelected: (_) {
-                              setState(() => _selectedType = null);
-                            },
+                            onSelected: (_) => _selectType(null),
                           ),
                           const SizedBox(width: 8),
                           FilterChip(
+                            key: _filterKeys[StoreItemType.dictionary],
                             label: Text(l10n.storeFilterDictionaries),
                             selected: _selectedType == StoreItemType.dictionary,
-                            onSelected: (_) {
-                              setState(
-                                () => _selectedType = StoreItemType.dictionary,
-                              );
-                            },
+                            onSelected: (_) =>
+                                _selectType(StoreItemType.dictionary),
                           ),
                           const SizedBox(width: 8),
                           FilterChip(
+                            key: _filterKeys[StoreItemType.hunspell],
                             label: Text(l10n.storeFilterHunspell),
                             selected: _selectedType == StoreItemType.hunspell,
-                            onSelected: (_) {
-                              setState(
-                                () => _selectedType = StoreItemType.hunspell,
-                              );
-                            },
+                            onSelected: (_) =>
+                                _selectType(StoreItemType.hunspell),
                           ),
                           const SizedBox(width: 8),
                           FilterChip(
+                            key: _filterKeys[StoreItemType.audio],
                             label: Text(l10n.storeFilterAudio),
                             selected: _selectedType == StoreItemType.audio,
-                            onSelected: (_) {
-                              setState(
-                                () => _selectedType = StoreItemType.audio,
-                              );
-                            },
+                            onSelected: (_) => _selectType(StoreItemType.audio),
+                          ),
+                          const SizedBox(width: 8),
+                          FilterChip(
+                            key: _filterKeys[StoreItemType.ocrModel],
+                            label: Text(l10n.storeFilterOcrModels),
+                            selected: _selectedType == StoreItemType.ocrModel,
+                            onSelected: (_) =>
+                                _selectType(StoreItemType.ocrModel),
                           ),
                         ],
                       ),
@@ -572,10 +675,73 @@ class _StorePageState extends ConsumerState<StorePage> {
             ),
           );
 
+    StoreItemEntry? recommendedModel;
+    if (_selectedType == StoreItemType.ocrModel) {
+      final script = _effectiveScript();
+      final activeSupportsScript =
+          _activeOcrModel?.scripts.contains(script.value) ?? false;
+      if (!activeSupportsScript) {
+        recommendedModel = _pickOcrPromptModel(script);
+      }
+    }
+    final ocrPromptBanner = recommendedModel == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Material(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.memory_rounded,
+                      size: 20,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l10n.storeOcrModelMissing,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _OcrPromptAction(
+                      entry: recommendedModel,
+                      installed: _installedById[recommendedModel.storageKey],
+                      downloading:
+                          _activeDownloads[recommendedModel.storageKey] != null,
+                      onDownload: () => _downloadItem(recommendedModel!),
+                      onActivate: () {
+                        final installed =
+                            _installedById[recommendedModel!.storageKey];
+                        if (installed != null) {
+                          unawaited(
+                            _activateModel(recommendedModel, installed),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+
     if (filtered.isEmpty) {
       return Column(
         children: [
           ?warningBanner,
+          ?ocrPromptBanner,
           Expanded(child: Center(child: Text(l10n.storeEmpty))),
         ],
       );
@@ -593,30 +759,69 @@ class _StorePageState extends ConsumerState<StorePage> {
       itemBuilder: (context, index) {
         final entry = filtered[index];
         final key = entry.storageKey;
+        final installed = _installedById[key];
         return _StoreItemCard(
           item: entry.item,
           sourceBadge: showSourceBadge
               ? entry.displaySourceName(l10n.storeOfficialSource)
               : null,
           localeTag: localeTag,
-          installed: _installedById[key],
+          installed: installed,
           hasUpdate: _updatesAvailable[key] ?? false,
           downloadProgress: _activeDownloads[key],
+          isActiveOcrModel:
+              entry.item.type == StoreItemType.ocrModel &&
+              installed != null &&
+              _activeOcrModel?.directory == installed.installDir,
           onDownload: () => _downloadItem(entry),
           onCancel: () => _cancelDownload(key),
-          onUninstall: _installedById[key] == null
+          onActivate: installed == null
               ? null
-              : () => _uninstallItem(entry, _installedById[key]!),
+              : () => _activateModel(entry, installed),
+          onUninstall: installed == null
+              ? null
+              : () => _uninstallItem(entry, installed),
         );
       },
     );
 
-    if (warningBanner == null) return list;
     return Column(
       children: [
-        warningBanner,
+        ?warningBanner,
+        ?ocrPromptBanner,
         Expanded(child: list),
       ],
+    );
+  }
+}
+
+class _OcrPromptAction extends StatelessWidget {
+  final StoreItemEntry entry;
+  final StoreInstalledItem? installed;
+  final bool downloading;
+  final VoidCallback onDownload;
+  final VoidCallback onActivate;
+
+  const _OcrPromptAction({
+    required this.entry,
+    required this.installed,
+    required this.downloading,
+    required this.onDownload,
+    required this.onActivate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    if (installed != null) {
+      return FilledButton.tonal(
+        onPressed: onActivate,
+        child: Text(l10n.storeOcrUseModel),
+      );
+    }
+    return FilledButton(
+      onPressed: downloading ? null : onDownload,
+      child: Text(downloading ? l10n.storeDownload : l10n.storeOcrDownload),
     );
   }
 }
@@ -627,9 +832,11 @@ class _StoreItemCard extends StatelessWidget {
   final String localeTag;
   final StoreInstalledItem? installed;
   final bool hasUpdate;
+  final bool isActiveOcrModel;
   final _DownloadProgress? downloadProgress;
   final VoidCallback onDownload;
   final VoidCallback onCancel;
+  final VoidCallback? onActivate;
   final VoidCallback? onUninstall;
 
   const _StoreItemCard({
@@ -638,9 +845,11 @@ class _StoreItemCard extends StatelessWidget {
     required this.localeTag,
     required this.installed,
     required this.hasUpdate,
+    required this.isActiveOcrModel,
     required this.downloadProgress,
     required this.onDownload,
     required this.onCancel,
+    required this.onActivate,
     required this.onUninstall,
   });
 
@@ -649,6 +858,7 @@ class _StoreItemCard extends StatelessWidget {
       StoreItemType.dictionary => l10n.storeFilterDictionaries,
       StoreItemType.hunspell => l10n.storeFilterHunspell,
       StoreItemType.audio => l10n.storeFilterAudio,
+      StoreItemType.ocrModel => l10n.storeFilterOcrModels,
     };
   }
 
@@ -682,33 +892,34 @@ class _StoreItemCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        localizedName,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        "${l10n.storeAuthor(item.author)} · ${item.license}",
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                Text(
+                  localizedName,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(height: 4),
+                Text(
+                  "${l10n.storeAuthor(item.author)} · ${item.license}",
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
+                  runSpacing: 4,
                   children: [
+                    if (item.recommended)
+                      Chip(
+                        label: Text(l10n.storeRecommended),
+                        backgroundColor: theme.colorScheme.primaryContainer,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                      ),
                     if (sourceBadge != null)
                       Chip(
                         label: Text(sourceBadge!),
@@ -724,6 +935,13 @@ class _StoreItemCard extends StatelessWidget {
                       Chip(
                         label: Text(l10n.storeUpdateAvailable),
                         backgroundColor: theme.colorScheme.tertiaryContainer,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                      )
+                    else if (isActiveOcrModel)
+                      Chip(
+                        label: Text(l10n.storeOcrModelActive),
+                        backgroundColor: theme.colorScheme.primaryContainer,
                         visualDensity: VisualDensity.compact,
                         padding: EdgeInsets.zero,
                       )
@@ -794,8 +1012,10 @@ class _StoreItemCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 if (isDownloading)
                   OutlinedButton.icon(
@@ -810,20 +1030,26 @@ class _StoreItemCard extends StatelessWidget {
                     label: Text(l10n.storeDownload),
                   )
                 else ...[
+                  if (item.type == StoreItemType.ocrModel &&
+                      !isActiveOcrModel &&
+                      onActivate != null)
+                    FilledButton.icon(
+                      onPressed: onActivate,
+                      icon: const Icon(Icons.check_rounded, size: 18),
+                      label: Text(l10n.storeOcrUseModel),
+                    ),
                   if (onUninstall != null)
                     TextButton.icon(
                       onPressed: onUninstall,
                       icon: const Icon(Icons.delete_outline_rounded, size: 18),
                       label: Text(l10n.storeUninstall),
                     ),
-                  const SizedBox(width: 8),
                   if (hasUpdate) ...[
                     OutlinedButton.icon(
                       onPressed: onDownload,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
                       label: Text(l10n.storeRedownload),
                     ),
-                    const SizedBox(width: 8),
                     FilledButton.icon(
                       onPressed: onDownload,
                       icon: const Icon(

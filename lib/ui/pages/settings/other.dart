@@ -24,6 +24,7 @@ import "package:ciyue/utils.dart";
 import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 import "package:flutter_local_notifications/flutter_local_notifications.dart";
+import "package:go_router/go_router.dart";
 import "package:hotkey_manager/hotkey_manager.dart";
 
 /// Whether the selection watcher the lookup bubble needs is available in
@@ -183,6 +184,7 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
   bool _overlayGranted = false;
   bool _running = false;
   ScreenOcrScript _script = ScreenOcrScript.auto;
+  ScreenOcrModelSelection? _activeModel;
 
   @override
   void initState() {
@@ -210,12 +212,14 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
   Future<void> _load() async {
     final enabled = await _preferences.readEnabled();
     final script = await _preferences.readScript();
+    final activeModel = await _preferences.readActiveModel();
     final granted = await ScreenOcr.canDrawOverlays();
     final running = await ScreenOcr.isRunning();
     if (!mounted) return;
     setState(() {
       _enabled = enabled;
       _script = script;
+      _activeModel = activeModel;
       _overlayGranted = granted;
       _running = running;
       _loading = false;
@@ -281,6 +285,13 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
     if (script == null) return;
     setState(() => _script = script);
     await _preferences.writeScript(script);
+  }
+
+  Future<void> _openModels() async {
+    await context.push("/store?type=ocr_model");
+    final activeModel = await _preferences.readActiveModel();
+    if (!mounted) return;
+    setState(() => _activeModel = activeModel);
   }
 
   String _scriptLabel(AppLocalizations locale, ScreenOcrScript script) =>
@@ -373,13 +384,26 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
                     _overlayGranted
                         ? locale.screenOcrStartFailed
                         : locale.screenOcrPermissionMissing,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.error,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.error),
                   ),
                 ],
               ],
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.memory_rounded),
+            title: Text(locale.screenOcrModels),
+            subtitle: Text(
+              _activeModel?.name.isNotEmpty == true
+                  ? _activeModel!.name
+                  : locale.screenOcrModelMissing,
+            ),
+            trailing: TextButton(
+              onPressed: () => unawaited(_openModels()),
+              child: Text(locale.screenOcrModelsManage),
+            ),
+            onTap: () => unawaited(_openModels()),
           ),
         ],
       ],

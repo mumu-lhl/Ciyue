@@ -19,4 +19,8 @@
   <string name="screen_ocr_projection_denied">Разрешение на захват экрана не выдано</string>
   <string name="screen_ocr_capture_failed">Не удалось захватить экран</string>
   <string name="screen_ocr_start_failed">Не удалось запустить поиск на экране</string>
+  <string name="screen_ocr_model_missing_title">Нужна модель OCR</string>
+  <string name="screen_ocr_model_missing_message">Для поиска на экране нужна модель распознавания. Скачайте её в магазине ресурсов и нажмите кнопку снова.</string>
+  <string name="screen_ocr_model_open_store">Открыть магазин</string>
+  <string name="screen_ocr_model_unavailable">Модель OCR недоступна. Скачайте её в магазине ресурсов.</string>
 </resources>

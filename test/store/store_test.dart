@@ -103,6 +103,44 @@ items:
       expect(audio.source.directFiles.single.filename, "en_us.zips");
     });
 
+    test("parses persisted item type names", () {
+      for (final type in StoreItemType.values) {
+        expect(StoreItemType.tryParse(type.name), type);
+      }
+    });
+
+    test("parses OCR model metadata", () {
+      const yaml = """
+schemaVersion: 1
+items:
+  - id: ppocr-v6-small
+    type: ocr_model
+    name: PP-OCRv6 Small
+    author: PaddleOCR
+    license: Apache-2.0
+    sourceUrl: https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx
+    format: ppocr
+    recommended: true
+    scripts:
+      - latin
+      - chinese
+    source:
+      type: direct
+      url: https://example.com/model.onnx
+""";
+
+      final warnings = <String>[];
+      final catalog = StoreCatalogParser.parse(yaml, onWarning: warnings.add);
+
+      expect(warnings, isEmpty);
+      final model = catalog.items.single;
+      expect(model.type, StoreItemType.ocrModel);
+      expect(model.format, StoreItemFormat.ppocr);
+      expect(model.recommended, isTrue);
+      expect(model.scripts, ["latin", "chinese"]);
+      expect(model.extract, isFalse);
+    });
+
     test(
       "skips invalid items missing license/sourceUrl/author and duplicates",
       () {
@@ -551,14 +589,17 @@ items:
         expect(result.enabledSourceCount, 2);
         expect(result.failures, isEmpty);
         expect(result.allFailed, isFalse);
-        expect(result.entries, hasLength(2));
-        expect(result.entries[0].item.name, "Dict From Official");
-        expect(result.entries[0].storageKey, "shared-item");
-        expect(result.entries[0].displaySourceName("Official"), "Official");
-        expect(result.entries[1].item.name, "Dict From Custom");
-        expect(result.entries[1].storageKey, "custom_1::shared-item");
-        expect(result.entries[1].catalogName, "Community Repo");
-        expect(result.entries[1].displaySourceName("Official"), "Custom");
+        final remoteEntries = result.entries
+            .where((entry) => entry.item.type != StoreItemType.ocrModel)
+            .toList();
+        expect(remoteEntries, hasLength(2));
+        expect(remoteEntries[0].item.name, "Dict From Official");
+        expect(remoteEntries[0].storageKey, "shared-item");
+        expect(remoteEntries[0].displaySourceName("Official"), "Official");
+        expect(remoteEntries[1].item.name, "Dict From Custom");
+        expect(remoteEntries[1].storageKey, "custom_1::shared-item");
+        expect(remoteEntries[1].catalogName, "Community Repo");
+        expect(remoteEntries[1].displaySourceName("Official"), "Custom");
 
         const unnamedCustom = StoreCatalogSource(
           id: "custom_2",
@@ -572,7 +613,9 @@ items:
           fetcher: (_) async => yamlB,
         );
         expect(
-          unnamedResult.entries.single.displaySourceName("Official"),
+          unnamedResult.entries
+              .singleWhere((entry) => entry.item.type != StoreItemType.ocrModel)
+              .displaySourceName("Official"),
           "Community Repo",
         );
       },
@@ -600,7 +643,12 @@ items:
       );
 
       expect(partial.enabledSourceCount, 2);
-      expect(partial.entries, hasLength(1));
+      expect(
+        partial.entries.where(
+          (entry) => entry.item.type != StoreItemType.ocrModel,
+        ),
+        hasLength(1),
+      );
       expect(partial.failures, hasLength(1));
       expect(partial.failures.single.source.id, "custom_bad");
       expect(partial.allFailed, isFalse);
@@ -611,7 +659,7 @@ items:
         fetcher: (url) async => throw Exception("Offline"),
       );
 
-      expect(allFailed.entries, isEmpty);
+      expect(allFailed.remoteEntryCount, 0);
       expect(allFailed.failures, hasLength(2));
       expect(allFailed.allFailed, isTrue);
 
@@ -619,8 +667,14 @@ items:
         sources: [StoreCatalogSource.official(enabled: false)],
         forceRefresh: true,
       );
-      expect(noneEnabled.enabledSourceCount, 0);
-      expect(noneEnabled.entries, isEmpty);
+      expect(noneEnabled.enabledSourceCount, 1);
+      expect(noneEnabled.remoteEntryCount, 0);
+      expect(
+        noneEnabled.entries.every(
+          (entry) => entry.item.type == StoreItemType.ocrModel,
+        ),
+        isTrue,
+      );
       expect(noneEnabled.allFailed, isFalse);
     });
   });

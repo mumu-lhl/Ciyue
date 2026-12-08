@@ -3,10 +3,9 @@ package org.eu.mumulhl.ciyue.screenocr
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import android.content.Context
-import android.content.res.AssetManager
 import android.graphics.Bitmap
 import java.io.Closeable
+import java.io.File
 import java.nio.FloatBuffer
 import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
@@ -20,15 +19,20 @@ import kotlin.math.roundToInt
  * Offline text recognition backed by PaddleOCR's PP-OCR models (Apache-2.0)
  * running on ONNX Runtime (MIT).
  *
- * The models are bundled as assets, so recognition works without a network
- * and without a proprietary SDK. Detection is shared by every writing system;
- * only the recognition model changes with [ScreenOcrSettings.Script].
+ * The models are downloaded from the Resource Store and live in a directory
+ * with `det.onnx`, `rec.onnx`, and `keys.txt`, so recognition works without a
+ * network at capture time and the APK stays small. Detection is shared by
+ * every writing system; only the recognition model changes with the selected
+ * model and [ScreenOcrSettings.Script].
  *
- * [OrtSession.run] is thread-safe, but a script change closes the sessions, so
+ * [OrtSession.run] is thread-safe, but a model change closes the sessions, so
  * recognition and [close] are serialized by [lock]. The service runs
- * recognition on a background dispatcher and keeps one engine per script.
+ * recognition on a background dispatcher and keeps one engine per model.
  */
-class OcrEngine(context: Context, script: ScreenOcrSettings.Script) : Closeable {
+class OcrEngine(
+    private val modelDirectory: File,
+    script: ScreenOcrSettings.Script,
+) : Closeable {
     private val lock = ReentrantLock()
     private val environment = OrtEnvironment.getEnvironment()
     private val locale: Locale = script.locale()
@@ -40,8 +44,6 @@ class OcrEngine(context: Context, script: ScreenOcrSettings.Script) : Closeable 
     private var closed = false
 
     init {
-        val assets = context.applicationContext.assets
-        val model = script.model()
         val options = OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setIntraOpNumThreads(
@@ -52,9 +54,9 @@ class OcrEngine(context: Context, script: ScreenOcrSettings.Script) : Closeable 
         var rec: OrtSession? = null
         var keys: List<String>? = null
         try {
-            det = createSession(assets, DETECTION_ASSET, options)
-            rec = createSession(assets, model.onnxAsset, options)
-            keys = readCharacters(assets, model.keysAsset)
+            det = createSession(File(modelDirectory, DETECTION_FILE), options)
+            rec = createSession(File(modelDirectory, RECOGNITION_FILE), options)
+            keys = readCharacters(File(modelDirectory, KEYS_FILE))
         } catch (error: Throwable) {
             runCatching { rec?.close() }
             runCatching { det?.close() }
@@ -244,7 +246,9 @@ class OcrEngine(context: Context, script: ScreenOcrSettings.Script) : Closeable 
     private data class TensorOutput(val data: FloatArray, val shape: LongArray)
 
     private companion object {
-        const val DETECTION_ASSET = "ppocr/det.onnx"
+        const val DETECTION_FILE = "det.onnx"
+        const val RECOGNITION_FILE = "rec.onnx"
+        const val KEYS_FILE = "keys.txt"
         const val DETECTION_MAX_SIDE = 960
         const val RECOGNITION_HEIGHT = 48
         const val RECOGNITION_MAX_WIDTH = 3200
@@ -254,16 +258,15 @@ class OcrEngine(context: Context, script: ScreenOcrSettings.Script) : Closeable 
             max(32, ((value + 16) / 32) * 32)
 
         fun createSession(
-            assets: AssetManager,
-            path: String,
+            file: File,
             options: OrtSession.SessionOptions,
         ): OrtSession {
-            val bytes = assets.open(path).use { it.readBytes() }
+            val bytes = file.readBytes()
             return OrtEnvironment.getEnvironment().createSession(bytes, options)
         }
 
-        fun readCharacters(assets: AssetManager, path: String): List<String> =
-            assets.open(path).bufferedReader(Charsets.UTF_8).use { reader ->
+        fun readCharacters(file: File): List<String> =
+            file.bufferedReader(Charsets.UTF_8).use { reader ->
                 reader.readLines()
             }
     }

@@ -13,12 +13,15 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/audio.dart";
 import "package:ciyue/services/hunspell.dart";
 import "package:ciyue/services/mdd_reader_pool.dart";
+import "package:ciyue/services/ocr_model_catalog.dart";
+import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:ciyue/viewModels/audio.dart";
 import "package:dict_reader/dict_reader.dart";
 import "package:dio/dio.dart";
 import "package:drift/drift.dart";
 import "package:path/path.dart" as p;
 import "package:path_provider/path_provider.dart";
+import "package:yaml/yaml.dart";
 
 typedef StoreDownloadProgressCallback = void Function(
   int receivedBytes,
@@ -151,16 +154,18 @@ class StoreCatalogFetchResult {
   final List<StoreItemEntry> entries;
   final List<StoreCatalogFailure> failures;
   final int enabledSourceCount;
+  final int remoteEntryCount;
 
   const StoreCatalogFetchResult({
     required this.entries,
     required this.failures,
     required this.enabledSourceCount,
+    required this.remoteEntryCount,
   });
 
   bool get allFailed =>
       enabledSourceCount > 0 &&
-      entries.isEmpty &&
+      remoteEntryCount == 0 &&
       failures.length == enabledSourceCount;
 }
 
@@ -212,11 +217,20 @@ class StoreService {
     final enabledSources = (sources ?? settings.storeCatalogSources)
         .where((s) => s.enabled)
         .toList(growable: false);
+
+    // OCR models are app-provided so the category exists before (and without)
+    // a network round-trip to a catalog. Remote entries with the same id are
+    // ignored below, which lets the official catalog adopt them later.
+    final builtInEntries = [
+      for (final item in builtInOcrModels())
+        StoreItemEntry(source: StoreCatalogSource.official(), item: item),
+    ];
     if (enabledSources.isEmpty) {
-      return const StoreCatalogFetchResult(
-        entries: [],
-        failures: [],
-        enabledSourceCount: 0,
+      return StoreCatalogFetchResult(
+        entries: builtInEntries,
+        failures: const [],
+        enabledSourceCount: builtInEntries.isEmpty ? 0 : 1,
+        remoteEntryCount: 0,
       );
     }
 
@@ -236,18 +250,21 @@ class StoreService {
       }),
     );
 
-    final entries = <StoreItemEntry>[];
+    final entries = <StoreItemEntry>[...builtInEntries];
+    final seenKeys = builtInEntries.map((entry) => entry.storageKey).toSet();
     final failures = <StoreCatalogFailure>[];
+    var remoteEntryCount = 0;
     for (final result in perSourceResults) {
       if (result.catalog != null) {
         for (final item in result.catalog!.items) {
-          entries.add(
-            StoreItemEntry(
-              source: result.source,
-              item: item,
-              catalogName: result.catalog!.name,
-            ),
+          final entry = StoreItemEntry(
+            source: result.source,
+            item: item,
+            catalogName: result.catalog!.name,
           );
+          if (!seenKeys.add(entry.storageKey)) continue;
+          entries.add(entry);
+          remoteEntryCount++;
         }
       } else if (result.error != null) {
         failures.add(
@@ -260,6 +277,7 @@ class StoreService {
       entries: entries,
       failures: failures,
       enabledSourceCount: enabledSources.length,
+      remoteEntryCount: remoteEntryCount,
     );
   }
 
@@ -504,6 +522,7 @@ class StoreService {
       StoreItemType.dictionary => "dictionaries",
       StoreItemType.hunspell => "hunspell",
       StoreItemType.audio => "audio",
+      StoreItemType.ocrModel => "ocr_models",
     };
     final dirName = _safeStorageDirName(storageKey ?? item.id);
     return Directory(p.join(supportDir.path, "store", category, dirName));
@@ -679,6 +698,8 @@ class StoreService {
             await closeMddReader(existingAudio.path);
           }
         }
+      case StoreItemType.ocrModel:
+        break;
     }
   }
 
@@ -694,6 +715,8 @@ class StoreService {
         return _registerHunspell(targetDir, existingTargetIds);
       case StoreItemType.audio:
         return _registerAudioPacks(item, targetDir, existingTargetIds);
+      case StoreItemType.ocrModel:
+        return _registerOcrModel(item, targetDir, existingTargetIds);
     }
   }
 
@@ -821,6 +844,69 @@ class StoreService {
     return registeredIds;
   }
 
+  Future<List<int>> _registerOcrModel(
+    StoreItem item,
+    Directory targetDir,
+    List<int> existingTargetIds,
+  ) async {
+    final files = await targetDir
+        .list(recursive: true)
+        .where((entity) => entity is File)
+        .cast<File>()
+        .toList();
+    File? detection;
+    File? recognition;
+    File? inferenceYaml;
+    for (final file in files) {
+      final name = p.basename(file.path).toLowerCase();
+      if (name == "det.onnx") {
+        detection = file;
+      } else if (p.extension(name) == ".onnx") {
+        recognition = file;
+      } else if (name.endsWith(".yml") || name.endsWith(".yaml")) {
+        inferenceYaml = file;
+      }
+    }
+    if (detection == null || recognition == null) {
+      throw FileSystemException(
+        "OCR model package must contain det.onnx and a recognition .onnx",
+        targetDir.path,
+      );
+    }
+    if (inferenceYaml == null) {
+      throw FileSystemException(
+        "OCR model package is missing its inference YAML",
+        targetDir.path,
+      );
+    }
+
+    final characters = _ocrCharactersFromInferenceYaml(
+      await inferenceYaml.readAsString(),
+    );
+    if (characters.isEmpty) {
+      throw const FormatException(
+        "OCR model inference YAML has no character dictionary",
+      );
+    }
+    // The native decoder indexes this list directly, and PaddleOCR appends a
+    // blank entry for the CTC blank token.
+    await File(p.join(targetDir.path, "keys.txt"))
+        .writeAsString("${characters.join("\n")}\n \n");
+    return const [];
+  }
+
+  static List<String> _ocrCharactersFromInferenceYaml(String content) {
+    final document = loadYaml(content);
+    if (document is! Map) return const [];
+    final postProcess = document["PostProcess"];
+    if (postProcess is! Map) return const [];
+    final characters = postProcess["character_dict"];
+    if (characters is! List) return const [];
+    return characters
+        .map((character) => character?.toString() ?? "")
+        .toList(growable: false);
+  }
+
   Future<List<int>> _registerAudioPacks(
     StoreItem item,
     Directory targetDir,
@@ -930,6 +1016,10 @@ class StoreService {
           await mddAudioResourceDao.remove(id);
         }
         await AudioModel.instance?.init();
+      case StoreItemType.ocrModel:
+        await ScreenOcrPreferences().clearActiveModelIfDirectory(
+          installed.installDir,
+        );
       case null:
         break;
     }

@@ -1,6 +1,7 @@
 package org.eu.mumulhl.ciyue.screenocr
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionConfig
@@ -10,6 +11,8 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import org.eu.mumulhl.ciyue.MainActivity
+import org.eu.mumulhl.ciyue.R
 
 /**
  * Transient activity that collects the two permissions a capture needs.
@@ -31,7 +34,48 @@ class ScreenCaptureRequestActivity : Activity() {
             requestOverlayPermission()
             return
         }
+        if (ScreenOcrSettings.modelDirectory(
+                this,
+                ScreenOcrSettings.resolvedScript(this),
+            ) == null
+        ) {
+            promptForModel()
+            return
+        }
         requestProjection()
+    }
+
+    /**
+     * The scanner cannot recognize anything before a model is downloaded.
+     * Offer to continue in the Resource Store instead of letting the capture
+     * fail after the user has already granted screen capture.
+     */
+    private fun promptForModel() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.screen_ocr_model_missing_title)
+            .setMessage(R.string.screen_ocr_model_missing_message)
+            .setPositiveButton(R.string.screen_ocr_model_open_store) { _, _ ->
+                ScreenOcrSettings.requestModelStore(this)
+                try {
+                    startActivity(
+                        Intent(this, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            addFlags(
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                            )
+                        },
+                    )
+                } catch (_: Exception) {
+                    // Restoring the button is the only useful fallback.
+                }
+                finishAndRemoveTask()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                finishAndRemoveTask()
+            }
+            .setOnCancelListener { finishAndRemoveTask() }
+            .show()
     }
 
     private fun canDrawOverlays(): Boolean = ScreenOcrPermissions.canDrawOverlays(this)
