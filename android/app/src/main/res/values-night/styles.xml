@@ -19,4 +19,6 @@
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+
+    <style name="Theme.ScreenOcrDialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert" />
 </resources>
