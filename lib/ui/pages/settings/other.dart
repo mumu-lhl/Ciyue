@@ -19,6 +19,7 @@ import "package:ciyue/ui/core/app_dropdown.dart";
 import "package:ciyue/ui/core/badges.dart";
 import "package:ciyue/ui/core/settings_group.dart";
 import "package:ciyue/ui/pages/settings/mouse_gesture_selectors.dart";
+import "package:ciyue/ui/pages/settings/ocr_model_import.dart";
 import "package:ciyue/ui/pages/settings/reading_mode_switches.dart";
 import "package:ciyue/utils.dart";
 import "package:flutter/services.dart";
@@ -182,9 +183,11 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
   bool _loading = true;
   bool _enabled = false;
   bool _overlayGranted = false;
+  bool _accessibilitySupported = false;
+  bool _accessibilityEnabled = false;
   bool _running = false;
   ScreenOcrScript _script = ScreenOcrScript.auto;
-  ScreenOcrModelSelection? _activeModel;
+  List<ScreenOcrModelSelection> _activeModels = const [];
 
   @override
   void initState() {
@@ -201,9 +204,9 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // The overlay permission is granted in a system screen outside the app,
-    // and its result code is unreliable, so the permission is re-checked
-    // whenever the app comes back.
+    // The overlay permission and the accessibility toggle are granted in
+    // system screens outside the app, and their result codes are unreliable,
+    // so both are re-checked whenever the app comes back.
     if (state == AppLifecycleState.resumed) {
       unawaited(_refreshPermission());
     }
@@ -212,15 +215,19 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
   Future<void> _load() async {
     final enabled = await _preferences.readEnabled();
     final script = await _preferences.readScript();
-    final activeModel = await _preferences.readActiveModel();
+    final activeModels = await _preferences.readActiveModels();
     final granted = await ScreenOcr.canDrawOverlays();
+    final accessibilitySupported = await ScreenOcr.isAccessibilitySupported();
+    final accessibilityEnabled = await ScreenOcr.isAccessibilityEnabled();
     final running = await ScreenOcr.isRunning();
     if (!mounted) return;
     setState(() {
       _enabled = enabled;
       _script = script;
-      _activeModel = activeModel;
+      _activeModels = activeModels;
       _overlayGranted = granted;
+      _accessibilitySupported = accessibilitySupported;
+      _accessibilityEnabled = accessibilityEnabled;
       _running = running;
       _loading = false;
     });
@@ -235,11 +242,13 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
     // well as the live state instead of trusting the state kept here.
     final enabled = await _preferences.readEnabled();
     final granted = await ScreenOcr.canDrawOverlays();
+    final accessibilityEnabled = await ScreenOcr.isAccessibilityEnabled();
     final running = await ScreenOcr.isRunning();
     if (!mounted) return;
     setState(() {
       _enabled = enabled;
       _overlayGranted = granted;
+      _accessibilityEnabled = accessibilityEnabled;
       _running = running;
     });
     if (enabled && granted && !running) {
@@ -289,9 +298,9 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
 
   Future<void> _openModels() async {
     await context.push("/store?type=ocr_model");
-    final activeModel = await _preferences.readActiveModel();
+    final activeModels = await _preferences.readActiveModels();
     if (!mounted) return;
-    setState(() => _activeModel = activeModel);
+    setState(() => _activeModels = activeModels);
   }
 
   String _scriptLabel(AppLocalizations locale, ScreenOcrScript script) =>
@@ -338,6 +347,28 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
                     child: Text(locale.screenOcrGrant),
                   ),
           ),
+          if (_accessibilitySupported)
+            ListTile(
+              leading: Icon(
+                _accessibilityEnabled
+                    ? Icons.check_circle
+                    : Icons.screen_lock_portrait_outlined,
+                color: _accessibilityEnabled ? colors.primary : null,
+              ),
+              title: Text(locale.screenOcrCaptureAccess),
+              subtitle: Text(
+                _accessibilityEnabled
+                    ? locale.screenOcrCaptureAccessEnabled
+                    : locale.screenOcrCaptureAccessDescription,
+              ),
+              trailing: _accessibilityEnabled
+                  ? null
+                  : TextButton(
+                      onPressed: () =>
+                          unawaited(ScreenOcr.openAccessibilitySettings()),
+                      child: Text(locale.screenOcrCaptureAccessGrant),
+                    ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Column(
@@ -395,15 +426,28 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
             leading: const Icon(Icons.memory_rounded),
             title: Text(locale.screenOcrModels),
             subtitle: Text(
-              _activeModel?.name.isNotEmpty == true
-                  ? _activeModel!.name
-                  : locale.screenOcrModelMissing,
+              _activeModels.isEmpty
+                  ? locale.screenOcrModelMissing
+                  : _activeModels
+                        .map(
+                          (model) =>
+                              model.name.isNotEmpty ? model.name : model.id,
+                        )
+                        .where((name) => name.isNotEmpty)
+                        .join(", "),
             ),
             trailing: TextButton(
               onPressed: () => unawaited(_openModels()),
               child: Text(locale.screenOcrModelsManage),
             ),
             onTap: () => unawaited(_openModels()),
+          ),
+          OcrModelImportTile(
+            onImported: (selection) async {
+              final activeModels = await _preferences.readActiveModels();
+              if (!mounted) return;
+              setState(() => _activeModels = activeModels);
+            },
           ),
         ],
       ],

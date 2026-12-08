@@ -212,6 +212,7 @@ void main() {
 
     expect(find.text("Dictionaries"), findsOneWidget);
     expect(find.text("500 B"), findsOneWidget);
+    expect(find.text("OCR models"), findsOneWidget);
     expect(find.text("Full-text search index"), findsOneWidget);
     expect(find.text("2.0 KB"), findsOneWidget);
     expect(find.text("Dictionary index cache"), findsOneWidget);

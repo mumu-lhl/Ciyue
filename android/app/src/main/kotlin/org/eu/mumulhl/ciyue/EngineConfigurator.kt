@@ -64,6 +64,7 @@ class EngineConfigurator(context: Context) {
         fun onOpenDirectory() {}
         fun onOpenAudioDirectory() {}
         fun onOpenHunspellDirectory() {}
+        fun onOpenOcrModelDirectory() {}
         fun onPickDictionaryDirectoryPath() {}
         fun onCreateFile() {}
         fun onGetDirectory() {}
@@ -118,6 +119,11 @@ class EngineConfigurator(context: Context) {
 
                     "openHunspellDirectory" -> {
                         callback?.onOpenHunspellDirectory()
+                        result.success(0)
+                    }
+
+                    "openOcrModelDirectory" -> {
+                        callback?.onOpenOcrModelDirectory()
                         result.success(0)
                     }
 
@@ -402,6 +408,35 @@ class EngineConfigurator(context: Context) {
             }
         } catch (_: Exception) {
             false
+        }
+    }
+
+    fun copyOcrModelDirectory(uri: Uri) {
+        val channel = methodChannel ?: return
+        channel.invokeMethod("showLoadingDialog", null)
+
+        ioExecutor.execute {
+            try {
+                val documents = DocumentFile.fromTreeUri(context, uri)
+                    ?: throw IOException("Unable to access selected directory")
+                val rawName = documents.name?.takeIf { it.isNotBlank() } ?: "ocr_model"
+                val safeName = rawName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val importRoot = File(context.filesDir, "ocr_model_import")
+                if (importRoot.exists()) importRoot.deleteRecursively()
+                val target = File(importRoot, safeName)
+                copy(documents, target)
+
+                mainHandler.post {
+                    channel.invokeMethod("inputOcrModelDirectory", target.absolutePath)
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    channel.invokeMethod(
+                        "copyDirectoryError",
+                        error.message ?: error.javaClass.simpleName,
+                    )
+                }
+            }
         }
     }
 

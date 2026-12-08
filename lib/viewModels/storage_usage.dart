@@ -53,6 +53,7 @@ class StorageUsageViewModel extends ChangeNotifier {
   bool _isLoading = false;
   List<StorageUsage> _usages = [];
   List<PersonalDictionaryStorageEstimate> _personalDictionaryEstimates = [];
+  List<OcrModelStorageEstimate> _ocrModelEstimates = [];
   String? _errorMessage;
 
   /// Set in [dispose]: a refresh still in flight when the page is popped
@@ -67,6 +68,9 @@ class StorageUsageViewModel extends ChangeNotifier {
   /// personal dictionaries or no loader was provided.
   List<PersonalDictionaryStorageEstimate> get personalDictionaryEstimates =>
       _personalDictionaryEstimates;
+
+  /// Per-model on-disk sizes under the OCR models category.
+  List<OcrModelStorageEstimate> get ocrModelEstimates => _ocrModelEstimates;
 
   /// Sum of the per-dictionary estimates, in bytes. A content estimate
   /// only — it is not added to [totalBytes], whose database category
@@ -147,6 +151,7 @@ class StorageUsageViewModel extends ChangeNotifier {
       _usages = await _service.measure();
       _personalDictionaryEstimates = await _service
           .measurePersonalDictionaries();
+      _ocrModelEstimates = await _service.measureOcrModels();
       // Drop unchecked kinds that are gone or no longer clearable, so a
       // stale entry can never exclude a category that was re-measured
       // with bytes again.
@@ -160,6 +165,7 @@ class StorageUsageViewModel extends ChangeNotifier {
       _errorMessage = e.toString();
       _usages = [];
       _personalDictionaryEstimates = [];
+      _ocrModelEstimates = [];
     } finally {
       _isLoading = false;
       _notify();

@@ -183,6 +183,7 @@ void navigateToProcessText(
 
 class PlatformMethod {
   static void Function()? onHunspellDirectoryImported;
+  static void Function(String path)? onOcrModelDirectoryImported;
 
   static Future<void> createFile(String content) async {
     await _platform.invokeMethod("createFile", content);
@@ -190,6 +191,12 @@ class PlatformMethod {
 
   static Future<void> getDirectory() async {
     await _platform.invokeMethod("getDirectory");
+  }
+
+  /// Android: picks a folder and copies it into the app's storage before
+  /// returning, so Dart can import the model files directly.
+  static Future<void> openOcrModelDirectory() async {
+    await _platform.invokeMethod("openOcrModelDirectory");
   }
 
   static void initHandler() {
@@ -267,6 +274,14 @@ class PlatformMethod {
             }
           }
           onHunspellDirectoryImported?.call();
+          break;
+
+        case "inputOcrModelDirectory":
+          final ocrContext = navigatorKey.currentContext;
+          if (ocrContext != null && ocrContext.mounted) {
+            closeLoadingDialog(ocrContext);
+          }
+          onOcrModelDirectoryImported?.call(call.arguments as String);
           break;
 
         case "inputAudioDirectory":

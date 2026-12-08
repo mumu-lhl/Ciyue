@@ -30,6 +30,7 @@ class MainActivity : FlutterActivity() {
         const val OPEN_AUDIO_DOCUMENT_TREE = 4
         const val OPEN_HUNSPELL_DOCUMENT_TREE = 5
         const val PICK_DICTIONARY_DIRECTORY_PATH = 6
+        const val OPEN_OCR_MODEL_DOCUMENT_TREE = 7
     }
 
     private lateinit var configurator: EngineConfigurator
@@ -56,6 +57,11 @@ class MainActivity : FlutterActivity() {
     private fun openHunspellDirectory() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         startActivityForResult(intent, OPEN_HUNSPELL_DOCUMENT_TREE)
+    }
+
+    private fun openOcrModelDirectory() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        startActivityForResult(intent, OPEN_OCR_MODEL_DOCUMENT_TREE)
     }
 
     // Full flavor (#800): same picker as the copy flows above, but the
@@ -132,6 +138,9 @@ class MainActivity : FlutterActivity() {
                 OPEN_DICTIONARY_DOCUMENT_TREE -> openDocumentTree(data, "dictionaries")
                 OPEN_AUDIO_DOCUMENT_TREE -> openDocumentTree(data, "audios")
                 OPEN_HUNSPELL_DOCUMENT_TREE -> openDocumentTree(data, "hunspell")
+                OPEN_OCR_MODEL_DOCUMENT_TREE -> data?.data?.also {
+                    configurator.copyOcrModelDirectory(it)
+                }
                 CREATE_FILE -> createFileHandler(data)
                 GET_DIRECTORY -> getDirectoryHandler(data)
             }
@@ -176,6 +185,7 @@ class MainActivity : FlutterActivity() {
                 override fun onOpenDirectory() = openDirectory()
                 override fun onOpenAudioDirectory() = openAudioDirectory()
                 override fun onOpenHunspellDirectory() = openHunspellDirectory()
+                override fun onOpenOcrModelDirectory() = openOcrModelDirectory()
                 override fun onPickDictionaryDirectoryPath() =
                     pickDictionaryDirectoryPath()
                 override fun onCreateFile() = createFile()

@@ -49,6 +49,7 @@ class _StorePageState extends ConsumerState<StorePage> {
   List<StoreCatalogFailure> _sourceFailures = const [];
   int _enabledSourceCount = 0;
   Map<String, StoreInstalledItem> _installedById = const {};
+  Map<String, int> _installedSizes = const {};
   final Map<String, bool> _updatesAvailable = {};
   final Map<String, _DownloadProgress> _activeDownloads = {};
   ScreenOcrModelSelection? _activeOcrModel;
@@ -118,22 +119,40 @@ class _StorePageState extends ConsumerState<StorePage> {
       final installedFuture = storeInstalledItemDao.all();
       final activeModelFuture = ScreenOcrPreferences().readActiveModel();
       final scriptFuture = ScreenOcrPreferences().readScript();
+      final localEntriesFuture = StoreService.instance.localOcrModelEntries();
 
       final result = await resultFuture;
       final installed = await installedFuture;
       final activeModel = await activeModelFuture;
       final script = await scriptFuture;
+      final localEntries = await localEntriesFuture;
 
       final installedMap = <String, StoreInstalledItem>{
         for (final row in installed) row.itemId: row,
       };
+      final entries = <StoreItemEntry>[...result.entries];
+      for (final localEntry in localEntries) {
+        if (entries.any((entry) => entry.storageKey == localEntry.storageKey)) {
+          continue;
+        }
+        entries.add(localEntry);
+      }
+
+      final sizes = <String, int>{};
+      for (final row in installed) {
+        if (StoreItemType.tryParse(row.type) != StoreItemType.ocrModel) {
+          continue;
+        }
+        sizes[row.itemId] = await StoreService.instance.installedItemSize(row);
+      }
 
       if (!mounted) return;
       setState(() {
-        _entries = result.entries;
+        _entries = entries;
         _sourceFailures = result.failures;
         _enabledSourceCount = result.enabledSourceCount;
         _installedById = installedMap;
+        _installedSizes = sizes;
         _activeOcrModel = activeModel;
         _script = script;
         _loadError = result.allFailed && result.entries.isEmpty
@@ -144,9 +163,7 @@ class _StorePageState extends ConsumerState<StorePage> {
         _isLoading = false;
       });
 
-      unawaited(
-        _checkUpdatesForInstalled(result.entries, installedMap, forceRefresh),
-      );
+      unawaited(_checkUpdatesForInstalled(entries, installedMap, forceRefresh));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -235,9 +252,14 @@ class _StorePageState extends ConsumerState<StorePage> {
       }
 
       if (!mounted) return;
+      final installedSize = await StoreService.instance.installedItemSize(
+        installed,
+      );
+      if (!mounted) return;
       setState(() {
         _activeDownloads.remove(key);
         _installedById = {..._installedById, key: installed};
+        _installedSizes = {..._installedSizes, key: installedSize};
         _updatesAvailable[key] = false;
       });
       await ToastService.show(
@@ -369,8 +391,16 @@ class _StorePageState extends ConsumerState<StorePage> {
         final next = Map<String, StoreInstalledItem>.of(_installedById);
         next.remove(key);
         _installedById = next;
+        final sizes = Map<String, int>.of(_installedSizes);
+        sizes.remove(key);
+        _installedSizes = sizes;
         _updatesAvailable.remove(key);
         _activeOcrModel = activeModel;
+        if (entry.isLocal) {
+          _entries = _entries
+              .where((existing) => existing.storageKey != key)
+              .toList(growable: false);
+        }
       });
       await ToastService.show(
         l10n.storeUninstallSuccess(displayName),
@@ -413,6 +443,7 @@ class _StorePageState extends ConsumerState<StorePage> {
           final item = entry.item;
           if (_selectedType != null && item.type != _selectedType) return false;
           if (_selectedLanguage != null &&
+              !entry.isLocal &&
               !item.languages.contains(_selectedLanguage)) {
             return false;
           }
@@ -767,6 +798,8 @@ class _StorePageState extends ConsumerState<StorePage> {
               : null,
           localeTag: localeTag,
           installed: installed,
+          installedSize: _installedSizes[key],
+          allowDownload: !entry.isLocal,
           hasUpdate: _updatesAvailable[key] ?? false,
           downloadProgress: _activeDownloads[key],
           isActiveOcrModel:
@@ -831,6 +864,8 @@ class _StoreItemCard extends StatelessWidget {
   final String? sourceBadge;
   final String localeTag;
   final StoreInstalledItem? installed;
+  final int? installedSize;
+  final bool allowDownload;
   final bool hasUpdate;
   final bool isActiveOcrModel;
   final _DownloadProgress? downloadProgress;
@@ -844,6 +879,8 @@ class _StoreItemCard extends StatelessWidget {
     this.sourceBadge,
     required this.localeTag,
     required this.installed,
+    required this.installedSize,
+    required this.allowDownload,
     required this.hasUpdate,
     required this.isActiveOcrModel,
     required this.downloadProgress,
@@ -903,7 +940,10 @@ class _StoreItemCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  "${l10n.storeAuthor(item.author)} · ${item.license}",
+                  [
+                    l10n.storeAuthor(item.author),
+                    if (item.license.trim().isNotEmpty) item.license,
+                  ].join(" · "),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -974,30 +1014,38 @@ class _StoreItemCard extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                InkWell(
-                  onTap: () => launchUrl(
-                    Uri.parse(item.sourceUrl),
-                    mode: LaunchMode.externalApplication,
+                if (installedSize != null && installedSize! > 0)
+                  Text(
+                    _formatBytes(installedSize!),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.open_in_new_rounded,
-                        size: 14,
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        l10n.storeHomepage,
-                        style: theme.textTheme.labelMedium?.copyWith(
+                if (item.sourceUrl.trim().isNotEmpty)
+                  InkWell(
+                    onTap: () => launchUrl(
+                      Uri.parse(item.sourceUrl),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.open_in_new_rounded,
+                          size: 14,
                           color: theme.colorScheme.primary,
-                          decoration: TextDecoration.underline,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        Text(
+                          l10n.storeHomepage,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
             if (isDownloading) ...[
@@ -1023,13 +1071,13 @@ class _StoreItemCard extends StatelessWidget {
                     icon: const Icon(Icons.close_rounded, size: 18),
                     label: Text(l10n.storeCancelDownload),
                   )
-                else if (!isInstalled)
+                else if (!isInstalled && allowDownload)
                   FilledButton.icon(
                     onPressed: onDownload,
                     icon: const Icon(Icons.download_rounded, size: 18),
                     label: Text(l10n.storeDownload),
                   )
-                else ...[
+                else if (isInstalled) ...[
                   if (item.type == StoreItemType.ocrModel &&
                       !isActiveOcrModel &&
                       onActivate != null)
@@ -1058,7 +1106,7 @@ class _StoreItemCard extends StatelessWidget {
                       ),
                       label: Text(l10n.storeUpdate),
                     ),
-                  ] else
+                  ] else if (allowDownload)
                     OutlinedButton.icon(
                       onPressed: onDownload,
                       icon: const Icon(Icons.refresh_rounded, size: 18),

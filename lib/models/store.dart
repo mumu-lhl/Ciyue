@@ -6,6 +6,14 @@ const defaultStoreCatalogUrl =
     "https://raw.githubusercontent.com/mumu-lhl/Ciyue-Store/main/catalog.yaml";
 const officialStoreSourceId = "official";
 
+/// Synthetic catalog source for models the user imported from local storage.
+const localStoreSourceId = "local";
+
+/// Manifest written next to every installed OCR model. It keeps the display
+/// name, writing systems and the "imported locally" flag that are not part of
+/// the installed-item database row.
+const ocrModelManifestFileName = "model.json";
+
 enum StoreItemType {
   dictionary,
   hunspell,
@@ -319,6 +327,10 @@ class StoreItemEntry {
     }
     return source.displayName(officialLabel);
   }
+
+  /// True for a model the user imported from local storage. Such an entry has
+  /// no remote to download from or check for updates.
+  bool get isLocal => source.id == localStoreSourceId;
 }
 
 class StoreCatalog {

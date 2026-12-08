@@ -3,6 +3,8 @@ import "dart:io";
 import "dart:isolate";
 
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/models/store.dart";
+import "package:ciyue/services/ocr_model_catalog.dart";
 import "package:ciyue/services/personal_dictionary_service.dart";
 import "package:ciyue/utils.dart";
 import "package:path/path.dart" as p;
@@ -34,6 +36,7 @@ class StorageUsage {
 
 enum StorageCategoryKind {
   dictionaries,
+  ocrModels,
   fullTextIndex,
   dictionaryIndexCache,
   pronunciationCache,
@@ -62,6 +65,15 @@ class PersonalDictionaryStorageEstimate {
 
   /// Estimated content size in bytes (see [estimatePersonalDictionaryBytes]).
   final int estimatedBytes;
+}
+
+/// On-disk size of one installed OCR model, shown under the OCR category on
+/// the storage page.
+class OcrModelStorageEstimate {
+  const OcrModelStorageEstimate({required this.name, required this.bytes});
+
+  final String name;
+  final int bytes;
 }
 
 /// Estimates how many bytes [entries] occupy: the stored definition
@@ -179,6 +191,11 @@ class StorageUsageService {
         clearable: false,
       ),
       StorageUsage(
+        kind: StorageCategoryKind.ocrModels,
+        bytes: bytesOf("ocrModels"),
+        clearable: false,
+      ),
+      StorageUsage(
         kind: StorageCategoryKind.fullTextIndex,
         bytes: bytesOf("fullTextIndex"),
         clearable: true,
@@ -231,6 +248,34 @@ class StorageUsageService {
     } catch (_) {
       return const [];
     }
+  }
+
+  /// One row per directory under `store/ocr_models`, using the manifest's
+  /// display name when present and the directory name otherwise. The bytes
+  /// are measured from the directory itself, so every installed model
+  /// (downloaded or imported) is included.
+  Future<List<OcrModelStorageEstimate>> measureOcrModels() async {
+    final support = await _supportDirectory();
+    final root = Directory(p.join(support.path, "store", "ocr_models"));
+    if (!await root.exists()) return const [];
+    final estimates = <OcrModelStorageEstimate>[];
+    try {
+      await for (final entity in root.list(followLinks: false)) {
+        if (entity is! Directory) continue;
+        estimates.add(
+          OcrModelStorageEstimate(
+            name: _ocrModelNameSync(entity),
+            bytes: _dirSizeSync(entity),
+          ),
+        );
+      }
+    } catch (_) {
+      return const [];
+    }
+    estimates.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    return estimates;
   }
 
   /// Deletes the per-dictionary binary index cache (`dict_reader_*.cidx`).
@@ -310,11 +355,36 @@ int _sizeOfSync(FileSystemEntity entity) {
 int _dirSizeSync(Directory dir) {
   var total = 0;
   try {
+    // The listing is already recursive, so only files are added here:
+    // sizing the directory entries as well would count nested files twice.
     for (final entity in dir.listSync(recursive: true, followLinks: false)) {
-      total += _sizeOfSync(entity);
+      if (entity is! File) continue;
+      try {
+        total += entity.lengthSync();
+      } catch (_) {}
     }
   } catch (_) {}
   return total;
+}
+
+String _ocrModelNameSync(Directory dir) {
+  final dirName = p.basename(dir.path);
+  try {
+    final manifest = File(p.join(dir.path, ocrModelManifestFileName));
+    if (manifest.existsSync()) {
+      final decoded = jsonDecode(manifest.readAsStringSync());
+      if (decoded is Map) {
+        final name = decoded["name"]?.toString().trim() ?? "";
+        if (name.isNotEmpty) return name;
+      }
+    }
+  } catch (_) {}
+  // Models installed before manifests were written keep only their storage
+  // directory name; use the catalog's display name when one matches.
+  for (final item in builtInOcrModels()) {
+    if (item.id == dirName) return item.name;
+  }
+  return dirName;
 }
 
 /// Pure function over plain path strings, so [Isolate.run] can take it.
@@ -345,6 +415,9 @@ Map<String, int> _measureSync(Map<String, String?> roots) {
 
   final support = Directory(roots["support"]!);
   final audioPacks = _dirSizeSync(Directory(p.join(support.path, "audios")));
+  final ocrModels = _dirSizeSync(
+    Directory(p.join(support.path, "store", "ocr_models")),
+  );
 
   final database = Directory(roots["database"]!);
   var databaseBytes = 0;
@@ -369,6 +442,7 @@ Map<String, int> _measureSync(Map<String, String?> roots) {
 
   return {
     "dictionaries": dictionaries,
+    "ocrModels": ocrModels,
     "fullTextIndex": fullTextIndex,
     "dictionaryIndexCache": dictionaryIndexCache,
     "pronunciationCache": pronunciationCache,

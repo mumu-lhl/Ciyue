@@ -526,5 +526,37 @@
   "storeOcrUseModel": "Использовать",
   "storeOcrDownload": "Скачать модель",
   "storeOcrModelActivated": "Модель {name} теперь активна для OCR.",
-  "storeOcrModelMissing": "Для поиска на экране нужна модель для вашего языка. Скачайте её, чтобы начать."
+  "storeOcrModelMissing": "Для поиска на экране нужна модель для вашего языка. Скачайте её, чтобы начать.",
+  "storageOcrModels": "Модели OCR",
+  "storeOcrImportModels": "Импортировать модели OCR",
+  "storeOcrImportModelsDescription": "Выберите папку или ZIP-архив с det.onnx, .onnx-моделью распознавания и inference.yml.",
+  "storeOcrImport": "Импортировать модель",
+  "storeOcrImportFolder": "Импортировать из папки",
+  "storeOcrImportFiles": "Импортировать файлы",
+  "storeOcrImportZip": "Импортировать ZIP-архив",
+  "storeOcrImportNameLabel": "Название модели",
+  "storeOcrImportNameRequired": "Введите название модели.",
+  "storeOcrImportScriptsLabel": "Системы письма",
+  "storeOcrImportNoScripts": "Выберите хотя бы одну систему письма.",
+  "storeOcrImporting": "Импорт модели…",
+  "storeOcrImportSuccess": "Модель {name} импортирована и теперь активна.",
+  "@storeOcrImportSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storeOcrImportFailureNoRecognition": "Выберите модель распознавания (.onnx) вместе с её inference YAML или ZIP-архив с ними.",
+  "storeOcrImportFailureNoYaml": "Не найден inference YAML со словарём символов.",
+  "storeOcrImportFailureNoCharacters": "В inference YAML нет словаря символов.",
+  "storeOcrImportFailureNoDetector": "Детектор (det.onnx) не найден ни в выбранных файлах, ни среди установленных моделей.",
+  "storeOcrImportFailed": "Не удалось импортировать модель: {error}",
+  "@storeOcrImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

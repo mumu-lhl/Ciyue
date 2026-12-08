@@ -173,14 +173,24 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
           // The database file is shared by every personal dictionary, so
           // the category cannot be split exactly; the per-dictionary
           // content estimates go under it as a breakdown instead.
-          if (usage.kind != StorageCategoryKind.database ||
-              _viewModel.personalDictionaryEstimates.isEmpty) {
-            return tile;
+          if (usage.kind == StorageCategoryKind.database &&
+              _viewModel.personalDictionaryEstimates.isNotEmpty) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                tile,
+                _buildPersonalDictionaryBreakdown(theme, locale),
+              ],
+            );
           }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [tile, _buildPersonalDictionaryBreakdown(theme, locale)],
-          );
+          if (usage.kind == StorageCategoryKind.ocrModels &&
+              _viewModel.ocrModelEstimates.isNotEmpty) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [tile, _buildOcrModelBreakdown(theme)],
+            );
+          }
+          return tile;
         },
       ),
     );
@@ -241,6 +251,41 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
     );
   }
 
+  Widget _buildOcrModelBreakdown(ThemeData theme) {
+    final estimates = _viewModel.ocrModelEstimates;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(52, 2, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final estimate in estimates)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      estimate.name,
+                      style: theme.textTheme.bodyMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    formatBytes(estimate.bytes),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCategoryTile(
     ThemeData theme,
     AppLocalizations locale,
@@ -253,6 +298,7 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
     final share = bytes != null && total > 0 ? bytes / total : null;
     final navigates = switch (usage.kind) {
       StorageCategoryKind.dictionaries ||
+      StorageCategoryKind.ocrModels ||
       StorageCategoryKind.audioPacks => true,
       _ => false,
     };
@@ -310,6 +356,9 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
           : switch (usage.kind) {
               StorageCategoryKind.dictionaries => () => context.push(
                 "/settings/dictionaries",
+              ),
+              StorageCategoryKind.ocrModels => () => context.push(
+                "/store?type=ocr_model",
               ),
               StorageCategoryKind.audioPacks => () => context.push(
                 "/settings/audio",
@@ -609,6 +658,7 @@ String _percentLabel(double share) {
 IconData _iconForKind(StorageCategoryKind kind) {
   return switch (kind) {
     StorageCategoryKind.dictionaries => Icons.book,
+    StorageCategoryKind.ocrModels => Icons.document_scanner_outlined,
     StorageCategoryKind.fullTextIndex => Icons.search,
     StorageCategoryKind.dictionaryIndexCache => Icons.table_rows,
     StorageCategoryKind.pronunciationCache => Icons.audiotrack,
@@ -622,6 +672,7 @@ IconData _iconForKind(StorageCategoryKind kind) {
 String _titleForKind(StorageCategoryKind kind, AppLocalizations locale) {
   return switch (kind) {
     StorageCategoryKind.dictionaries => locale.storageDictionaries,
+    StorageCategoryKind.ocrModels => locale.storageOcrModels,
     StorageCategoryKind.fullTextIndex => locale.fullTextIndex,
     StorageCategoryKind.dictionaryIndexCache =>
       locale.storageDictionaryIndexCache,
@@ -649,6 +700,7 @@ String? _subtitleForKind(StorageCategoryKind kind, AppLocalizations locale) {
 Color _colorForKind(StorageCategoryKind kind) {
   return switch (kind) {
     StorageCategoryKind.dictionaries => const Color(0xFF26A69A),
+    StorageCategoryKind.ocrModels => const Color(0xFF5C6BC0),
     StorageCategoryKind.fullTextIndex => const Color(0xFFFF7043),
     StorageCategoryKind.dictionaryIndexCache => const Color(0xFF42A5F5),
     StorageCategoryKind.pronunciationCache => const Color(0xFF66BB6A),
