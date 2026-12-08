@@ -62,4 +62,40 @@ class ScreenOcr {
       // The settings screen could not be opened; the page re-checks on resume.
     }
   }
+
+  /// Whether accessibility screenshots are available (Android 11+).
+  static Future<bool> isAccessibilitySupported() async {
+    if (!isSupported) return false;
+    try {
+      return await _platform.invokeMethod<bool>(
+            "screenOcrAccessibilitySupported",
+          ) ??
+          false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Whether the user enabled the capture-only accessibility service.
+  static Future<bool> isAccessibilityEnabled() async {
+    if (!isSupported) return false;
+    try {
+      return await _platform.invokeMethod<bool>(
+            "screenOcrAccessibilityEnabled",
+          ) ??
+          false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Opens the system accessibility service list for the one-time toggle.
+  static Future<void> openAccessibilitySettings() async {
+    if (!isSupported) return;
+    try {
+      await _platform.invokeMethod("screenOcrOpenAccessibilitySettings");
+    } on PlatformException {
+      // The settings screen could not be opened; the page re-checks on resume.
+    }
+  }
 }

@@ -231,7 +231,9 @@ class ScreenOcrService : Service() {
             }
 
             ACTION_SCAN -> {
-                if (projection == null || screenCapture == null) {
+                if (!canCaptureWithoutPrompt() &&
+                    (projection == null || screenCapture == null)
+                ) {
                     requestProjection()
                 } else {
                     captureNow()
@@ -311,12 +313,22 @@ class ScreenOcrService : Service() {
 
     private fun onBubbleTapped() {
         if (capturing) return
-        if (projection == null || screenCapture == null) {
+        if (!canCaptureWithoutPrompt() &&
+            (projection == null || screenCapture == null)
+        ) {
             requestProjection()
         } else {
             captureNow()
         }
     }
+
+    /**
+     * The accessibility service, once enabled, replaces MediaProjection and
+     * therefore the consent dialog that Android requires for every new
+     * projection session.
+     */
+    private fun canCaptureWithoutPrompt(): Boolean =
+        ScreenOcrPermissions.isAccessibilityCaptureEnabled(this)
 
     private fun requestProjection() {
         // The button is an overlay window and would sit above the consent
@@ -374,10 +386,18 @@ class ScreenOcrService : Service() {
 
     private fun captureNow() {
         if (capturing) return
+        val useAccessibility = canCaptureWithoutPrompt()
         val capture = screenCapture
-        if (capture == null) {
+        if (!useAccessibility && capture == null) {
             requestProjection()
             return
+        }
+        // A projection left over from before the accessibility service was
+        // enabled keeps the screen-recording indicator on. Stop it now that
+        // screenshots no longer need it.
+        if (useAccessibility && projection != null) {
+            cleanupProjection(stopProjection = true)
+            runCatching { ensureForeground(false) }
         }
 
         capturing = true
@@ -391,8 +411,12 @@ class ScreenOcrService : Service() {
         scope.launch {
             try {
                 awaitCaptureReady()
-                val bitmap = withContext(Dispatchers.IO) {
-                    capture.capture(notBeforeMillis = hideRequestedAt)
+                val bitmap = if (useAccessibility) {
+                    ScreenOcrAccessibilityService.capture()
+                } else {
+                    withContext(Dispatchers.IO) {
+                        capture?.capture(notBeforeMillis = hideRequestedAt)
+                    }
                 }
                 if (bitmap == null) {
                     toast(getString(R.string.screen_ocr_capture_failed))

@@ -117,6 +117,20 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Floating on-screen OCR lookup button" />
         </service>
+        <!-- Screenshot backend that replaces the per-session MediaProjection
+             consent with a one-time accessibility toggle. -->
+        <service
+            android:name=".screenocr.ScreenOcrAccessibilityService"
+            android:enabled="@bool/screen_ocr_accessibility_service_enabled"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/screen_ocr_accessibility_service" />
+        </service>
         <receiver
             android:name=".screenocr.BootReceiver"
             android:enabled="true"

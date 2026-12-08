@@ -71,6 +71,7 @@ class EngineConfigurator(context: Context) {
         fun onSetSecureFlag(secure: Boolean) {}
         fun onDismissFloatingWindow() {}
         fun onOpenOverlaySettings() {}
+        fun onOpenAccessibilitySettings() {}
     }
 
     var callback: Callback? = null
@@ -177,6 +178,21 @@ class EngineConfigurator(context: Context) {
 
                     "screenOcrOpenOverlaySettings" -> {
                         callback?.onOpenOverlaySettings()
+                        result.success(0)
+                    }
+
+                    "screenOcrAccessibilitySupported" -> {
+                        result.success(ScreenOcrPermissions.canUseAccessibilityCapture())
+                    }
+
+                    "screenOcrAccessibilityEnabled" -> {
+                        result.success(
+                            ScreenOcrPermissions.isAccessibilityCaptureEnabled(context)
+                        )
+                    }
+
+                    "screenOcrOpenAccessibilitySettings" -> {
+                        callback?.onOpenAccessibilitySettings()
                         result.success(0)
                     }
 

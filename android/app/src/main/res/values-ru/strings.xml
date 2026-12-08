@@ -23,4 +23,5 @@
   <string name="screen_ocr_model_missing_message">Для поиска на экране нужна модель распознавания. Скачайте её в магазине ресурсов и нажмите кнопку снова.</string>
   <string name="screen_ocr_model_open_store">Открыть магазин</string>
   <string name="screen_ocr_model_unavailable">Модель OCR недоступна. Скачайте её в магазине ресурсов.</string>
+  <string name="screen_ocr_accessibility_description">Позволяет Ciyue делать снимок экрана при нажатии плавающей кнопки поиска, не запрашивая разрешение на захват при каждом сканировании. Служба не читает содержимое окон и не получает события доступности.</string>
 </resources>

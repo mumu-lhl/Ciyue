@@ -26,4 +26,5 @@
   <string name="screen_ocr_model_missing_message">On-screen lookup needs a recognition model. Download one in the Resource Store, then tap the button again.</string>
   <string name="screen_ocr_model_open_store">Open Resource Store</string>
   <string name="screen_ocr_model_unavailable">No OCR model is available. Download one in the Resource Store.</string>
+  <string name="screen_ocr_accessibility_description">Lets Ciyue take a screenshot when you tap the floating lookup button, without asking for screen capture permission on every scan. The service reads no window content and receives no accessibility events.</string>
 </resources>

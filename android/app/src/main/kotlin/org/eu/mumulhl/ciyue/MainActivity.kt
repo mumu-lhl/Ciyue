@@ -100,6 +100,15 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun openAccessibilitySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } catch (error: Exception) {
+            // The list screen is missing on a few OEM builds; the settings
+            // page re-checks the service state when the app resumes.
+        }
+    }
+
     private fun setSecureFlag(secure: Boolean) {
         if (secure) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -192,6 +201,8 @@ class MainActivity : FlutterActivity() {
                 override fun onGetDirectory() = getDirectory()
                 override fun onSetSecureFlag(secure: Boolean) = setSecureFlag(secure)
                 override fun onOpenOverlaySettings() = openOverlaySettings()
+                override fun onOpenAccessibilitySettings() =
+                    openAccessibilitySettings()
             }
         }
     }
