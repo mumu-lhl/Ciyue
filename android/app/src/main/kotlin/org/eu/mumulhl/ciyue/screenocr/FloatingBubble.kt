@@ -1,5 +1,7 @@
 package org.eu.mumulhl.ciyue.screenocr
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
@@ -8,6 +10,8 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -22,10 +26,11 @@ import kotlin.math.roundToInt
  * The always-available trigger over other apps.
  *
  * It is a plain overlay window rather than a Flutter view so it can exist
- * before (and without) the floating dictionary engine. Dragging moves it;
- * a tap without movement starts a capture. The position snaps to the nearest
- * horizontal edge so it does not sit on top of the text the user wants to
- * read.
+ * before (and without) the floating dictionary engine. Dragging moves it, and
+ * a tap without movement starts a capture. When it goes idle it snaps to the
+ * nearest horizontal edge, slides half past that edge and dims, leaving a
+ * small handle that does not cover the text being read. Touching the handle
+ * brings the whole button back, and the tap still fires in one gesture.
  */
 class FloatingBubble(
     context: Context,
@@ -37,6 +42,10 @@ class FloatingBubble(
     private var view: View? = null
     private var params: WindowManager.LayoutParams? = null
     private var snapAnimator: ValueAnimator? = null
+    private var hidden = false
+    private var edgeLeft = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val idleRunnable = Runnable { hideToEdge() }
 
     // The touch listener is the click handler: it calls performClick for taps
     // and only moves the window for drags, which lint cannot see through.
@@ -73,13 +82,16 @@ class FloatingBubble(
             size,
             size,
             overlayType(),
+            // Half of the idle bubble has to sit past the display edge; without
+            // NO_LIMITS the window manager clamps it fully on-screen.
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = screenWidth() - size - dp(12)
-            y = (screenHeight() - size) / 2
+            // Absolute left/top origin: x must not mirror in right-to-left locales.
+            gravity = Gravity.TOP or Gravity.LEFT
+            x = maxX(size)
+            y = ((screenHeight() - size) / 2).coerceIn(0, maxY(size))
         }
         params = layoutParams
 
@@ -93,7 +105,9 @@ class FloatingBubble(
         container.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    snapAnimator?.cancel()
+                    cancelAnimation()
+                    cancelIdle()
+                    restore()
                     startX = layoutParams.x
                     startY = layoutParams.y
                     downX = event.rawX
@@ -114,15 +128,17 @@ class FloatingBubble(
 
                 MotionEvent.ACTION_UP -> {
                     if (moved) {
-                        snapToEdge(container, layoutParams)
+                        snapToEdge()
                     } else {
                         container.performClick()
                     }
+                    scheduleIdle()
                     true
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
-                    if (moved) snapToEdge(container, layoutParams)
+                    if (moved) snapToEdge()
+                    scheduleIdle()
                     true
                 }
 
@@ -132,10 +148,13 @@ class FloatingBubble(
 
         windowManager.addView(container, layoutParams)
         view = container
+        scheduleIdle()
     }
 
     fun setVisible(visible: Boolean) {
-        view?.visibility = if (visible) View.VISIBLE else View.GONE
+        val container = view ?: return
+        container.visibility = if (visible) View.VISIBLE else View.GONE
+        if (visible) scheduleIdle() else cancelIdle()
     }
 
     /** True while the overlay window is attached to the window manager. */
@@ -145,41 +164,110 @@ class FloatingBubble(
     fun clampToScreen() {
         val container = view ?: return
         val layoutParams = params ?: return
-        layoutParams.x = layoutParams.x.coerceIn(0, maxX(layoutParams.width))
         layoutParams.y = layoutParams.y.coerceIn(0, maxY(layoutParams.height))
+        layoutParams.x = if (hidden) {
+            BubblePlacement.hideX(edgeLeft, screenWidth(), layoutParams.width)
+        } else {
+            layoutParams.x.coerceIn(0, maxX(layoutParams.width))
+        }
+        container.alpha = if (hidden) HIDDEN_ALPHA else 1f
         runCatching { windowManager.updateViewLayout(container, layoutParams) }
+        scheduleIdle()
     }
 
     fun remove() {
-        snapAnimator?.cancel()
-        snapAnimator = null
+        cancelIdle()
+        cancelAnimation()
         view?.let { runCatching { windowManager.removeView(it) } }
         view = null
         params = null
+        hidden = false
     }
 
-    private fun snapToEdge(container: View, layoutParams: WindowManager.LayoutParams) {
-        layoutParams.y = layoutParams.y.coerceIn(0, maxY(layoutParams.height))
-        val target = if (layoutParams.x + layoutParams.width / 2 < screenWidth() / 2) {
-            0
-        } else {
-            maxX(layoutParams.width)
-        }
-        if (layoutParams.x == target) {
-            runCatching { windowManager.updateViewLayout(container, layoutParams) }
-            return
-        }
+    private fun scheduleIdle() {
+        cancelIdle()
+        handler.postDelayed(idleRunnable, IDLE_DELAY_MS)
+    }
 
-        snapAnimator?.cancel()
-        snapAnimator = ValueAnimator.ofInt(layoutParams.x, target).apply {
-            duration = 160
-            addUpdateListener { animator ->
-                layoutParams.x = animator.animatedValue as Int
+    private fun cancelIdle() = handler.removeCallbacks(idleRunnable)
+
+    private fun snapToEdge() {
+        val container = view ?: return
+        val layoutParams = params ?: return
+        layoutParams.y = layoutParams.y.coerceIn(0, maxY(layoutParams.height))
+        edgeLeft = BubblePlacement.nearestEdgeIsLeft(
+            layoutParams.x,
+            layoutParams.width,
+            screenWidth(),
+        )
+        animateX(container, layoutParams, snapX(edgeLeft, layoutParams.width))
+    }
+
+    private fun hideToEdge() {
+        val container = view ?: return
+        val layoutParams = params ?: return
+        hidden = true
+        edgeLeft = !isOnRight(layoutParams)
+        container.alpha = HIDDEN_ALPHA
+        animateX(
+            container,
+            layoutParams,
+            BubblePlacement.hideX(edgeLeft, screenWidth(), layoutParams.width),
+        )
+    }
+
+    private fun restore() {
+        val container = view ?: return
+        val layoutParams = params ?: return
+        if (!hidden) return
+        hidden = false
+        container.alpha = 1f
+        layoutParams.x = layoutParams.x.coerceIn(0, maxX(layoutParams.width))
+        runCatching { windowManager.updateViewLayout(container, layoutParams) }
+    }
+
+    private fun animateX(
+        container: View,
+        layoutParams: WindowManager.LayoutParams,
+        target: Int,
+    ) {
+        cancelAnimation()
+        val start = layoutParams.x
+        if (start == target) return
+        snapAnimator = ValueAnimator.ofInt(start, target).apply {
+            duration = SNAP_DURATION_MS
+            addUpdateListener { animation ->
+                layoutParams.x = animation.animatedValue as Int
                 runCatching { windowManager.updateViewLayout(container, layoutParams) }
             }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (snapAnimator === animation) snapAnimator = null
+                }
+            })
             start()
         }
     }
+
+    private fun cancelAnimation() {
+        val animator = snapAnimator ?: return
+        snapAnimator = null
+        animator.cancel()
+    }
+
+    private fun isOnRight(layoutParams: WindowManager.LayoutParams): Boolean =
+        layoutParams.x + layoutParams.width / 2 >= screenWidth() / 2
+
+    private fun snapX(left: Boolean, width: Int): Int =
+        BubblePlacement.snapX(left, screenWidth(), width, edgeMargin())
+
+    private fun maxX(width: Int): Int =
+        BubblePlacement.maxX(screenWidth(), width, edgeMargin())
+
+    private fun maxY(height: Int): Int =
+        BubblePlacement.maxY(screenHeight(), height, edgeMargin())
+
+    private fun edgeMargin(): Int = dp(8)
 
     private fun overlayType(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -208,9 +296,12 @@ class FloatingBubble(
 
     private fun screenHeight(): Int = screenSize().second
 
-    private fun maxX(width: Int): Int = (screenWidth() - width).coerceAtLeast(0)
-
-    private fun maxY(height: Int): Int = (screenHeight() - height).coerceAtLeast(0)
-
     private fun dp(value: Int): Int = (value * density).roundToInt()
+
+    private companion object {
+        /** How long the bubble stays fully visible after a touch. */
+        const val IDLE_DELAY_MS = 1_250L
+        const val SNAP_DURATION_MS = 180L
+        const val HIDDEN_ALPHA = 0.6f
+    }
 }
