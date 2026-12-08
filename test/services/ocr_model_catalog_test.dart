@@ -7,11 +7,19 @@ void main() {
     final models = builtInOcrModels();
 
     expect(models, isNotEmpty);
-    expect(models.where((model) => model.recommended), hasLength(1));
     expect(
-      models.firstWhere((model) => model.recommended).id,
-      "ppocr-v6-small",
+      models
+          .where((model) => model.recommended)
+          .map((model) => model.id)
+          .toSet(),
+      {
+        "ppocr-v6-small",
+        "ppocr-v5-cyrillic",
+        "ppocr-v5-korean",
+        "ppocr-v5-devanagari",
+      },
     );
+    expect(models.map((model) => model.id), contains("ppocr-v6-medium"));
 
     for (final model in models) {
       expect(model.type, StoreItemType.ocrModel, reason: model.id);

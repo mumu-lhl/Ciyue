@@ -51,8 +51,8 @@ List<StoreItem> builtInOcrModels() => [
     id: "ppocr-v6-small",
     name: "PP-OCRv6 Small",
     description:
-        "The model Ciyue used to bundle. Balances accuracy and size for Latin, "
-        "Chinese, and Japanese text, and is a good default on most devices.",
+        "Balances accuracy and size for Latin, Chinese, and Japanese text. "
+        "A good default on most devices.",
     repo: "PP-OCRv6_small_rec_onnx",
     languages: const ["en", "zh", "ja"],
     scripts: const ["latin", "chinese", "japanese"],
@@ -61,8 +61,26 @@ List<StoreItem> builtInOcrModels() => [
       "ru": StoreTranslation(
         name: "PP-OCRv6 Small (рекомендуется)",
         description:
-            "Модель, которая раньше входила в Ciyue. Хороший баланс точности "
-            "и размера для латиницы, китайского и японского текста.",
+            "Хороший баланс точности и размера для латиницы, китайского и "
+            "японского текста. Подходит большинству устройств.",
+      ),
+    },
+  ),
+  _ocrModel(
+    id: "ppocr-v6-medium",
+    name: "PP-OCRv6 Medium",
+    description:
+        "Higher accuracy than Small for Latin, Chinese, and Japanese text, at "
+        "the cost of a larger download and more memory use.",
+    repo: "PP-OCRv6_medium_rec_onnx",
+    languages: const ["en", "zh", "ja"],
+    scripts: const ["latin", "chinese", "japanese"],
+    translations: const {
+      "ru": StoreTranslation(
+        name: "PP-OCRv6 Medium",
+        description:
+            "Точнее, чем Small, для латиницы, китайского и японского текста, "
+            "но требует больше места и памяти.",
       ),
     },
   ),
@@ -107,31 +125,32 @@ List<StoreItem> builtInOcrModels() => [
     name: "PP-OCRv5 Mobile Cyrillic",
     description:
         "Recognition for Russian, Ukrainian, Bulgarian, Serbian, and other "
-        "Cyrillic-script languages. This model was previously bundled.",
+        "Cyrillic-script languages.",
     repo: "cyrillic_PP-OCRv5_mobile_rec_onnx",
     languages: const ["ru", "uk", "bg", "sr", "mk", "kk"],
     scripts: const ["cyrillic"],
+    recommended: true,
     translations: const {
       "ru": StoreTranslation(
         name: "PP-OCRv5 Mobile Cyrillic",
         description:
             "Распознавание русского, украинского, болгарского, сербского и "
-            "других языков с кириллицей. Раньше эта модель входила в Ciyue.",
+            "других языков с кириллицей.",
       ),
     },
   ),
   _ocrModel(
     id: "ppocr-v5-korean",
     name: "PP-OCRv5 Mobile Korean",
-    description:
-        "Recognition for Korean text. This model was previously bundled.",
+    description: "Recognition for Korean text.",
     repo: "korean_PP-OCRv5_mobile_rec_onnx",
     languages: const ["ko"],
     scripts: const ["korean"],
+    recommended: true,
     translations: const {
       "ru": StoreTranslation(
         name: "PP-OCRv5 Mobile Korean",
-        description: "Распознавание корейского текста. Раньше эта модель входила в Ciyue.",
+        description: "Распознавание корейского текста.",
       ),
     },
   ),
@@ -140,16 +159,17 @@ List<StoreItem> builtInOcrModels() => [
     name: "PP-OCRv5 Mobile Devanagari",
     description:
         "Recognition for Hindi, Marathi, Nepali, and other Devanagari-script "
-        "languages. This model was previously bundled.",
+        "languages.",
     repo: "devanagari_PP-OCRv5_mobile_rec_onnx",
     languages: const ["hi", "mr", "ne"],
     scripts: const ["devanagari"],
+    recommended: true,
     translations: const {
       "ru": StoreTranslation(
         name: "PP-OCRv5 Mobile Devanagari",
         description:
             "Распознавание хинди, маратхи, непальского и других языков с "
-            "письмом деванагари. Раньше эта модель входила в Ciyue.",
+            "письмом деванагари.",
       ),
     },
   ),
