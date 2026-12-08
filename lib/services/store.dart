@@ -620,6 +620,23 @@ class StoreService {
     try {
       final downloadedFiles = <File>[];
       final totalFiles = resolved.files.length;
+      // Multi-file packages have no size in the catalog. Ask for each file's
+      // size first so progress reflects the whole package instead of an
+      // arbitrary per-file slice.
+      final fileTotals = List<int>.filled(totalFiles, 0);
+      if (totalFiles > 1) {
+        await Future.wait([
+          for (var i = 0; i < totalFiles; i++)
+            _fetchDownloadSize(applyStoreMirror(resolved.files[i].url))
+                .then((size) {
+                  if (size != null) fileTotals[i] = size;
+                }),
+        ]);
+      }
+      final hasPackageSize =
+          totalFiles > 1 && fileTotals.every((size) => size > 0);
+      final packageTotal = fileTotals.fold<int>(0, (sum, size) => sum + size);
+      var completedBytes = 0;
 
       for (var i = 0; i < totalFiles; i++) {
         final spec = resolved.files[i];
@@ -636,13 +653,11 @@ class StoreService {
             if (onProgress == null) return;
             if (totalFiles == 1) {
               onProgress(received, total);
-            } else if (total > 0) {
-              final perFileSlice = 100000;
-              final overallReceived =
-                  (i * perFileSlice) + ((received * perFileSlice) ~/ total);
-              onProgress(overallReceived, totalFiles * perFileSlice);
             } else {
-              onProgress(i, totalFiles);
+              onProgress(
+                completedBytes + received,
+                hasPackageSize ? packageTotal : 0,
+              );
             }
           },
         );
@@ -668,6 +683,7 @@ class StoreService {
           }
         }
         downloadedFiles.add(destFile);
+        completedBytes += await destFile.length();
       }
 
       // Close active readers before replacing files on disk when updating.
@@ -721,6 +737,37 @@ class StoreService {
           await tmpDir.delete(recursive: true);
         } catch (_) {}
       }
+    }
+  }
+
+  /// Returns the size of [url] when the server reports it, so multi-file
+  /// downloads can show a real package total. Missing or failed HEAD requests
+  /// are ignored and progress falls back to received bytes only.
+  Future<int?> _fetchDownloadSize(String url) async {
+    try {
+      final response = await AppHttp.dio.head(
+        url,
+        options: Options(
+          headers: {
+            "accept-encoding": "identity",
+            // Some hosts (Hugging Face's YAML files among them) answer HEAD
+            // without a length unless a range is requested; the total then
+            // arrives in Content-Range.
+            "range": "bytes=0-0",
+          },
+        ),
+      );
+      final contentRange = response.headers.value("content-range");
+      if (contentRange != null) {
+        final total = int.tryParse(contentRange.split("/").last);
+        if (total != null && total > 0) return total;
+      }
+      final length = int.tryParse(
+        response.headers.value(Headers.contentLengthHeader) ?? "",
+      );
+      return length != null && length > 0 ? length : null;
+    } catch (_) {
+      return null;
     }
   }
 
