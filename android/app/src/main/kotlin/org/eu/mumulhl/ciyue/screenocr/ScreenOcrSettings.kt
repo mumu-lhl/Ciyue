@@ -15,6 +15,7 @@ import java.util.Locale
 object ScreenOcrSettings {
     const val ENABLED_FILE = "screen_ocr_enabled"
     const val SCRIPT_FILE = "screen_ocr_script"
+    const val PINNED_FILE = "screen_ocr_pinned"
 
     enum class Script(val value: String) {
         AUTO("auto"),
@@ -75,6 +76,24 @@ object ScreenOcrSettings {
 
     fun script(context: Context): Script =
         Script.parse(read(context, SCRIPT_FILE))
+
+    /**
+     * Whether the word selection stays on screen after a lookup opens.
+     *
+     * Pinned sessions let the user pick several words from the same frozen
+     * screenshot instead of re-running recognition for every lookup.
+     */
+    fun isPinned(context: Context): Boolean =
+        read(context, PINNED_FILE)?.equals("true", ignoreCase = true) == true
+
+    fun setPinned(context: Context, pinned: Boolean) {
+        runCatching {
+            File(
+                PathUtils.getDataDirectory(context.applicationContext),
+                PINNED_FILE,
+            ).writeText(if (pinned) "true" else "false")
+        }
+    }
 
     /**
      * Resolves [Script.AUTO] against the device language. The app has its own

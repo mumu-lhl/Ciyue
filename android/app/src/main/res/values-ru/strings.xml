@@ -9,6 +9,8 @@
   <string name="screen_ocr_error">Не удалось найти текст в словаре</string>
   <string name="screen_ocr_rescan">Сканировать снова</string>
   <string name="screen_ocr_close">Закрыть</string>
+  <string name="screen_ocr_pin">Оставлять выделение на экране после поиска</string>
+  <string name="screen_ocr_unpin">Закрывать выделение после поиска</string>
   <string name="screen_ocr_stop">Остановить</string>
   <string name="screen_ocr_notification_channel">Поиск на экране</string>
   <string name="screen_ocr_notification_title">Поиск на экране включён</string>

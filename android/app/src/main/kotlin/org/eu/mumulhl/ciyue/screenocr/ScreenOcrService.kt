@@ -78,7 +78,18 @@ class ScreenOcrService : Service() {
         fun restoreBubble() {
             // A capture in progress has already hidden the button; showing it
             // now would put it back into the screenshot being prepared.
-            instance?.let { service -> if (!service.capturing) service.showBubble() }
+            instance?.let { service ->
+                if (service.capturing) return
+                // A pinned selection overlay is still alive behind the
+                // dictionary card. Bring that back instead of the button so
+                // the user can pick another word from the same screenshot.
+                val overlay = service.overlay
+                if (overlay != null) {
+                    overlay.setSuspended(false)
+                    return
+                }
+                service.showBubble()
+            }
         }
 
         /** Keeps the button out of the way while the dictionary popup is up. */
@@ -88,8 +99,14 @@ class ScreenOcrService : Service() {
 
         /** Called by [org.eu.mumulhl.ciyue.FloatingWindowActivity] while its window is on screen. */
         fun onLookupWindowVisible(visible: Boolean) {
-            instance?.lookupGate?.run {
-                if (visible) markVisible() else markHidden()
+            instance?.let { service ->
+                service.lookupGate.run {
+                    if (visible) markVisible() else markHidden()
+                }
+                // The word overlay is drawn above activities. A pinned session
+                // has to step aside while a lookup window is in front and come
+                // back when it leaves, including when a warm window is resumed.
+                service.overlay?.setSuspended(visible)
             }
         }
 
@@ -271,6 +288,9 @@ class ScreenOcrService : Service() {
     }
 
     private fun showBubble() {
+        // A word-selection overlay is already the active UI; a floating button
+        // would only cover it.
+        if (overlay != null) return
         val manager = windowManager ?: return
         val current = bubble
         if (current != null && current.isAttached()) {
@@ -497,18 +517,26 @@ class ScreenOcrService : Service() {
         // The card is drawn over the scanned screen; the window uses this
         // bitmap as an opaque background so dragging the card cannot leave a
         // frozen copy of it behind.
-        val backdrop = overlay?.screenshot
+        val current = overlay
+        val backdrop = current?.screenshot
+        val keepOverlay = current?.isPinned == true
         // The dictionary window is about to exist; a scan started in this
         // window must wait for it (and dismiss it) instead of freezing it into
         // the screenshot.
         lookupGate.markOpening()
-        // The button would sit above the popup Activity, so it stays hidden
-        // until the popup goes away and calls restoreBubble().
-        dismissOverlay(showBubble = false)
-        // Start the activity only after the overlay window has been removed.
-        // `removeView` unregisters the window synchronously; posting defers the
-        // start to the next main-loop turn, so the dictionary can never open on
-        // top of the overlay's frozen bitmap.
+        if (keepOverlay) {
+            // The overlay window draws above activities, so hide it while the
+            // card is open. Its tokens stay loaded for the next selection.
+            current?.setSuspended(true)
+        } else {
+            // The button would sit above the popup Activity, so it stays
+            // hidden until the popup goes away and calls restoreBubble().
+            dismissOverlay(showBubble = false)
+        }
+        // Start the activity only after the overlay window has been hidden
+        // (or removed). `removeView` unregisters the window synchronously;
+        // posting defers the start to the next main-loop turn, so the
+        // dictionary can never open on top of the overlay's frozen bitmap.
         Handler(Looper.getMainLooper()).post {
             try {
                 DictionaryPopup.show(this, text, anchor, backdrop)

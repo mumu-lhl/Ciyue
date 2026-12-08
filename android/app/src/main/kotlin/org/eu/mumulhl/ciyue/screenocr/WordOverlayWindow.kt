@@ -2,10 +2,13 @@ package org.eu.mumulhl.ciyue.screenocr
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.KeyEvent
@@ -13,9 +16,12 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
 
 /**
@@ -45,10 +51,18 @@ class WordOverlayWindow(
     private val progress = ProgressBar(appContext)
     private val message = TextView(appContext)
     private val toolbar = LinearLayout(appContext)
+    private val pinButton = ImageButton(appContext)
     private var windowManager: WindowManager? = null
+    private var windowParams: WindowManager.LayoutParams? = null
     private var shown = false
+    private var suspended = false
+
+    /** Whether picking a word keeps this overlay (and its tokens) on screen. */
+    var isPinned: Boolean = false
+        private set
 
     init {
+        isPinned = ScreenOcrSettings.isPinned(appContext)
         wordView.setScreenshot(screenshot)
         wordView.onSelection = { callbacks.onSelected(it) }
         wordView.onEmptyTap = { callbacks.onClose() }
@@ -97,8 +111,32 @@ class WordOverlayWindow(
             windowAnimations = 0
         }
         windowManager.addView(root, params)
+        windowParams = params
         shown = true
         runCatching { root.requestFocus() }
+    }
+
+    /**
+     * Takes the overlay out of the window manager while a lookup window is on
+     * top, without losing the frozen screenshot, the tokens or the pin state.
+     *
+     * An overlay window is drawn above activities, so leaving it attached
+     * would hide the dictionary card. Removing the window (rather than just
+     * hiding the view) also guarantees no stale pixels stay above the card.
+     */
+    fun setSuspended(value: Boolean) {
+        if (!shown || suspended == value) return
+        val manager = windowManager ?: return
+        suspended = value
+        if (value) {
+            runCatching { manager.removeView(root) }
+        } else {
+            val params = windowParams ?: return
+            runCatching {
+                manager.addView(root, params)
+                root.requestFocus()
+            }
+        }
     }
 
     fun setResult(result: OcrResult) {
@@ -118,8 +156,12 @@ class WordOverlayWindow(
     fun dismiss() {
         if (!shown) return
         shown = false
+        // Harmless (and caught) when the view was already detached for a
+        // lookup window; still removes it if the earlier detach failed.
         windowManager?.let { runCatching { it.removeView(root) } }
+        suspended = false
         windowManager = null
+        windowParams = null
         // The bitmap is left to the garbage collector: OCR may still be
         // reading it when the user closes the overlay, and recycling it here
         // would race that task.
@@ -155,36 +197,116 @@ class WordOverlayWindow(
             cornerRadius = dp(20).toFloat()
             setColor(0xE6111827.toInt())
         }
+        toolbar.elevation = dp(4).toFloat()
 
         val hint = TextView(appContext).apply {
             text = appContext.getString(org.eu.mumulhl.ciyue.R.string.screen_ocr_select_hint)
-            setTextColor(Color.WHITE)
+            setTextColor(0xCCFFFFFF.toInt())
             textSize = 13f
             maxLines = 2
         }
         toolbar.addView(
             hint,
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+            LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f,
+            ).apply { rightMargin = dp(8) },
         )
 
-        toolbar.addView(actionLabel(
-            org.eu.mumulhl.ciyue.R.string.screen_ocr_rescan,
-        ) { callbacks.onRescan() })
-        toolbar.addView(actionLabel(
-            org.eu.mumulhl.ciyue.R.string.screen_ocr_close,
-        ) { callbacks.onClose() })
+        toolbar.addView(
+            iconButton(
+                org.eu.mumulhl.ciyue.R.drawable.ic_refresh,
+                org.eu.mumulhl.ciyue.R.string.screen_ocr_rescan,
+            ) { callbacks.onRescan() },
+            iconButtonParams(),
+        )
+        toolbar.addView(pinButton, iconButtonParams())
+        toolbar.addView(
+            iconButton(
+                org.eu.mumulhl.ciyue.R.drawable.ic_close,
+                org.eu.mumulhl.ciyue.R.string.screen_ocr_close,
+            ) { callbacks.onClose() },
+            iconButtonParams(),
+        )
+
+        buildPinButton()
     }
 
-    private fun actionLabel(stringRes: Int, onClick: () -> Unit): TextView =
-        TextView(appContext).apply {
-            text = appContext.getString(stringRes)
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClick() }
+    private fun iconButton(
+        drawableRes: Int,
+        descriptionRes: Int,
+        onClick: () -> Unit,
+    ): ImageButton = ImageButton(appContext).apply {
+        setImageResource(drawableRes)
+        imageTintList = ColorStateList.valueOf(Color.WHITE)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setPadding(dp(9), dp(9), dp(9), dp(9))
+        contentDescription = appContext.getString(descriptionRes)
+        background = circleBackground(active = false)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun iconButtonParams(): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(8) }
+
+    /**
+     * A round button surface: a subtle translucent disc for idle actions and
+     * the accent colour when the pin is on. The ripple uses the disc outline.
+     */
+    private fun circleBackground(active: Boolean): Drawable {
+        val content = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(
+                if (active) {
+                    ContextCompat.getColor(
+                        appContext,
+                        org.eu.mumulhl.ciyue.R.color.screen_ocr_bubble,
+                    )
+                } else {
+                    0x1FFFFFFF.toInt()
+                },
+            )
         }
+        return RippleDrawable(ColorStateList.valueOf(0x40FFFFFF.toInt()), content, null)
+    }
+
+    private fun buildPinButton() {
+        pinButton.scaleType = ImageView.ScaleType.FIT_CENTER
+        pinButton.setPadding(dp(9), dp(9), dp(9), dp(9))
+        pinButton.isClickable = true
+        pinButton.isFocusable = true
+        pinButton.setOnClickListener { setPinned(!isPinned) }
+        updatePinButton()
+    }
+
+    private fun setPinned(value: Boolean) {
+        if (isPinned == value) return
+        isPinned = value
+        ScreenOcrSettings.setPinned(appContext, value)
+        updatePinButton()
+    }
+
+    private fun updatePinButton() {
+        pinButton.setImageResource(
+            if (isPinned) {
+                org.eu.mumulhl.ciyue.R.drawable.ic_pin_filled
+            } else {
+                org.eu.mumulhl.ciyue.R.drawable.ic_pin
+            },
+        )
+        pinButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        pinButton.background = circleBackground(active = isPinned)
+        pinButton.contentDescription = appContext.getString(
+            if (isPinned) {
+                org.eu.mumulhl.ciyue.R.string.screen_ocr_unpin
+            } else {
+                org.eu.mumulhl.ciyue.R.string.screen_ocr_pin
+            },
+        )
+    }
 
     private fun showMessage(text: String) {
         progress.visibility = View.GONE

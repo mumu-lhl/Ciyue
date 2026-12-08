@@ -12,6 +12,8 @@
   <string name="screen_ocr_error">Could not look the text up</string>
   <string name="screen_ocr_rescan">Scan again</string>
   <string name="screen_ocr_close">Close</string>
+  <string name="screen_ocr_pin">Keep the selection on screen after a lookup</string>
+  <string name="screen_ocr_unpin">Close the selection after a lookup</string>
   <string name="screen_ocr_stop">Stop</string>
   <string name="screen_ocr_notification_channel">On-screen lookup</string>
   <string name="screen_ocr_notification_title">On-screen lookup is on</string>
