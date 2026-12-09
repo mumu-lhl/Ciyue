@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/repositories/dictionary.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart" hide expect, test;
@@ -15,6 +16,23 @@ void main() {
         const MethodChannel("plugins.flutter.io/path_provider"),
         (call) async => Directory.systemTemp.path,
       );
+
+  test("createLoadedDictionary keeps the requested id and type", () {
+    // The full-text index section and the properties page use the result
+    // without calling initMetadata(), so `type` must be assigned here:
+    // Mdict.type is read by FullTextSearchService.ensureBuilt.
+    const cases = <(int, String)>[
+      (1, "/tmp/sample"),
+      (DictionaryType.stardict, "/tmp/sample"),
+      (DictionaryType.zim, "/tmp/sample"),
+      (DictionaryType.personal, "personal:7"),
+    ];
+    for (final (type, path) in cases) {
+      final dictionary = createLoadedDictionary(path: path, type: type, id: 7);
+      expect(dictionary.type, type, reason: "type $type");
+      expect(dictionary.id, 7, reason: "id for type $type");
+    }
+  });
 
   test("MDict entries are wrapped in standards mode", () {
     final dictionary = Mdict(path: "/tmp/sample.mdx");
