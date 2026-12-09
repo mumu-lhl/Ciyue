@@ -3,6 +3,7 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/pages/settings/appearance.dart";
 import "package:ciyue/ui/pages/settings/appearance/drawer_icon_switch.dart";
+import "package:ciyue/ui/pages/settings/appearance/group_name_in_app_bar_switch.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
@@ -41,11 +42,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DrawerIconSwitch), findsNothing);
+    expect(find.byType(GroupNameInAppBarSwitch), findsNothing);
 
     await tester.tap(find.text("Advance"));
     await tester.pumpAndSettle();
 
     expect(settings.advance, isTrue);
     expect(find.byType(DrawerIconSwitch), findsOneWidget);
+    expect(find.byType(GroupNameInAppBarSwitch), findsOneWidget);
   });
 }

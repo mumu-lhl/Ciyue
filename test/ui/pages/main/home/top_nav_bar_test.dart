@@ -1,6 +1,9 @@
 import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/core/localization_delegates.dart";
 import "package:ciyue/core/providers.dart";
+import "package:ciyue/database/app/app.dart";
+import "package:ciyue/repositories/dictionary.dart";
+import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/pages/main/home/app_bar.dart";
 import "package:ciyue/ui/pages/main/home/body.dart";
@@ -20,6 +23,10 @@ import "package:shared_preferences_platform_interface/shared_preferences_async_p
 class _TestHistoryModel extends HistoryModel {
   @override
   Future<void> loadHistory() async {}
+}
+
+class _TestDictManagerModel extends DictManagerModel {
+  void refresh() => notifyListeners();
 }
 
 const _destinations = <(Icon, String)>[
@@ -293,23 +300,74 @@ void main() {
   });
 
   group("HomeAppBar outside the top navigation layout", () {
-    Future<void> pumpAppBar(WidgetTester tester, Size size) async {
+    const groups = [
+      DictGroupData(
+        dictIds: "",
+        hunspellIds: "",
+        id: 1,
+        name: "Default",
+        order: 0,
+      ),
+      DictGroupData(
+        dictIds: "",
+        hunspellIds: "",
+        id: 2,
+        name: "English",
+        order: 1,
+      ),
+      DictGroupData(
+        dictIds: "",
+        hunspellIds: "",
+        id: 3,
+        name: "German",
+        order: 2,
+      ),
+    ];
+    late List<DictGroupData> originalGroups;
+    late int originalGroupId;
+    late bool originalShowGroupName;
+
+    setUp(() {
+      originalGroups = dictManager.groups;
+      originalGroupId = dictManager.groupId;
+      originalShowGroupName = settings.showGroupNameInAppBar;
+    });
+
+    tearDown(() {
+      dictManager.groups = originalGroups;
+      dictManager.groupId = originalGroupId;
+      settings.showGroupNameInAppBar = originalShowGroupName;
+    });
+
+    Future<_TestDictManagerModel> pumpAppBar(
+      WidgetTester tester,
+      Size size, {
+      Locale locale = const Locale("en"),
+    }) async {
+      final dictManagerModel = _TestDictManagerModel();
       await setSurface(tester, size);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             historyModelProvider.overrideWith((ref) => _TestHistoryModel()),
-            dictManagerModelProvider.overrideWith((ref) => DictManagerModel()),
+            dictManagerModelProvider.overrideWith((ref) => dictManagerModel),
           ],
           child: MaterialApp(
-            locale: const Locale("en"),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            locale: locale,
+            localizationsDelegates: [
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+              const FallbackMaterialLocalizationsDelegate(),
+              const FallbackWidgetsLocalizationsDelegate(),
+              const FallbackCupertinoLocalizationsDelegate(),
+            ],
             supportedLocales: AppLocalizations.supportedLocales,
             home: const Scaffold(appBar: HomeAppBar()),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      return dictManagerModel;
     }
 
     testWidgets("split view leaves group and more to the word tab bar", (
@@ -337,6 +395,109 @@ void main() {
       // search box must live in the app bar, not the split view.
       await pumpAppBar(tester, const Size(800, 1280));
       expect(find.byType(HomeSearchBar), findsOneWidget);
+    });
+
+    testWidgets("compact layout shows the current group name", (tester) async {
+      dictManager.groups = groups;
+      dictManager.groupId = 2;
+      await pumpAppBar(tester, const Size(390, 844));
+
+      expect(find.text("English"), findsOneWidget);
+      expect(find.byTooltip("Dictionary Groups: English"), findsOneWidget);
+    });
+
+    testWidgets("short group names do not reserve the full name width", (
+      tester,
+    ) async {
+      dictManager.groups = const [
+        DictGroupData(
+          dictIds: "",
+          hunspellIds: "",
+          id: 1,
+          name: "EN",
+          order: 0,
+        ),
+      ];
+      dictManager.groupId = 1;
+      await pumpAppBar(tester, const Size(390, 844));
+
+      final appBar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(appBar.leadingWidth, isNotNull);
+      expect(appBar.leadingWidth!, lessThan(100));
+    });
+
+    testWidgets("the default group name is localized", (tester) async {
+      dictManager.groups = groups;
+      dictManager.groupId = 1;
+      await pumpAppBar(
+        tester,
+        const Size(390, 844),
+        locale: const Locale("zh"),
+      );
+
+      expect(find.text("默认"), findsOneWidget);
+    });
+
+    testWidgets("the setting hides the group name", (tester) async {
+      dictManager.groups = groups;
+      dictManager.groupId = 2;
+      settings.showGroupNameInAppBar = false;
+      await pumpAppBar(tester, const Size(390, 844));
+
+      expect(find.text("English"), findsNothing);
+      expect(find.byIcon(Icons.collections_bookmark_outlined), findsOneWidget);
+    });
+
+    testWidgets("the name follows a group switch", (tester) async {
+      dictManager.groups = groups;
+      dictManager.groupId = 2;
+      final dictManagerModel = await pumpAppBar(tester, const Size(390, 844));
+      expect(find.text("English"), findsOneWidget);
+
+      dictManager.groupId = 3;
+      dictManagerModel.refresh();
+      await tester.pump();
+
+      expect(find.text("German"), findsOneWidget);
+      expect(find.text("English"), findsNothing);
+    });
+
+    testWidgets("long names stay inside a narrow app bar", (tester) async {
+      const longName = "A very long dictionary group name that cannot fit";
+      dictManager.groups = const [
+        DictGroupData(
+          dictIds: "",
+          hunspellIds: "",
+          id: 1,
+          name: longName,
+          order: 0,
+        ),
+      ];
+      dictManager.groupId = 1;
+      await pumpAppBar(tester, const Size(390, 844));
+
+      expect(tester.takeException(), isNull);
+      final text = tester.widget<Text>(find.text(longName));
+      expect(text.maxLines, 1);
+      expect(text.overflow, TextOverflow.ellipsis);
+    });
+
+    testWidgets("tiny screens keep the search bar usable", (tester) async {
+      dictManager.groups = groups;
+      dictManager.groupId = 2;
+      await pumpAppBar(tester, const Size(320, 640));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text("English"), findsNothing);
+      expect(find.byIcon(Icons.collections_bookmark_outlined), findsOneWidget);
+    });
+
+    testWidgets("wide layouts do not gain a group name", (tester) async {
+      dictManager.groups = groups;
+      dictManager.groupId = 2;
+      await pumpAppBar(tester, const Size(800, 600));
+
+      expect(find.text("English"), findsNothing);
     });
   });
 
