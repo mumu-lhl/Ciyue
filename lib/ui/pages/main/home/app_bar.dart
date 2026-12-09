@@ -11,6 +11,38 @@ import "drawer.dart";
 import "more_button.dart";
 import "search.dart";
 
+String _localizedGroupName(BuildContext context, String name) =>
+    name == "Default" ? AppLocalizations.of(context)!.default_ : name;
+
+/// The display name of the current dictionary group, or null while the group
+/// list is still loading.
+String? _currentGroupName(BuildContext context, int groupId) {
+  if (dictManager.groups.isEmpty) return null;
+  final group = dictManager.groups.firstWhere(
+    (group) => group.id == groupId,
+    orElse: () => dictManager.groups.first,
+  );
+  return _localizedGroupName(context, group.name);
+}
+
+/// Measures a single-line group name with the same style and text scale as
+/// the label, capped so long names still ellipsize.
+double _measureGroupNameWidth(
+  BuildContext context,
+  String name,
+  double maxWidth,
+) {
+  final painter = TextPainter(
+    text: TextSpan(text: name, style: Theme.of(context).textTheme.bodyMedium),
+    maxLines: 1,
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout(maxWidth: maxWidth);
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 class HomeAppBar extends ConsumerWidget implements PreferredSizeWidget {
   const HomeAppBar({super.key});
 
@@ -20,6 +52,10 @@ class HomeAppBar extends ConsumerWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final model = ref.watch(historyModelProvider);
+    final dictManagerModel = ref.watch(dictManagerModelProvider);
+    final showGroupName = ref.watch(
+      settingsProvider.select((settings) => settings.showGroupNameInAppBar),
+    );
 
     if (model.isSelecting) {
       return AppBar(
@@ -53,7 +89,8 @@ class HomeAppBar extends ConsumerWidget implements PreferredSizeWidget {
         ],
       );
     } else {
-      final isDesktop = MediaQuery.sizeOf(context).width >= 600.0;
+      final screenWidth = MediaQuery.sizeOf(context).width;
+      final isDesktop = screenWidth >= 600.0;
       // In the split view the word tab bar owns the group switcher and the
       // home options. Compact layouts have no tab bar and keep both here.
       // A portrait large-screen tablet counts as "desktop" by width but keeps
@@ -63,22 +100,87 @@ class HomeAppBar extends ConsumerWidget implements PreferredSizeWidget {
       final searchBar = (settings.searchBarInAppBar && !inSplitView)
           ? const HomeSearchBar()
           : null;
+      final currentGroupName = _currentGroupName(
+        context,
+        dictManagerModel.groupId,
+      );
+      // The app bar has 48px per action button, a 16px gap between the
+      // leading slot and the title, and the search bar needs about 140px for
+      // its own controls. Give the group name what is left, and skip it when
+      // that is too narrow to read.
+      const baseLeadingWidth = 56.0;
+      const actionWidth = 48.0;
+      const minSearchBarWidth = 140.0;
+      const titleSpacing = 16.0;
+      final actionsWidth =
+          actionWidth +
+          (settings.showMoreOptionsButton && !inSplitView ? actionWidth : 0.0);
+      final groupNameMaxWidth = searchBar != null
+          ? (screenWidth -
+                    baseLeadingWidth -
+                    actionsWidth -
+                    minSearchBarWidth -
+                    titleSpacing)
+                .clamp(0.0, 120.0)
+                .toDouble()
+          : 120.0;
+      final groupNameWidth = currentGroupName == null
+          ? 0.0
+          : _measureGroupNameWidth(
+              context,
+              currentGroupName,
+              groupNameMaxWidth,
+            );
+      final showGroupNameInLeading =
+          settings.showSidebarIcon &&
+          !isDesktop &&
+          showGroupName &&
+          currentGroupName != null &&
+          groupNameMaxWidth >= 32.0 &&
+          groupNameWidth > 0.0;
 
       return AppBar(
         title: searchBar,
+        leadingWidth: showGroupNameInLeading
+            ? baseLeadingWidth + groupNameWidth
+            : null,
         // Use the same book icon as the word-page group switchers instead of
         // the generic drawer lines.
         leading: settings.showSidebarIcon && !isDesktop
             ? Builder(
-                builder: (context) => IconButton(
-                  icon: const Icon(Icons.collections_bookmark_outlined),
-                  tooltip: AppLocalizations.of(context)!.dictionaryGroups,
-                  // The e-ink mode shows the same list in a zero-length
-                  // overlay: the drawer's slide would leave a smear.
-                  onPressed: () => settings.eInkMode
-                      ? showGroupDrawer(context)
-                      : Scaffold.of(context).openDrawer(),
-                ),
+                builder: (context) {
+                  final locale = AppLocalizations.of(context)!;
+                  return IconButton(
+                    icon: showGroupNameInLeading
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.collections_bookmark_outlined),
+                              const SizedBox(width: 4),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: groupNameMaxWidth,
+                                ),
+                                child: Text(
+                                  currentGroupName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ),
+                            ],
+                          )
+                        : const Icon(Icons.collections_bookmark_outlined),
+                    tooltip: showGroupNameInLeading
+                        ? "${locale.dictionaryGroups}: $currentGroupName"
+                        : locale.dictionaryGroups,
+                    // The e-ink mode shows the same list in a zero-length
+                    // overlay: the drawer's slide would leave a smear.
+                    onPressed: () => settings.eInkMode
+                        ? showGroupDrawer(context)
+                        : Scaffold.of(context).openDrawer(),
+                  );
+                },
               )
             : null,
         automaticallyImplyLeading: false,
@@ -116,17 +218,10 @@ class GroupSelectorButton extends ConsumerWidget {
 
     // A word page can be opened before the group list finishes loading; hide
     // the switcher until there is something to switch to.
-    if (dictManager.groups.isEmpty) {
+    final groupName = _currentGroupName(context, groupId);
+    if (groupName == null) {
       return const SizedBox.shrink();
     }
-
-    final currentGroup = dictManager.groups.firstWhere(
-      (g) => g.id == groupId,
-      orElse: () => dictManager.groups.first,
-    );
-    final groupName = currentGroup.name == "Default"
-        ? AppLocalizations.of(context)!.default_
-        : currentGroup.name;
 
     return PopupMenuButton<int>(
       tooltip: compact
@@ -174,13 +269,7 @@ class GroupSelectorButton extends ConsumerWidget {
                       : null,
                 ),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    group.name == "Default"
-                        ? AppLocalizations.of(context)!.default_
-                        : group.name,
-                  ),
-                ),
+                Expanded(child: Text(_localizedGroupName(context, group.name))),
               ],
             ),
           ),

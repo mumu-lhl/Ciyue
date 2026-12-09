@@ -13,6 +13,7 @@ import "appearance/dictionary_custom_css.dart";
 import "appearance/dictionary_switch_style_selector.dart";
 import "appearance/drawer_icon_switch.dart";
 import "appearance/e_ink_mode_switch.dart";
+import "appearance/group_name_in_app_bar_switch.dart";
 import "appearance/language_selector.dart";
 import "appearance/mobile_toolbar_preset_selector.dart";
 import "appearance/more_options_button_switch.dart";
@@ -81,7 +82,11 @@ class AppearanceSettingsPage extends StatelessWidget {
                 if (settings.advance) ...[
                   const SizedBox(height: 16),
                   const SettingsGroupCard(
-                    children: [DrawerIconSwitch(), MoreOptionsButtonSwitch()],
+                    children: [
+                      DrawerIconSwitch(),
+                      MoreOptionsButtonSwitch(),
+                      GroupNameInAppBarSwitch(),
+                    ],
                   ),
                 ],
               ],

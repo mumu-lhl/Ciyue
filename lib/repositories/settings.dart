@@ -83,6 +83,10 @@ class Settings extends ChangeNotifier {
   late bool searchBarInAppBar;
   late TabBarPosition tabBarPosition;
   late bool showSidebarIcon;
+
+  /// Whether the compact home app bar shows the current dictionary group
+  /// name next to the sidebar icon. Only applies when [showSidebarIcon] is on.
+  late bool showGroupNameInAppBar;
   late bool showSearchPane;
   late double searchPaneWidth;
   late bool showMoreOptionsButton;
@@ -281,6 +285,7 @@ class Settings extends ChangeNotifier {
         prefs.getBool("dictionaryDarkReaderEnabled") ?? false;
     searchBarInAppBar = prefs.getBool("searchBarInAppBar") ?? true;
     showSidebarIcon = prefs.getBool("showSidebarIcon") ?? true;
+    showGroupNameInAppBar = prefs.getBool("showGroupNameInAppBar") ?? true;
     showSearchPane = prefs.getBool("showSearchPane") ?? true;
     searchPaneWidth = prefs.getDouble("searchPaneWidth") ?? 360;
     showMoreOptionsButton = prefs.getBool("showMoreOptionsButton") ?? true;
@@ -599,6 +604,12 @@ class Settings extends ChangeNotifier {
   Future<void> setDictionaryDarkReaderEnabled(bool value) async {
     dictionaryDarkReaderEnabled = value;
     await prefs.setBool("dictionaryDarkReaderEnabled", value);
+    notifyListeners();
+  }
+
+  Future<void> setShowGroupNameInAppBar(bool value) async {
+    showGroupNameInAppBar = value;
+    await prefs.setBool("showGroupNameInAppBar", value);
     notifyListeners();
   }
 

@@ -84,6 +84,8 @@
   "top": "頂部",
   "bottom": "底部",
   "sidebarIcon": "側邊欄詞典分組圖示",
+  "groupNameInAppBar": "窄螢幕顯示分組名稱",
+  "groupNameInAppBarDescription": "在側邊欄圖示旁顯示目前詞典分組名稱",
   "exportPath": "匯出路徑",
   "editWord": "編輯字詞",
   "notification": "通知",

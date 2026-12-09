@@ -597,6 +597,7 @@ const preferencesAllowList = <String>{
   "secureScreen",
   "searchBarInAppBar",
   "showSidebarIcon",
+  "showGroupNameInAppBar",
   "showSearchPane",
   "searchPaneWidth",
   "searchMode",
