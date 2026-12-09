@@ -15,8 +15,9 @@ import "../zim_fixture.dart";
 // block, no encryption. Mirrors dict_reader's own test fixture.
 Future<File> writeMdxFixture(
   Directory dir,
-  List<(String, String)> entries,
-) async {
+  List<(String, String)> entries, {
+  List<int>? recordOrder,
+}) async {
   void writeUint32BE(BytesBuilder builder, int value) {
     builder.add(
       (ByteData(4)..setUint32(0, value, Endian.big)).buffer.asUint8List(),
@@ -39,13 +40,21 @@ Future<File> writeMdxFixture(
 
   final keyBytes = entries.map((e) => utf8.encode(e.$1)).toList();
   final values = entries.map((e) => utf8.encode(e.$2)).toList();
-  final keyPayload = BytesBuilder();
+  // Records are written in [recordOrder], while the key block stays in
+  // entry order. A different order makes the key list disagree with the
+  // record offsets, like the BKRS dictionary does.
+  final order = recordOrder ?? List<int>.generate(entries.length, (i) => i);
+  final recordOffsets = List<int>.filled(entries.length, 0);
   var recordOffset = 0;
+  for (final i in order) {
+    recordOffsets[i] = recordOffset;
+    recordOffset += values[i].length;
+  }
+  final keyPayload = BytesBuilder();
   for (var i = 0; i < keyBytes.length; i++) {
-    writeUint32BE(keyPayload, recordOffset);
+    writeUint32BE(keyPayload, recordOffsets[i]);
     keyPayload.add(keyBytes[i]);
     keyPayload.addByte(0);
-    recordOffset += values[i].length;
   }
   final keyBlock = block(keyPayload.toBytes());
   final keyInfo = BytesBuilder();
@@ -54,7 +63,7 @@ Future<File> writeMdxFixture(
   writeUint32BE(keyInfo, keyBlock.length);
   writeUint32BE(keyInfo, keyBlock.length - 8);
 
-  final recordPayload = values.expand((value) => value).toList();
+  final recordPayload = order.expand((i) => values[i]).toList();
   final recordBlock = block(recordPayload);
 
   final header = utf8.encode(
@@ -173,6 +182,52 @@ void main() {
       (1, "apple", "A fruit that grows on trees"),
       (2, "banana", "A yellow fruit"),
     ]);
+  });
+
+  test("builds an MDX whose keys are not in record order", () async {
+    // The BKRS dictionary stores some records before earlier headwords, so
+    // a key-order stream throws "Record offsets are not sorted". The
+    // builder must go through the offset index and emit records in record
+    // order instead.
+    await writeMdxFixture(
+      dir,
+      const [("apple", "apple body"), ("banana", "banana body")],
+      recordOrder: const [1, 0],
+    );
+    final rows = await collectBuild(
+      FullTextBuildRequest(
+        dictionaryId: 1,
+        type: 1,
+        basePath: "${dir.path}/fixture",
+      ),
+    );
+    expect(rows.map((r) => (r.rowid, r.headword, r.body)).toList(), [
+      (1, "banana", "banana body"),
+      (2, "apple", "apple body"),
+    ]);
+  });
+
+  test("reuses the offset index cache when it exists", () async {
+    await writeMdxFixture(dir, const [
+      ("apple", "<p>A fruit</p>"),
+      ("banana", "<p>A yellow fruit</p>"),
+    ]);
+    final cidx = File("${dir.path}/dict_reader_1_mdx.cidx");
+    final request = FullTextBuildRequest(
+      dictionaryId: 1,
+      type: 1,
+      basePath: "${dir.path}/fixture",
+      cidxPath: cidx.path,
+    );
+
+    final first = await collectBuild(request);
+    expect(await cidx.exists(), isTrue, reason: "build writes the cache");
+
+    final second = await collectBuild(request);
+    expect(
+      second.map((r) => (r.rowid, r.headword, r.body)).toList(),
+      first.map((r) => (r.rowid, r.headword, r.body)).toList(),
+    );
   });
 
   test("oversized bodies are cut on a rune boundary", () async {
