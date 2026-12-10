@@ -438,6 +438,11 @@ class Settings extends ChangeNotifier {
             jsonDecode(aiProviderConfigsString),
           );
     }
+    // Fresh installs start on AI/ML API. Anyone who never picked a
+    // provider but already configured one keeps the old OpenAI default.
+    if (prefs.getString("aiProvider") == null && aiProviderConfigs.isEmpty) {
+      aiProvider = "aimlapi";
+    }
 
     final aiProviderFetchedModelsString = prefs.getString(
       "aiProviderFetchedModels",
