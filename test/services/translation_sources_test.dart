@@ -106,9 +106,9 @@ void main() {
       await prefs.remove("translationSourcesEnabled");
     });
 
-    test("default order contains all 24 sources", () {
+    test("default order contains all 25 sources", () {
       final order = TranslationSourcesConfig.loadOrder();
-      expect(order.length, 24);
+      expect(order.length, 25);
       expect(order.first, "google");
       expect(
         order,
@@ -117,6 +117,7 @@ void main() {
           "ai:deepseek",
           "ai:anthropic",
           "ai:agnes",
+          "ai:aimlapi",
           "ai:ollama",
           "google",
           "microsoft",
@@ -145,8 +146,8 @@ void main() {
         "volcengine",
         "yandexFree",
       ]);
-      expect(order.sublist(7, 19).every((id) => id.startsWith("ai:")), isTrue);
-      expect(order.sublist(19), [
+      expect(order.sublist(7, 20).every((id) => id.startsWith("ai:")), isTrue);
+      expect(order.sublist(20), [
         "deeplx",
         "deepl",
         "googleCloud",
@@ -177,7 +178,7 @@ void main() {
       final order = TranslationSourcesConfig.loadOrder();
       expect(order.first, "baidu");
       expect(order[1], "google");
-      expect(order.length, 24);
+      expect(order.length, 25);
     });
 
     test("round-trip enabled list", () async {
@@ -238,10 +239,11 @@ void main() {
 
     test("each AI provider is its own source", () {
       final aiSources = allTranslationSources.where((s) => s.isAi).toList();
-      expect(aiSources.length, 12);
+      expect(aiSources.length, 13);
       expect(aiSources.first.id, "ai:openai");
       expect(translationSourceById("ai:deepseek")!.name, contains("DeepSeek"));
       expect(translationSourceById("ai:agnes")!.name, contains("Agnes AI"));
+      expect(translationSourceById("ai:aimlapi")!.name, contains("AI/ML API"));
       for (final s in aiSources) {
         expect(s.requiresConfig, isTrue, reason: s.id);
       }

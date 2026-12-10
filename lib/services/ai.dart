@@ -698,6 +698,22 @@ class ModelProviderManager {
       ],
       allowCustomModel: true,
     ),
+    "aimlapi": ModelProvider(
+      name: "aimlapi",
+      displayedName: "AI/ML API",
+      apiUrl: "https://api.aimlapi.com/v1/chat/completions",
+      models: [
+        ModelInfo("openai/gpt-6-luna", "GPT-6 Luna"),
+        ModelInfo("openai/gpt-6-sol", "GPT-6 Sol"),
+        ModelInfo("anthropic/claude-sonnet-5-5", "Claude Sonnet 5.5"),
+        ModelInfo("anthropic/claude-haiku-5-5", "Claude Haiku 5.5"),
+        ModelInfo("google/gemini-3.8-flash", "Gemini 3.8 Flash"),
+        ModelInfo("x-ai/grok-4-7", "Grok 4.7"),
+        ModelInfo("deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
+        ModelInfo("alibaba/qwen3.8-flash", "Qwen3.8 Flash"),
+      ],
+      allowCustomModel: true,
+    ),
     "siliconflow": ModelProvider(
       name: "siliconflow",
       displayedName: "SiliconFlow",
@@ -960,6 +976,10 @@ class ModelProviderManager {
       return result;
     }
 
+    if (provider == "aimlapi") {
+      return _fetchAimlapiModels(trimmedKey);
+    }
+
     final String url;
     final headers = <String, String>{"Content-Type": "application/json"};
     if (trimmedKey.isNotEmpty) {
@@ -1064,6 +1084,43 @@ class ModelProviderManager {
       });
     }
 
+    return result;
+  }
+
+  static const String aimlapiModelsUrl =
+      "https://api.aimlapi.com/v1/models?include=all";
+
+  /// The AI/ML API catalog is public and lists every model once per
+  /// endpoint it serves (chat, image, video, speech...). Only entries
+  /// served through chat completions are usable here. Redirects are
+  /// not followed so the API key never leaves api.aimlapi.com.
+  static Future<List<ModelInfo>> _fetchAimlapiModels(String apiKey) async {
+    final headers = <String, String>{"Content-Type": "application/json"};
+    if (apiKey.isNotEmpty) {
+      headers["Authorization"] = "Bearer $apiKey";
+    }
+    final response = await AppHttp.dio.get(
+      aimlapiModelsUrl,
+      options: Options(
+        headers: headers,
+        followRedirects: false,
+        validateStatus: (status) => status == 200,
+      ),
+    );
+    final data = response.data is String
+        ? jsonDecode(response.data)
+        : response.data;
+    final rawModels = data["data"] as List? ?? [];
+    final seen = <String>{};
+    final result = <ModelInfo>[];
+    for (final m in rawModels) {
+      if (m["type"] != "openai/chat-completions") continue;
+      final id = m["id"] as String? ?? "";
+      if (id.isEmpty || !seen.add(id)) continue;
+      final info = m["info"];
+      final name = (info is Map ? info["name"] as String? : null) ?? id;
+      result.add(ModelInfo(id, name));
+    }
     return result;
   }
 }
