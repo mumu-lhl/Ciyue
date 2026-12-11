@@ -438,6 +438,11 @@ class Settings extends ChangeNotifier {
             jsonDecode(aiProviderConfigsString),
           );
     }
+    // Fresh installs start on AI/ML API. Anyone who never picked a
+    // provider but already configured one keeps the old OpenAI default.
+    if (prefs.getString("aiProvider") == null && aiProviderConfigs.isEmpty) {
+      aiProvider = "aimlapi";
+    }
 
     final aiProviderFetchedModelsString = prefs.getString(
       "aiProviderFetchedModels",
@@ -494,6 +499,17 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Writes [aiProviderConfigs] and, if no provider was ever saved, the
+  /// provider currently in use. A fresh install only picks its default in
+  /// memory, so without this the next load would see a configuration and
+  /// fall back to OpenAI. An existing saved choice is never overwritten.
+  Future<void> _saveAiProviderConfigs() async {
+    if (prefs.getString("aiProvider") == null) {
+      await prefs.setString("aiProvider", aiProvider);
+    }
+    await prefs.setString("aiProviderConfigs", jsonEncode(aiProviderConfigs));
+  }
+
   String get aiAPIUrl {
     return aiProviderConfigs[aiProvider]?["apiUrl"] ?? "";
   }
@@ -511,7 +527,7 @@ class Settings extends ChangeNotifier {
     currentConfig["model"] = model;
     currentConfig["apiKey"] = apiKey;
     aiProviderConfigs[provider] = currentConfig;
-    await prefs.setString("aiProviderConfigs", jsonEncode(aiProviderConfigs));
+    await _saveAiProviderConfigs();
     // Word-display pages hide the AI tab when the provider becomes
     // unconfigured, so they must see config edits even while AI Settings is
     // still open on top of them.
@@ -527,7 +543,7 @@ class Settings extends ChangeNotifier {
     final currentConfig = aiProviderConfigs[provider] ?? {};
     currentConfig["imageModel"] = imageModel;
     aiProviderConfigs[provider] = currentConfig;
-    await prefs.setString("aiProviderConfigs", jsonEncode(aiProviderConfigs));
+    await _saveAiProviderConfigs();
   }
 
   List<ModelInfo> getFetchedModels(String provider) {
@@ -557,7 +573,7 @@ class Settings extends ChangeNotifier {
     }
 
     aiProviderConfigs[aiProvider]!["apiUrl"] = apiUrl;
-    await prefs.setString("aiProviderConfigs", jsonEncode(aiProviderConfigs));
+    await _saveAiProviderConfigs();
     notifyListeners();
   }
 
