@@ -40,14 +40,17 @@ void main() {
     expect(opened, isTrue);
 
     await tester.enterText(find.byType(TextField), typed);
-    // Find the dialog's buttons by type: the opener is a TextButton as well,
-    // and the labels come from the generated localisations.
-    await tester.tap(
-      save ? find.byType(FilledButton) : find.byType(TextButton).last,
-    );
+    // Scope the finders to the dialog: the opener is a TextButton too, and it
+    // stays in the tree behind the modal barrier, where a tap does nothing.
+    final dialog = find.byType(AlertDialog);
+    final target = save
+        ? find.descendant(of: dialog, matching: find.byType(FilledButton))
+        : find.descendant(of: dialog, matching: find.byType(TextButton));
+    await tester.tap(target);
     // The exit transition keeps building the dialog; a controller disposed as
     // soon as the dialog future completes is used here and throws.
     await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
     return result;
   }
 
