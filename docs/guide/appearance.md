@@ -73,6 +73,15 @@ Two places to put it:
    applies to *all* dictionaries; scope it with a selector if you only want it
    to affect one.
 
+**StarDict native rendering** — when none of the matched entries carries an HTML
+field (plain text, XDXF, Pango) *and* the dictionary has no `<name>.css` beside
+its `.ifo`, Ciyue renders that section with native widgets instead of a WebView.
+Native widgets have no document and parse no stylesheet, so *Custom CSS* and the
+`html.ciyue-dark` patches above cannot reach it. To style a StarDict dictionary
+with CSS, put a `<name>.css` next to its `.ifo`: a dictionary that ships one is
+rendered in the WebView, where both its own stylesheet and the global Custom CSS
+apply.
+
 ### Check which theme the page sees
 
 Paste this into Custom CSS temporarily:
