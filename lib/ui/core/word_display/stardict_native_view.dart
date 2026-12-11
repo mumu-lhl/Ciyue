@@ -1,6 +1,8 @@
 import "dart:io";
 import "dart:typed_data";
 
+import "package:ciyue/models/dictionary_lookup.dart";
+import "package:ciyue/repositories/stardict.dart";
 import "package:ciyue/services/stardict_html.dart";
 import "package:ciyue/ui/core/word_display/webview_helpers.dart";
 import "package:dict_reader/dict_reader.dart";
@@ -13,6 +15,37 @@ class StardictNativeEntry {
   final List<StarDictField> fields;
 
   const StardictNativeEntry({required this.headword, required this.fields});
+}
+
+/// The entries [dict] can show with native widgets, or null when its section
+/// has to keep the WebView.
+///
+/// The native renderer has no DOM, so it can only show what the fields carry
+/// themselves. Two cases have to stay on the WebView:
+///
+/// * an entry with an `h` field is HTML, and the widgets would lose its markup;
+/// * a dictionary that ships a `<name>.css` is linked from every entry
+///   ([Stardict.wrapContentWithResources]) and expects to be rendered with it,
+///   so rendering the section natively would drop the stylesheet silently.
+///
+/// Structured fields only exist once a lookup has read the entry; a miss keeps
+/// the WebView, which reads the HTML from the reader instead.
+List<StardictNativeEntry>? nativeEntriesFor(
+  Stardict dict,
+  List<DictionaryEntryData> entries,
+) {
+  if (entries.isEmpty || dict.hasCss) return null;
+  final nativeEntries = <StardictNativeEntry>[];
+  for (final entry in entries) {
+    final fields = dict.structuredFieldsFor(entry.headword);
+    if (fields == null || fields.any((field) => field.type == "h")) {
+      return null;
+    }
+    nativeEntries.add(
+      StardictNativeEntry(headword: entry.headword, fields: fields),
+    );
+  }
+  return nativeEntries;
 }
 
 /// Renders StarDict entries with native widgets instead of a WebView.

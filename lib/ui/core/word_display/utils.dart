@@ -4,7 +4,6 @@ import "dart:io";
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
-import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/repositories/stardict.dart";
 import "package:ciyue/services/floating_window.dart";
@@ -199,46 +198,34 @@ class _WordContentViewState extends ConsumerState<_WordContentView> {
       ),
     );
 
-    // StarDict sections render with native widgets when every matched
-    // entry is on hand in structured form and none of them uses HTML
-    // fields; a section with HTML entries keeps the WebView below.
+    // StarDict sections render with native widgets when every matched entry is
+    // on hand in structured form, none of them uses HTML fields and the
+    // dictionary has no stylesheet to apply; anything else keeps the WebView
+    // below.
     final settings = ref.watch(settingsProvider);
     final dict = ref.watch(dictManagerProvider).dicts[widget.dictId];
     if (dict is Stardict) {
       final lookup = ref.watch(dictionaryLookupProvider(widget.word)).value;
-      final entries =
-          lookup?.entriesFor(widget.dictId) ?? const <DictionaryEntryData>[];
-      if (entries.isNotEmpty) {
-        final nativeEntries = <StardictNativeEntry>[];
-        var renderable = true;
-        for (final entry in entries) {
-          final fields = dict.structuredFieldsFor(entry.headword);
-          if (fields == null || fields.any((field) => field.type == "h")) {
-            renderable = false;
-            break;
-          }
-          nativeEntries.add(
-            StardictNativeEntry(headword: entry.headword, fields: fields),
-          );
+      final nativeEntries = lookup == null
+          ? null
+          : nativeEntriesFor(dict, lookup.entriesFor(widget.dictId));
+      if (nativeEntries != null) {
+        // The native renderer has no DOM and no element ids, so it cannot
+        // honour an anchor. Drop the request instead of leaving it to be
+        // applied to whatever entry is rendered next.
+        if (pendingAnchor != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) ref.read(pendingAnchorProvider.notifier).clear();
+          });
         }
-        if (renderable) {
-          // The native renderer has no DOM and no element ids, so it cannot
-          // honour an anchor. Drop the request instead of leaving it to be
-          // applied to whatever entry is rendered next.
-          if (pendingAnchor != null) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) ref.read(pendingAnchorProvider.notifier).clear();
-            });
-          }
-          return StardictEntryListView(
-            entries: nativeEntries,
-            resourceDirectory: dict.dictionaryDirectory,
-            dictId: widget.dictId,
-            isExpansion: widget.isExpansion,
-            resourceResolver: dict.readResourceFile,
-            scale: settings.contentScale,
-          );
-        }
+        return StardictEntryListView(
+          entries: nativeEntries,
+          resourceDirectory: dict.dictionaryDirectory,
+          dictId: widget.dictId,
+          isExpansion: widget.isExpansion,
+          resourceResolver: dict.readResourceFile,
+          scale: settings.contentScale,
+        );
       }
     }
 
