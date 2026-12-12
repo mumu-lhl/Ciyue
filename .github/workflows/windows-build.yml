@@ -65,6 +65,24 @@ jobs:
           Write-Host "Using JDK $version at $env:JAVA_HOME"
           "version=$version" >> $env:GITHUB_OUTPUT
 
+      # The Windows runner images ship 7-Zip but not unzip, and
+      # subosito/flutter-action extracts its SDK download with `unzip`
+      # whenever its own SDK cache misses (a cold cache, or an evicted entry).
+      # Without this the step dies with `unzip: command not found` (exit 127)
+      # before any project code is built.
+      - name: Provide unzip for the Flutter action
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Get-Command unzip -ErrorAction SilentlyContinue) {
+            Write-Host "unzip is already available"
+          } else {
+            choco install unzip -y --no-progress
+          }
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            throw "unzip is still missing; subosito/flutter-action cannot extract its SDK"
+          }
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ inputs.flutter_version }}
