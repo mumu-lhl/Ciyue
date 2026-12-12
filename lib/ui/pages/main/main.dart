@@ -12,6 +12,7 @@ import "package:ciyue/ui/pages/main/home/app_bar.dart";
 import "package:ciyue/ui/pages/main/home/drawer.dart";
 import "package:ciyue/ui/pages/main/home/scaffold.dart";
 import "package:ciyue/ui/pages/main/home_top_nav_bar.dart";
+import "package:ciyue/ui/pages/main/reading/reading_page.dart";
 import "package:ciyue/ui/pages/translate/translate_page.dart";
 import "package:ciyue/ui/pages/main/settings.dart";
 import "package:ciyue/ui/pages/main/wordbook.dart";
@@ -33,10 +34,20 @@ class Home extends ConsumerStatefulWidget {
 
 class MainPage {
   static void Function(int)? _setScreenIndex;
+  static void Function({int? dictId, String? word})? _openReading;
 
   static void Function(int) get setScreenIndex => _setScreenIndex!;
   static set setScreenIndex(void Function(int) callback) =>
       _setScreenIndex = callback;
+
+  /// Switches to the reading tab, optionally starting at [word] in [dictId].
+  ///
+  /// The word page's "read from here" button uses this; calling it without a
+  /// word resumes wherever the reader left off.
+  static void Function({int? dictId, String? word}) get openReading =>
+      _openReading!;
+  static set openReading(void Function({int? dictId, String? word}) callback) =>
+      _openReading = callback;
 }
 
 class _HomeState extends ConsumerState<Home> {
@@ -47,6 +58,18 @@ class _HomeState extends ConsumerState<Home> {
   // choice for this run (horizontal top row / vertical rail).
   bool? _navStyleOverride;
   DateTime? _lastPressedAt;
+
+  /// Reading mode mounts its WebView only once the tab has been opened, so a
+  /// cold start does not pay for a page nobody is looking at (the sliding
+  /// stack keeps every page alive from then on).
+  bool _readingTabMounted = false;
+  int? _readingDictId;
+  String? _readingWord;
+
+  /// Where reading mode sits in the destinations. Kept in one place because
+  /// the pages list, the destinations list and the mount-on-first-open rule
+  /// all depend on it.
+  static const _readingTabIndex = 3;
 
   // Using FocusScope for each page within the SlidingIndexedStack.
   // Why?
@@ -69,6 +92,15 @@ class _HomeState extends ConsumerState<Home> {
     ),
     FocusScope(
       canRequestFocus: _currentIndex == 3,
+      child: _readingTabMounted
+          ? ReadingPage(
+              initialDictId: _readingDictId,
+              initialWord: _readingWord,
+            )
+          : const SizedBox.shrink(),
+    ),
+    FocusScope(
+      canRequestFocus: _currentIndex == 4,
       child: const SettingsScreen(),
     ),
   ];
@@ -231,6 +263,7 @@ class _HomeState extends ConsumerState<Home> {
                   onDestinationSelected: (int index) {
                     setState(() {
                       _currentIndex = index;
+                      if (index == _readingTabIndex) _readingTabMounted = true;
                     });
                     FocusScope.of(context).unfocus();
                     if (index != 0) {
@@ -262,6 +295,7 @@ class _HomeState extends ConsumerState<Home> {
     }
     setState(() {
       _currentIndex = index;
+      if (index == _readingTabIndex) _readingTabMounted = true;
     });
   }
 
@@ -270,6 +304,10 @@ class _HomeState extends ConsumerState<Home> {
       (const Icon(Icons.home), AppLocalizations.of(context)!.home),
       (const Icon(Icons.translate), AppLocalizations.of(context)!.translate),
       (const Icon(Icons.book), AppLocalizations.of(context)!.wordBook),
+      (
+        const Icon(Icons.auto_stories),
+        AppLocalizations.of(context)!.readingMode,
+      ),
       (const Icon(Icons.settings), AppLocalizations.of(context)!.settings),
     ];
   }
@@ -331,9 +369,14 @@ class _HomeState extends ConsumerState<Home> {
       textDirection: Directionality.of(context),
       maxLines: 1,
     )..layout();
-    // A destination is a quarter of the screen wide, so this is about what
-    // its label can show without wrapping.
-    return painter.width <= 70;
+    // A destination is one share of the screen, so the room a label has comes
+    // from the number of destinations rather than a fixed number: adding
+    // reading mode made the old 70px constant wrong for both four and five.
+    final destinations = buildCommonDestinations().length;
+    final available =
+        MediaQuery.sizeOf(context).width / destinations -
+        16; // icon and padding inside a destination
+    return painter.width <= available.clamp(40.0, 96.0);
   }
 
   @override
@@ -343,6 +386,16 @@ class _HomeState extends ConsumerState<Home> {
     MainPage.setScreenIndex = (int index) {
       setState(() {
         _currentIndex = index;
+        if (index == _readingTabIndex) _readingTabMounted = true;
+      });
+    };
+
+    MainPage.openReading = ({int? dictId, String? word}) {
+      setState(() {
+        _readingDictId = dictId;
+        _readingWord = word;
+        _readingTabMounted = true;
+        _currentIndex = _readingTabIndex;
       });
     };
 

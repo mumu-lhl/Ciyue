@@ -91,6 +91,15 @@ class Settings extends ChangeNotifier {
   late double searchPaneWidth;
   late bool showMoreOptionsButton;
   late bool showSearchBarInWordDisplay;
+
+  /// Whether an entry page offers "read from here", which switches to reading
+  /// mode with that dictionary and word as the starting point.
+  late bool showReadFromHereButton;
+
+  /// Whether reading mode steps over entries whose content is only a redirect
+  /// to another headword. Off by default: a dictionary made entirely of
+  /// index entries would read as a blank page with it on.
+  late bool skipAliasEntries;
   late DictionarySwitchStyle dictionarySwitchStyle;
   late PanelHeaderStyle panelHeaderStyle;
   late PanelHeaderAlignment panelHeaderAlignment;
@@ -291,6 +300,8 @@ class Settings extends ChangeNotifier {
     showMoreOptionsButton = prefs.getBool("showMoreOptionsButton") ?? true;
     showSearchBarInWordDisplay =
         prefs.getBool("showSearchBarInWordDisplay") ?? true;
+    showReadFromHereButton = prefs.getBool("showReadFromHereButton") ?? true;
+    skipAliasEntries = prefs.getBool("skipAliasEntries") ?? false;
 
     final dictionarySwitchStyleString = prefs.getString(
       "dictionarySwitchStyle",

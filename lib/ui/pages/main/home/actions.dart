@@ -1,4 +1,6 @@
+import "package:ciyue/services/reading.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/ui/pages/main/main.dart" show MainPage;
 import "package:material_ui/material_ui.dart";
 import "package:go_router/go_router.dart";
 
@@ -56,6 +58,35 @@ class ActionButtons extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   onPressed: () => context.push("/flashcards/review"),
+                ),
+                const SizedBox(width: 8),
+                ActionChip(
+                  avatar: Icon(
+                    Icons.shuffle,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.tertiary,
+                  ),
+                  label: Text(l10n.randomWord),
+                  backgroundColor: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerLow,
+                  side: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant
+                        .withValues(alpha: 0.5),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  // Reading mode owns the position; the button only picks the
+                  // starting word, so a tap always lands somewhere new to read.
+                  onPressed: () async {
+                    final pick = await randomHeadword();
+                    if (pick == null) return;
+                    MainPage.openReading(
+                      dictId: pick.dictionary.id,
+                      word: pick.word,
+                    );
+                  },
                 ),
               ],
             ),
