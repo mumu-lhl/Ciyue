@@ -139,30 +139,10 @@ class _FileNameState extends State<FileName> {
       leading: Icon(Icons.file_present),
       trailing: const Icon(Icons.chevron_right_rounded, size: 20),
       onTap: () async {
-        final controller = TextEditingController(text: settings.exportFileName);
         final fileName = await showDialog<String>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: Text(AppLocalizations.of(context)!.exportFileName),
-            content: TextField(
-              autofocus: true,
-              controller: controller,
-              decoration: InputDecoration(hintText: "ciyue"),
-              onSubmitted: (String fileName) {
-                Navigator.pop(context, fileName);
-              },
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(AppLocalizations.of(context)!.close),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, controller.text),
-                child: Text(AppLocalizations.of(context)!.confirm),
-              ),
-            ],
-          ),
+          builder: (context) =>
+              ExportFileNameDialog(initialName: settings.exportFileName),
         );
         if (fileName != null) {
           setState(() {
@@ -171,6 +151,60 @@ class _FileNameState extends State<FileName> {
           });
         }
       },
+    );
+  }
+}
+
+/// The export file name dialog.
+///
+/// The controller belongs to this widget's state so that it is released once
+/// the route is gone. Handing it to the caller instead leaves either a
+/// controller nobody disposes, or one disposed as soon as `showDialog`
+/// completes — too early, since the dialog keeps rebuilding through its exit
+/// transition.
+class ExportFileNameDialog extends StatefulWidget {
+  final String initialName;
+
+  const ExportFileNameDialog({super.key, required this.initialName});
+
+  @override
+  State<ExportFileNameDialog> createState() => _ExportFileNameDialogState();
+}
+
+class _ExportFileNameDialogState extends State<ExportFileNameDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialName,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(locale.exportFileName),
+      content: TextField(
+        autofocus: true,
+        controller: _controller,
+        decoration: const InputDecoration(hintText: "ciyue"),
+        onSubmitted: (String fileName) {
+          Navigator.pop(context, fileName);
+        },
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(locale.close),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: Text(locale.confirm),
+        ),
+      ],
     );
   }
 }
