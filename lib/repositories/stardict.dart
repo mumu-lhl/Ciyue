@@ -225,6 +225,37 @@ class Stardict extends BaseLoadedDictionary {
   }
 
   @override
+  Future<int> headwordCount() async {
+    await waitForLoading();
+    return reader.wordCount;
+  }
+
+  @override
+  Future<String?> headwordAt(int index) async {
+    await waitForLoading();
+    // The count comes from the `.ifo`'s `wordcount`, which a malformed
+    // dictionary can declare larger than the `.idx` really holds.
+    if (index < 0 || index >= reader.wordCount) return null;
+    try {
+      return reader.wordAt(index);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// [StarDictReader.resolveIndex] already answers in the `.idx` position
+  /// space [StarDictReader.wordAt] walks, so no search of our own is needed.
+  @override
+  Future<int?> indexOf(String word) async {
+    await waitForLoading();
+    try {
+      return reader.resolveIndex(word);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<List<DictionaryEntryData>> readExactEntries(
     Iterable<String> words, {
     Map<String, String>? resolvedKeys,

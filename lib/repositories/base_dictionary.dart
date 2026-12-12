@@ -40,7 +40,8 @@ Future<String?> declaredEntryTitleAtPath(
 /// A base implementation of [LoadedDictionary] providing common lifecycle,
 /// desktop HTTP server management, asynchronous loading coordination, and
 /// common dictionary lookup helpers.
-abstract class BaseLoadedDictionary implements LoadedDictionary {
+abstract class BaseLoadedDictionary
+    implements LoadedDictionary, BrowsableDictionary {
   @override
   late int id;
 

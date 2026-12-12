@@ -1466,6 +1466,64 @@ class PersonalDictionaryDao extends DatabaseAccessor<AppDatabase>
     return row.read(count) ?? 0;
   }
 
+  /// The [index]-th headword in display order, or null when [index] is past
+  /// the end.
+  ///
+  /// Ordered exactly like [searchHeadwords], so a prefix scan and a position
+  /// agree about what "first" means.
+  Future<String?> headwordAt(int dictionaryId, int index) async {
+    if (index < 0) return null;
+    final row =
+        await (select(personalHeadwords)
+              ..where((t) => t.dictionaryId.isValue(dictionaryId))
+              ..orderBy([
+                (t) => OrderingTerm(expression: t.headword),
+                (t) => OrderingTerm(expression: t.id),
+              ])
+              ..limit(1, offset: index))
+            .getSingleOrNull();
+    return row?.headword;
+  }
+
+  /// Position of the first headword whose normalised form is [normalized], in
+  /// the same display order [headwordAt] walks.
+  Future<int?> headwordIndex(int dictionaryId, String normalized) async {
+    // Several headwords can fold to one normalised form (`Apple` / `apple`);
+    // the first of them in display order wins, matching [indexOf]'s "first
+    // occurrence" contract.
+    final target =
+        await (select(personalHeadwords)
+              ..where(
+                (t) =>
+                    t.dictionaryId.isValue(dictionaryId) &
+                    t.normalizedHeadword.isValue(normalized),
+              )
+              ..orderBy([
+                (t) => OrderingTerm(expression: t.headword),
+                (t) => OrderingTerm(expression: t.id),
+              ])
+              ..limit(1))
+            .getSingleOrNull();
+    if (target == null) return null;
+
+    final count = personalHeadwords.id.count();
+    final row =
+        await (selectOnly(personalHeadwords)
+              ..addColumns([count])
+              ..where(
+                personalHeadwords.dictionaryId.isValue(dictionaryId) &
+                    (personalHeadwords.headword.isSmallerThanValue(
+                          target.headword,
+                        ) |
+                        (personalHeadwords.headword.equals(target.headword) &
+                            personalHeadwords.id.isSmallerThanValue(
+                              target.id,
+                            ))),
+              ))
+            .getSingle();
+    return row.read<int>(count) ?? 0;
+  }
+
   /// The number of articles (entries) in [dictionaryId]: aliases sharing
   /// one article count once, unlike [countHeadwords].
   Future<int> countArticles(int dictionaryId) async {

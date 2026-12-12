@@ -48,6 +48,39 @@ abstract interface class DictionarySource {
   });
 }
 
+/// Sequential access to a dictionary's headwords, for reading mode.
+///
+/// Separate from [LoadedDictionary] on purpose. Only the formats that can
+/// enumerate their own index implement it, and callers ask with
+/// `is BrowsableDictionary` — the same capability check
+/// `declaredResourceMimeType` and `declaredEntryTitleAtPath` use. Making the
+/// members part of [LoadedDictionary] would force every test double to
+/// implement three methods it never needs.
+abstract interface class BrowsableDictionary {
+  /// How many headwords [headwordAt] can address.
+  ///
+  /// Deliberately not [LoadedDictionary.entriesTotal]: that one is display
+  /// metadata — a header field, and for ZIM an entry count until the full
+  /// load replaces it — while this is the length of the sequence a reader
+  /// walks, so the two can differ.
+  Future<int> headwordCount();
+
+  /// The [index]-th headword in this dictionary's own order, or null when
+  /// [index] is outside `[0, headwordCount())`.
+  ///
+  /// Null rather than an exception because the count itself can be wrong:
+  /// StarDict's `wordcount` comes from the `.ifo` and need not match the
+  /// number of `.idx` entries.
+  Future<String?> headwordAt(int index);
+
+  /// The first position of [word] in that same order, or null when this
+  /// dictionary does not hold it.
+  ///
+  /// "First" is part of the contract: a headword may be filed more than once
+  /// (`そら【空】` and `から【空】` are both reachable as `空`).
+  Future<int?> indexOf(String word);
+}
+
 /// Values stored in the dictionary list's `type` column.
 ///
 /// MDict dictionaries carry 0 (legacy rows) or 1 (everything the current
