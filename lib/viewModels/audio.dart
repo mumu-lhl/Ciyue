@@ -340,30 +340,81 @@ class AudioModel extends ChangeNotifier {
     _playingWord = label;
     notifyListeners();
 
+    final player = AudioPlayer();
+    _activePlayer = player;
     try {
-      final player = AudioPlayer();
-      _activePlayer = player;
-
+      // Every completion path names the player it came from: the shared field
+      // may already point at a newer one, and releasing that from a stale
+      // callback frees a native player mid-play (SIGSEGV on Linux).
       _playerCompleteSub = player.onPlayerComplete.listen((_) {
-        _onPlaybackComplete();
+        unawaited(_finishAudioPlayback(player));
       });
 
       _playerStateSub = player.onPlayerStateChanged.listen((state) {
         if (state == PlayerState.completed || state == PlayerState.stopped) {
-          _onPlaybackComplete();
+          unawaited(_finishAudioPlayback(player));
         }
       });
 
       _safetyTimer?.cancel();
-      _safetyTimer = Timer(const Duration(seconds: 15), _onPlaybackComplete);
+      _safetyTimer = Timer(
+        const Duration(seconds: 15),
+        () => unawaited(_finishAudioPlayback(player)),
+      );
 
       await player.setSourceBytes(audio, mimeType: mimeType);
       await player.resume();
       return true;
     } catch (e) {
       talker.error("Failed to play audio bytes", e);
-      _onPlaybackComplete();
+      // The failed player is usually still mid-prepare on the native side (an
+      // undecodable format never reaches prepared and times out after 30s).
+      // Releasing it without waiting for that to unwind was the old
+      // fire-and-forget `release()`; this waits, and only for this player.
+      await _finishAudioPlayback(player);
       return false;
+    }
+  }
+
+  /// Stops and releases [player], swallowing the plugin's errors.
+  ///
+  /// `stop()` first, matching [stopAudio]: releasing a player that is still
+  /// preparing or playing leaves the plugin's native side touching freed
+  /// memory.
+  Future<void> _releasePlayer(AudioPlayer player) async {
+    try {
+      await player.stop();
+      await player.release();
+    } catch (e) {
+      talker.error("Error releasing audio player", e);
+    }
+  }
+
+  /// Ends playback owned by [player].
+  ///
+  /// Does nothing when [player] has already been superseded: the newer play
+  /// ran [stopAudio], which released it, and the completion state now belongs
+  /// to the new one.
+  Future<void> _finishAudioPlayback(AudioPlayer player) async {
+    if (!identical(player, _activePlayer)) return;
+    _activePlayer = null;
+
+    _safetyTimer?.cancel();
+    _safetyTimer = null;
+    await _playerCompleteSub?.cancel();
+    _playerCompleteSub = null;
+    await _playerStateSub?.cancel();
+    _playerStateSub = null;
+
+    _clearPlayingState();
+    await _releasePlayer(player);
+  }
+
+  void _clearPlayingState() {
+    if (_isPlaying || _playingWord != null) {
+      _isPlaying = false;
+      _playingWord = null;
+      notifyListeners();
     }
   }
 
@@ -376,15 +427,9 @@ class AudioModel extends ChangeNotifier {
     await _playerStateSub?.cancel();
     _playerStateSub = null;
 
-    if (_activePlayer != null) {
-      try {
-        await _activePlayer!.stop();
-        await _activePlayer!.release();
-      } catch (e) {
-        talker.error("Error releasing audio player", e);
-      }
-      _activePlayer = null;
-    }
+    final active = _activePlayer;
+    _activePlayer = null;
+    if (active != null) await _releasePlayer(active);
 
     if (Platform.isLinux) {
       // Stop the Linux backend too, so tapping the speaker button
@@ -399,11 +444,7 @@ class AudioModel extends ChangeNotifier {
       } catch (_) {}
     }
 
-    if (_isPlaying || _playingWord != null) {
-      _isPlaying = false;
-      _playingWord = null;
-      notifyListeners();
-    }
+    _clearPlayingState();
   }
 
   void _onPlaybackComplete() {
@@ -414,14 +455,11 @@ class AudioModel extends ChangeNotifier {
     unawaited(_playerStateSub?.cancel());
     _playerStateSub = null;
 
-    unawaited(_activePlayer?.release());
+    final active = _activePlayer;
     _activePlayer = null;
+    if (active != null) unawaited(_releasePlayer(active));
 
-    if (_isPlaying || _playingWord != null) {
-      _isPlaying = false;
-      _playingWord = null;
-      notifyListeners();
-    }
+    _clearPlayingState();
   }
 
   Future<int> addMddAudio(String path, String title) async {

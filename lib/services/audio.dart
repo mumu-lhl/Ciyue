@@ -51,16 +51,24 @@ Future<bool> playSound(
     await player.setSourceBytes(audio, mimeType: mimeType);
     await player.resume();
     player.onPlayerComplete.listen((event) {
-      unawaited(player.release());
+      unawaited(_stopAndRelease(player));
     });
     return true;
   } catch (e) {
     talker.error("Failed to play audio bytes ($mimeType)", e);
-    try {
-      await player.release();
-    } catch (_) {}
+    // The player is still mid-prepare on the native side when a format the
+    // device cannot decode times out; stop it before releasing so the plugin
+    // is not left touching a freed player.
+    await _stopAndRelease(player);
     return false;
   }
+}
+
+Future<void> _stopAndRelease(AudioPlayer player) async {
+  try {
+    await player.stop();
+    await player.release();
+  } catch (_) {}
 }
 
 Future<void> playSoundOfWord(
