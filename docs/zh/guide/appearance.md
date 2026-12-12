@@ -65,6 +65,12 @@ html.ciyue-dark svg { background: transparent !important; filter: none !importan
    所以能压过 `!important`。它作用于**所有**词典；只想影响某一本时，需要自己
    用选择器限定范围。
 
+**StarDict 的原生渲染**：当词条内容不含 HTML 字段（纯文本、XDXF、Pango），并且词典
+旁边没有 `<name>.css` 时，词悦用原生控件渲染这一段，而不是放进 WebView。原生控件没有
+文档，也不解析样式表，所以「自定义 CSS」和上面那套 `html.ciyue-dark` 补丁对它无效。
+想用 CSS 控制某一本 StarDict，就在 `.ifo` 旁边放一个同名 `.css`：带样式表的词典会改用
+WebView 渲染，它自己的 `<name>.css` 与全局自定义 CSS 都会照常生效。
+
 ### 确认页面当前处在哪个主题
 
 临时把下面这行贴进「自定义 CSS」：
