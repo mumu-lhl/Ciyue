@@ -5,16 +5,71 @@ import "package:ciyue/core/providers.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/models/hunspell.dart";
 import "package:ciyue/repositories/dictionary.dart";
+import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/hunspell.dart";
 import "package:ciyue/services/reading.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/ui/core/word_display/buttons.dart";
+import "package:ciyue/ui/core/word_display/entry_actions.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
+import "package:ciyue/ui/core/word_display/paging_buttons.dart";
 import "package:ciyue/ui/core/word_display/webview_helpers.dart";
 import "package:ciyue/ui/core/word_display/word_display.dart";
+import "package:ciyue/utils.dart" as app_utils;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:go_router/go_router.dart";
 import "package:material_ui/material_ui.dart";
 import "package:shared_preferences/shared_preferences.dart";
+
+/// How reading mode places the shared entry actions for one toolbar state.
+///
+/// `eInkMode` is an orthogonal global switch: it adds the screen-paging
+/// buttons and tightens the icon metrics, matching the normal bottom bar.
+/// Entry-level previous/next stays separate and always lives in the AppBar.
+({
+  bool barEntryActions,
+  bool showPronunciation,
+  bool twoRows,
+  bool compact,
+  bool showPaging,
+  bool inlineSharedActions,
+  bool chatCopyInBottomBar,
+  bool overflowSharedActions,
+})
+readingToolbarLayout({
+  required MobileToolbarPreset preset,
+  required bool largeScreen,
+  required bool eInkMode,
+}) {
+  final barEntryActions = preset != MobileToolbarPreset.floating;
+  final twoRows = barEntryActions && preset == MobileToolbarPreset.bottomDouble;
+  return (
+    barEntryActions: barEntryActions,
+    showPronunciation:
+        barEntryActions && preset != MobileToolbarPreset.eInkPaging,
+    twoRows: twoRows,
+    compact:
+        eInkMode ||
+        preset == MobileToolbarPreset.bottomSingle ||
+        preset == MobileToolbarPreset.eInkPaging,
+    showPaging: eInkMode || preset == MobileToolbarPreset.eInkPaging,
+    inlineSharedActions: largeScreen,
+    chatCopyInBottomBar: !largeScreen && twoRows,
+    overflowSharedActions: !largeScreen && !twoRows,
+  );
+}
+
+/// Parses a 1-based entry number for the jump dialog.
+///
+/// Empty, non-numeric, zero, negative and out-of-range input all answer null:
+/// the dialog then closes without moving the reader. The field used to clamp
+/// these to the first/last entry, which silently jumped somewhere the user
+/// did not ask for.
+int? parseEntryNumber(String raw, int count) {
+  final value = int.tryParse(raw.trim());
+  if (value == null || value < 1 || value > count) return null;
+  return value;
+}
 
 /// Sequential reading of one dictionary.
 ///
@@ -35,7 +90,16 @@ class ReadingPage extends ConsumerStatefulWidget {
   /// Word to start at instead of the restored position.
   final String? initialWord;
 
-  const ReadingPage({super.key, this.initialDictId, this.initialWord});
+  /// Changes for every explicit open request, so asking for the same word
+  /// twice still resets a tab that stays mounted.
+  final int requestId;
+
+  const ReadingPage({
+    super.key,
+    this.initialDictId,
+    this.initialWord,
+    this.requestId = 0,
+  });
 
   @override
   ConsumerState<ReadingPage> createState() => _ReadingPageState();
@@ -78,7 +142,8 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
     super.didUpdateWidget(oldWidget);
     // A new "read from here" request arrives as new widget fields; the tab
     // stays mounted, so initState never runs again.
-    if (widget.initialDictId != oldWidget.initialDictId ||
+    if (widget.requestId != oldWidget.requestId ||
+        widget.initialDictId != oldWidget.initialDictId ||
         widget.initialWord != oldWidget.initialWord) {
       _pendingDictId = widget.initialDictId;
       _pendingWord = widget.initialWord;
@@ -306,8 +371,12 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
           controller: controller,
           autofocus: true,
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(hintText: l10n.entryNumberLabel(count)),
-          onSubmitted: (text) => Navigator.of(context).pop(int.tryParse(text)),
+          decoration: InputDecoration(
+            hintText: l10n.entryNumberLabel(count),
+            suffixText: "/ $count",
+          ),
+          onSubmitted: (text) =>
+              Navigator.of(context).pop(parseEntryNumber(text, count)),
         ),
         actions: [
           TextButton(
@@ -316,7 +385,8 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
           ),
           TextButton(
             onPressed: () =>
-                Navigator.of(context).pop(int.tryParse(controller.text)),
+                Navigator.of(context)
+                    .pop(parseEntryNumber(controller.text, count)),
             child: Text(l10n.confirm),
           ),
         ],
@@ -638,7 +708,9 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
                 icon: const Icon(Icons.shuffle, size: 20),
                 onPressed: () => unawaited(_openRandom()),
               ),
+              ..._buildSharedAppBarActions(context, word),
             ],
+            customEntryActions: true,
             bottomNavigationBar: _buildJumpBar(context),
           ),
           if (_results.isNotEmpty || _query.isNotEmpty)
@@ -691,70 +763,243 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
     await _goTo(index);
   }
 
+  /// AppBar actions reading mode adds itself: inline on a wide window, an
+  /// overflow menu only when a narrow single-row bar has no room.
+  List<Widget> _buildSharedAppBarActions(BuildContext context, String word) {
+    final preset = ref.watch(
+      settingsProvider.select((settings) => settings.mobileToolbarPreset),
+    );
+    final eInkMode = ref.watch(
+      settingsProvider.select((settings) => settings.eInkMode),
+    );
+    final layout = readingToolbarLayout(
+      preset: preset,
+      largeScreen: app_utils.isLargeScreen(context),
+      eInkMode: eInkMode,
+    );
+    if (layout.overflowSharedActions) {
+      return [_buildOverflowMenu(context, word)];
+    }
+    if (layout.chatCopyInBottomBar) return const [];
+    return [
+      // A wide window has room for the word actions unless the chosen bottom
+      // bar preset already holds them.
+      if (!layout.barEntryActions) ...[
+        WordPronounceIconButton(word: word),
+        WordStarIconButton(word: word),
+      ],
+      _buildChatButton(context, word),
+      _buildCopyButton(context, word),
+      _buildInlineAIActions(word),
+    ];
+  }
+
+  Widget _buildChatButton(BuildContext context, String word) {
+    final l10n = AppLocalizations.of(context)!;
+    return IconButton(
+      tooltip: l10n.askAboutWord(word),
+      icon: const Icon(Icons.chat_bubble_outline),
+      onPressed: () =>
+          unawaited(context.push("/chat?word=${Uri.encodeComponent(word)}")),
+    );
+  }
+
+  Widget _buildCopyButton(BuildContext context, String word) {
+    return IconButton(
+      tooltip: AppLocalizations.of(context)!.copy,
+      icon: const Icon(Icons.copy),
+      onPressed: () => app_utils.addToClipboard(context, word),
+    );
+  }
+
+  Widget _buildInlineAIActions(String word) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: entryAIActionsVisible,
+      builder: (context, visible, _) => visible
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RefreshAIExplainIconButton(word: word),
+                EditAIExplainIconButton(word: word),
+              ],
+            )
+          : const SizedBox.shrink(),
+    );
+  }
+
+  Widget _buildOverflowMenu(BuildContext context, String word) {
+    final l10n = AppLocalizations.of(context)!;
+
+    PopupMenuItem<String> item(String value, IconData icon, String label) =>
+        PopupMenuItem<String>(
+          value: value,
+          child: Row(
+            children: [
+              Icon(icon, size: 18),
+              const SizedBox(width: 8),
+              Expanded(child: Text(label)),
+            ],
+          ),
+        );
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: entryAIActionsVisible,
+      builder: (context, aiVisible, _) => PopupMenuButton<String>(
+        tooltip: l10n.more,
+        icon: const Icon(Icons.more_vert, size: 20),
+        onSelected: (value) async {
+          switch (value) {
+            case "chat":
+              await context.push("/chat?word=${Uri.encodeComponent(word)}");
+              break;
+            case "copy":
+              app_utils.addToClipboard(context, word);
+              break;
+            case "ai_refresh":
+              refreshAIExplanation(ref, word);
+              break;
+            case "ai_edit":
+              editAIExplanation(context, ref, word);
+              break;
+          }
+        },
+        itemBuilder: (context) => [
+          if (aiVisible) ...[
+            item("ai_refresh", Icons.refresh, l10n.update),
+            item("ai_edit", Icons.edit, l10n.editAIExplanation),
+          ],
+          item("chat", Icons.chat_bubble_outline, l10n.askAboutWord(word)),
+          item("copy", Icons.copy, l10n.copy),
+        ],
+      ),
+    );
+  }
+
   Widget _buildJumpBar(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final preset = ref.watch(
+      settingsProvider.select((settings) => settings.mobileToolbarPreset),
+    );
+    final eInkMode = ref.watch(
+      settingsProvider.select((settings) => settings.eInkMode),
+    );
+    final word = _word ?? "";
+    final layout = readingToolbarLayout(
+      preset: preset,
+      largeScreen: app_utils.isLargeScreen(context),
+      eInkMode: eInkMode,
+    );
+    final showEntryActions = word.isNotEmpty && layout.barEntryActions;
+    final entryActions = <Widget>[
+      if (showEntryActions) WordStarIconButton(word: word),
+      if (showEntryActions && layout.showPronunciation)
+        WordPronounceIconButton(word: word),
+      // A narrow two-row bar has an empty upper row otherwise; the chat and
+      // copy actions belong there rather than in a needless overflow menu.
+      if (word.isNotEmpty && layout.chatCopyInBottomBar) ...[
+        _buildChatButton(context, word),
+        _buildCopyButton(context, word),
+      ],
+    ];
+
+    final pagingActions = <Widget>[
+      // E-ink readers need the screen paging buttons here too: the WebView
+      // pages a screen at a time, and the jump bar replaced the bar that
+      // normally carries them.
+      if (layout.showPaging) const PagingButton(screens: -1, compact: true),
+      if (layout.showPaging) const PagingButton(screens: 1, compact: true),
+    ];
+    final barActions = <Widget>[...entryActions, ...pagingActions];
+
     final maxValue = (_count - 1).toDouble();
-    if (maxValue <= 0) {
-      return const SizedBox.shrink();
-    }
+    final hasSlider = maxValue > 0;
+    if (!hasSlider && barActions.isEmpty) return const SizedBox.shrink();
+
     final sliderValue = (_previewIndex ?? _index).clamp(0, _count - 1);
     final previewIndex = _previewIndex;
+    final jumpControls = <Widget>[
+      if (hasSlider)
+        Expanded(
+          child: Slider(
+            value: sliderValue.toDouble(),
+            min: 0,
+            max: maxValue,
+            onChanged: (value) {
+              final index = value.round();
+              if (index != _previewIndex) {
+                unawaited(_startPreview(index));
+              }
+            },
+            onChangeEnd: (_) => unawaited(_commitPreview()),
+          ),
+        ),
+      if (hasSlider)
+        IconButton(
+          tooltip: l10n.jumpToEntry,
+          icon: const Icon(Icons.pin_outlined, size: 20),
+          onPressed: () => unawaited(_promptJump()),
+        ),
+    ];
+    final twoRows = hasSlider && layout.twoRows && barActions.isNotEmpty;
+    final compact = layout.compact;
+
     return Material(
       color: theme.colorScheme.surfaceContainer,
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // While the thumb is held the word under it is the only thing that
-            // says where the jump lands: the number itself means nothing.
-            if (previewIndex != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _previewWord ?? "",
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium,
+      child: IconButtonTheme(
+        data: IconButtonThemeData(
+          style: compact
+              ? IconButton.styleFrom(
+                  minimumSize: const Size(36, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                )
+              : null,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // While the thumb is held the word under it is the only thing
+              // that says where the jump lands: the number itself means
+              // nothing.
+              if (hasSlider && previewIndex != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _previewWord ?? "",
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      l10n.entryNumberLabel(previewIndex + 1),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      const SizedBox(width: 12),
+                      Text(
+                        l10n.entryNumberLabel(previewIndex + 1),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            Row(
-              children: [
-                Expanded(
-                  child: Slider(
-                    value: sliderValue.toDouble(),
-                    min: 0,
-                    max: maxValue,
-                    onChanged: (value) {
-                      final index = value.round();
-                      if (index != _previewIndex) {
-                        unawaited(_startPreview(index));
-                      }
-                    },
-                    onChangeEnd: (_) => unawaited(_commitPreview()),
+                    ],
                   ),
                 ),
-                IconButton(
-                  tooltip: l10n.jumpToEntry,
-                  icon: const Icon(Icons.pin_outlined, size: 20),
-                  onPressed: () => unawaited(_promptJump()),
-                ),
-              ],
-            ),
-          ],
+              if (twoRows)
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: barActions,
+                    ),
+                    Row(children: jumpControls),
+                  ],
+                )
+              else
+                Row(children: [...barActions, ...jumpControls]),
+            ],
+          ),
         ),
       ),
     );

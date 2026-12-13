@@ -16,6 +16,7 @@ import "package:ciyue/ui/core/word_display/paging_buttons.dart";
 import "package:ciyue/ui/core/word_display/panel_header.dart";
 import "package:ciyue/ui/core/word_display/utils.dart";
 import "package:ciyue/ui/pages/main/home/app_bar.dart" show GroupSelectorButton;
+import "package:ciyue/ui/pages/main/main.dart" show MainPage;
 import "package:ciyue/utils.dart" as app_utils;
 import "package:flutter/foundation.dart";
 import "package:material_ui/material_ui.dart";
@@ -30,6 +31,22 @@ class ExpansionWordDisplay extends ConsumerStatefulWidget {
   final bool showBackButton;
   final Widget? bottomNavigationBar;
 
+  /// Replaces the title search box without changing where it is drawn.
+  final Widget Function(BuildContext context)? searchBarBuilder;
+
+  /// Extra AppBar actions supplied by an embedded reader surface.
+  final List<Widget> appBarActions;
+
+  /// Lets the caller own the shared entry actions and browser history.
+  final bool customEntryActions;
+
+  /// Whether the AppBar shows "N / total" next to the pager arrows.
+  ///
+  /// Reading mode reads one dictionary in its own order, so the number is a
+  /// position rather than progress; it hides the counter and keeps it on the
+  /// jump bar only, matching the tab layout.
+  final bool showPagerCounter;
+
   /// True when this display is embedded in the desktop lookup popup: the
   /// same contract as the tab layout's popup flag — no title search box,
   /// no chat button, no AI buttons that would push a route.
@@ -43,6 +60,10 @@ class ExpansionWordDisplay extends ConsumerStatefulWidget {
     this.pagerInfo,
     this.showBackButton = true,
     this.bottomNavigationBar,
+    this.searchBarBuilder,
+    this.appBarActions = const [],
+    this.customEntryActions = false,
+    this.showPagerCounter = true,
     this.inLookupPopup = false,
   });
 
@@ -68,6 +89,8 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
     // The popup has its own search field above this display; a second box
     // here would send its picks to the main window's selection instead.
     if (widget.inLookupPopup) return null;
+    final custom = widget.searchBarBuilder?.call(context);
+    if (custom != null) return custom;
     return buildTitle(
       widget.word,
       settings,
@@ -86,6 +109,30 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
     } else if (GoRouter.maybeOf(context) != null) {
       context.go("/");
     }
+  }
+
+  /// The per-dictionary entry point. Each expanded dictionary knows its own
+  /// id, unlike the AppBar, where only `validDictIds.first` was available.
+  Widget? _buildReadFromHereButton(
+    BuildContext context,
+    int dictId,
+    Settings settings,
+  ) {
+    if (widget.customEntryActions ||
+        !settings.showReadFromHereButton ||
+        widget.inLookupPopup) {
+      return null;
+    }
+    return IconButton(
+      tooltip: AppLocalizations.of(context)!.readFromHere,
+      icon: const Icon(Icons.auto_stories_outlined, size: 20),
+      onPressed: () {
+        MainPage.openReading(dictId: dictId, word: widget.word);
+        // The button lives on a pushed entry page, so switching the home tab
+        // underneath is invisible until that page is popped.
+        if (context.canPop()) context.pop();
+      },
+    );
   }
 
   @override
@@ -172,6 +219,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
               title: dictManager.dicts[dictId]!.title,
               style: settings.panelHeaderStyle,
               alignment: settings.panelHeaderAlignment,
+              trailing: _buildReadFromHereButton(context, dictId, settings),
             );
           },
           // Lazy-load the WebView only when expanded; collapsed panels
@@ -197,6 +245,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
 
     final searchBar = _buildSearchBar(settings);
     final isDesktopScreen = app_utils.isLargeScreen(context);
+    final customActions = widget.customEntryActions;
 
     final locale = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
@@ -248,9 +297,14 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
                     )
                   : Text(widget.word, overflow: TextOverflow.ellipsis)),
         actions: [
-          if (settings.showSidebarIcon)
+          ...widget.appBarActions,
+          if (!customActions &&
+              settings.showSidebarIcon &&
+              widget.showBackButton)
             GroupSelectorButton(compact: !isDesktopScreen),
-          if (settings.searchBarInAppBar && widget.pagerInfo != null)
+          if (settings.searchBarInAppBar &&
+              widget.pagerInfo != null &&
+              widget.showPagerCounter)
             Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8.0),
@@ -274,7 +328,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
               onPressed: widget.pagerInfo!.onNext,
             ),
           ],
-          if (isDesktopScreen) ...[
+          if (!customActions && isDesktopScreen) ...[
             WordPronounceIconButton(word: widget.word),
             WordStarIconButton(word: widget.word),
             // The AI edit button pushes a route, which the popup has none
@@ -286,7 +340,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           ],
           // The chat button pushes "/chat?...": hidden in the popup, which
           // has no router to push onto.
-          if (!widget.inLookupPopup)
+          if (!customActions && !widget.inLookupPopup)
             IconButton(
               tooltip: locale.aiChat,
               icon: const Icon(Icons.chat_bubble_outline),
@@ -294,12 +348,15 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
                 "/chat?word=${Uri.encodeComponent(widget.word)}",
               ),
             ),
-          IconButton(
-            tooltip: locale.copy,
-            icon: const Icon(Icons.copy),
-            onPressed: () => app_utils.addToClipboard(context, widget.word),
-          ),
+          if (!customActions)
+            IconButton(
+              tooltip: locale.copy,
+              icon: const Icon(Icons.copy),
+              onPressed: () => app_utils.addToClipboard(context, widget.word),
+            ),
           // Far right of the bar, matching the tab layout's entry page.
+          // Reading mode needs these too: its jump bar pages entries, not the
+          // WebView screen.
           if (settings.eInkMode && isDesktopScreen) ...[
             const PagingButton(screens: -1),
             const PagingButton(screens: 1),

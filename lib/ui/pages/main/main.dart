@@ -66,6 +66,10 @@ class _HomeState extends ConsumerState<Home> {
   int? _readingDictId;
   String? _readingWord;
 
+  /// Bumped for every "read from here" / random-word request. The reading tab
+  /// stays mounted, so the same word requested twice must still reset it.
+  int _readingRequestId = 0;
+
   /// Where reading mode sits in the destinations. Kept in one place because
   /// the pages list, the destinations list and the mount-on-first-open rule
   /// all depend on it.
@@ -96,6 +100,7 @@ class _HomeState extends ConsumerState<Home> {
           ? ReadingPage(
               initialDictId: _readingDictId,
               initialWord: _readingWord,
+              requestId: _readingRequestId,
             )
           : const SizedBox.shrink(),
     ),
@@ -394,6 +399,7 @@ class _HomeState extends ConsumerState<Home> {
       setState(() {
         _readingDictId = dictId;
         _readingWord = word;
+        _readingRequestId++;
         _readingTabMounted = true;
         _currentIndex = _readingTabIndex;
       });
