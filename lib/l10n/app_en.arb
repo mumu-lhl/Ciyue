@@ -1166,6 +1166,8 @@
   },
   "noMatchingEntry": "No entry matches, including spelling variants",
   "@noMatchingEntry": {},
+  "noPrefixMatch": "No headword starts with this — press Enter to look up spelling variants",
+  "@noPrefixMatch": {},
   "chooseEntryToRead": "Choose an entry to read",
   "@chooseEntryToRead": {},
   "originalSpelling": "As written",

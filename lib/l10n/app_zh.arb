@@ -962,6 +962,8 @@
   "@entryNumberLabel": {},
   "noMatchingEntry": "没有匹配的词条（含拼写变体）",
   "@noMatchingEntry": {},
+  "noPrefixMatch": "没有以此开头的词条，回车可查找繁简/异体",
+  "@noPrefixMatch": {},
   "chooseEntryToRead": "选择要阅读的词条",
   "@chooseEntryToRead": {},
   "originalSpelling": "原文拼写",

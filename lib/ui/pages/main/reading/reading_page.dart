@@ -929,7 +929,10 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
             shrinkWrap: true,
             children: [
               if (candidates.isEmpty)
-                ListTile(title: Text(l10n.noMatchingEntry)),
+                // Nothing starts with what was typed, but a spelling variant
+                // may still exist: say so instead of answering "not found"
+                // before the reader has submitted.
+                ListTile(title: Text(l10n.noPrefixMatch)),
               for (final hit in candidates)
                 ListTile(
                   dense: true,

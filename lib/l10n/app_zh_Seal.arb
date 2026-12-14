@@ -1655,6 +1655,8 @@
   "@entryNumberLabel": {},
   "noMatchingEntry": "𿂯𾎋𿖙𿰃𾌀𾧿𾁗（𽎝𿭶𾓞𽤦𽯁）",
   "@noMatchingEntry": {},
+  "noPrefixMatch": "𿂯𾎋𿯛𽓀𿊵𾤼𾌀𾧿𾁗，𾇏𿪌𽷥�𾠼𿛢𽴟/𽟤𽯁",
+  "@noPrefixMatch": {},
   "chooseEntryToRead": "𽔐𿍛𽟯𿋔𽚝𾌀𾧿𾁗",
   "@chooseEntryToRead": {},
   "originalSpelling": "𿆆𾧆𿭶𾓞",

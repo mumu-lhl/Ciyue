@@ -1655,6 +1655,8 @@
   "@entryNumberLabel": {},
   "noMatchingEntry": "沒有匹配的詞條（含拼寫變體）",
   "@noMatchingEntry": {},
+  "noPrefixMatch": "沒有以此開頭的詞條，回車可查找繁簡/異體",
+  "@noPrefixMatch": {},
   "chooseEntryToRead": "選擇要閲讀的詞條",
   "@chooseEntryToRead": {},
   "originalSpelling": "原文拼寫",
