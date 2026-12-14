@@ -364,11 +364,19 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
             // Reading mode walks one dictionary, so it must not fan the entry
             // out over every dictionary of the group that happens to hold the
             // same word — that is what the tab bar and the stacked copies are.
+            //
+            // It also must not ask the lookup whether the entry may be drawn.
+            // Reading mode's word came out of this dictionary's own sequence,
+            // so it exists there by construction; while the group is still
+            // indexing — or when `dictionariesReady()` times out — the lookup
+            // comes back empty and the reader would be told a word it just
+            // read is "not found".
             final onlyDictId = widget.onlyDictId;
             if (onlyDictId != null) {
-              validDictIds = validDictIds
-                  .where((id) => id == onlyDictId)
-                  .toList(growable: false);
+              final loaded = ref.watch(dictManagerProvider).dicts;
+              validDictIds = loaded.containsKey(onlyDictId)
+                  ? <int>[onlyDictId]
+                  : const <int>[];
             }
             if (validDictIds.isEmpty && !showAIExplain) {
               final searchBar = _buildSearchBar(settings);
@@ -757,7 +765,10 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
             tooltip: locale.readFromHere,
             icon: const Icon(Icons.auto_stories_outlined, size: 20),
             onPressed: () {
-              MainPage.openReading(dictId: activeEntryDictId, word: _word);
+              MainPage.openReading(
+                dictId: activeEntryDictId,
+                word: storedHeadwordFor(ref, _word, activeEntryDictId!),
+              );
               // The button lives on a pushed entry page, so switching the
               // home tab underneath is invisible until that page is popped.
               if (context.canPop()) context.pop();

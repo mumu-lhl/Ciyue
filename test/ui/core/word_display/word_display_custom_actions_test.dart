@@ -145,6 +145,65 @@ void main() {
     );
   });
 
+  testWidgets("onlyDictId draws the entry even when the lookup is empty", (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final router = GoRouter(
+      initialLocation: "/word/arbeit",
+      routes: [
+        GoRoute(
+          path: "/word/:word",
+          builder: (context, state) => WordDisplay(
+            word: state.pathParameters["word"]!,
+            initialDictId: dictId,
+            onlyDictId: dictId,
+            showBackButton: false,
+            customEntryActions: true,
+          ),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          homeModelProvider.overrideWith((ref) => HomeModel()),
+          // The lookup came back empty — a group still indexing, or
+          // `dictionariesReady()` timing out. Reading mode's word came out of
+          // this dictionary's own sequence, so the entry must still be drawn.
+          validDictIdsProvider.overrideWith((ref, word) async => const []),
+          dictionaryLookupProvider.overrideWith(
+            (ref, word) async =>
+                const DictionaryLookupResult(entriesByDictionary: {}),
+          ),
+          wordContentProvider.overrideWith(
+            (ref, params) async => "<div>content</div>",
+          ),
+          openRecordsRepositoryProvider.overrideWithValue(
+            _FakeOpenRecordsRepository(),
+          ),
+        ],
+        child: MaterialApp.router(
+          routerConfig: router,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final l10n = await AppLocalizations.delegate.load(const Locale("en"));
+    expect(find.text(l10n.notFound), findsNothing);
+    // The single matched dictionary keeps its own header instead of a tab bar.
+    expect(find.text("dict $dictId"), findsOneWidget);
+  });
+
   testWidgets("expansion reading hides its pager counter", (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1.0;

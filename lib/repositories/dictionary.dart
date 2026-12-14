@@ -335,6 +335,14 @@ class Mdict implements LoadedDictionary, BrowsableDictionary {
   static const maxBatchSize = 50000;
   static const maxLoadingCount = 5000;
 
+  /// Whether [indexOf] may binary-search the headword sequence.
+  ///
+  /// True only once the on-disk `.cidx` was imported: it stores the normalised
+  /// keys in byte order. Without it — first open, or the cache file was
+  /// cleaned — `wordAt` returns the key block's own order, which follows
+  /// whatever the dictionary author wrote and is not necessarily sorted.
+  bool _sortedIndex = false;
+
   bool _isLoading = true;
   @override
   bool get isLoading => _isLoading;
@@ -617,7 +625,8 @@ class Mdict implements LoadedDictionary, BrowsableDictionary {
   }
 
   Future<void> initDictReaders() async {
-    if (!await hitCache(id, "mdx", reader)) {
+    _sortedIndex = await hitCache(id, "mdx", reader);
+    if (!_sortedIndex) {
       reader.setOnRecordBlockInfoRead(saveCache(id, "mdx", reader));
       await reader.initDict(readHeader: false);
     }
@@ -1064,18 +1073,28 @@ class Mdict implements LoadedDictionary, BrowsableDictionary {
     return _headwordAtOrNull(index);
   }
 
-  /// Position of [word] in this dictionary's reading order, first occurrence.
+  /// Position of the stored headword [word] in this dictionary's reading
+  /// order, first occurrence.
   ///
-  /// That order is the `.cidx` collation (normalised keys in UTF-8 byte order)
-  /// once the index is loaded, and the key block's own order otherwise; both
-  /// are sorted, so this binary-searches. A linear scan is not an option: with
-  /// a `.cidx` every probe decodes one key, and a million of them take far
-  /// longer than the reader would tolerate.
+  /// [word] must be a headword this dictionary actually stores. Resolving a
+  /// typed query to one is the caller's job (`resolveKeys`, or the headword a
+  /// lookup returned): a resolution hidden in here would turn "the caller
+  /// passed the wrong spelling" into a silent jump to a different entry
+  /// instead of the null that lets the reader say the word is not in this
+  /// dictionary's sequence.
+  ///
+  /// The order is the `.cidx` collation (normalised keys in UTF-8 byte order)
+  /// once that index is loaded, so it binary-searches.
   ///
   /// `String.compareTo` on the normalised keys differs from the on-disk UTF-8
   /// byte order only where astral characters meet BMP ones in
   /// U+E000..U+FFFF, so the landing position is verified in a window instead
   /// of trusted blindly.
+  ///
+  /// Without a `.cidx` the sequence is the key block's own order, which is
+  /// not sorted: bisecting it lands anywhere. That case scans instead, which
+  /// is cheap there because `wordAt` reads an in-memory array while no
+  /// `.cidx` is loaded, whereas with one it decodes a key per probe.
   @override
   Future<int?> indexOf(String word) async {
     await waitForLoading();
@@ -1084,6 +1103,21 @@ class Mdict implements LoadedDictionary, BrowsableDictionary {
     if (total <= 0) return null;
 
     final query = normalizeKey(word);
+
+    if (!_sortedIndex) {
+      int? normalizedMatch;
+      for (var i = 0; i < total; i++) {
+        final headword = _headwordAtOrNull(i);
+        if (headword == null) continue;
+        // The exact spelling wins over a normalisation-only match.
+        if (headword == word) return i;
+        if (normalizedMatch == null && normalizeKey(headword) == query) {
+          normalizedMatch = i;
+        }
+      }
+      return normalizedMatch;
+    }
+
     var lo = 0;
     var hi = total;
     while (lo < hi) {
@@ -1103,7 +1137,6 @@ class Mdict implements LoadedDictionary, BrowsableDictionary {
     for (var i = start; i < end; i++) {
       final headword = _headwordAtOrNull(i);
       if (headword == null) continue;
-      // The exact spelling wins over a normalisation-only match.
       if (headword == word) return i;
       if (normalizedMatch == null && normalizeKey(headword) == query) {
         normalizedMatch = i;

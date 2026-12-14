@@ -127,7 +127,10 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
       tooltip: AppLocalizations.of(context)!.readFromHere,
       icon: const Icon(Icons.auto_stories_outlined, size: 20),
       onPressed: () {
-        MainPage.openReading(dictId: dictId, word: widget.word);
+        MainPage.openReading(
+          dictId: dictId,
+          word: storedHeadwordFor(ref, widget.word, dictId),
+        );
         // The button lives on a pushed entry page, so switching the home tab
         // underneath is invisible until that page is popped.
         if (context.canPop()) context.pop();

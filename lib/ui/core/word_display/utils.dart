@@ -315,3 +315,23 @@ class _KeepAliveState extends State<KeepAliveWidget>
     return widget.child;
   }
 }
+
+/// The spelling [dictId] actually stores for [word].
+///
+/// Reading mode walks one dictionary's own sequence, so it has to be handed
+/// the headword that dictionary has — `Arbeit` for a typed `arbeit`,
+/// `アルバイト` for the entry that actually holds it — or the position cannot
+/// be found and the reader lands on entry 0 instead of the entry being looked
+/// at. The lookup already resolved it; the raw word is only a fallback for the
+/// frame before that lookup arrives.
+String storedHeadwordFor(WidgetRef ref, String word, int dictId) {
+  final entries = ref
+      .read(dictionaryLookupProvider(word))
+      .asData
+      ?.value
+      .entriesFor(dictId);
+  if (entries == null || entries.isEmpty) return word;
+  // `readExactEntries` keeps the candidate order, so the first header is the
+  // one drawn at the top of that dictionary's panel.
+  return entries.first.headword;
+}
