@@ -1,9 +1,9 @@
 import "dart:async";
 import "dart:math";
 
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
-import "package:ciyue/models/hunspell.dart";
 import "package:ciyue/repositories/dictionary.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/hunspell.dart";
@@ -141,7 +141,10 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
   String? _previewWord;
 
   String _query = "";
+
+  /// Prefix hits for [_query], filled while typing.
   List<String> _results = const [];
+
   bool _searching = false;
 
   int? _pendingDictId;
@@ -199,15 +202,31 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
       _loading = true;
       _error = null;
       _dictionary = selected;
+      // A search belongs to the dictionary it was made in.
+      _query = "";
+      _results = const [];
+      _searching = false;
     });
 
     try {
       await selected.waitForLoading();
       final count = await (selected as BrowsableDictionary).headwordCount();
       var index = 0;
+      String? missingWord;
       final pendingWord = _pendingWord;
       if (pendingWord != null && pendingWord.isNotEmpty) {
-        index = await _resolveIndex(selected, pendingWord);
+        final found = await _indexOf(selected, pendingWord);
+        if (found != null) {
+          index = found;
+        } else {
+          // The entry page handed over a word this dictionary does not hold
+          // in its sequence — another dictionary's tab, or a spelling that
+          // only exists as a redirect elsewhere. Entry 0 would look like a
+          // jump into a random place, so resume the stored position and say
+          // what happened.
+          missingWord = pendingWord;
+          index = await _restorePosition(selected, count);
+        }
       } else {
         index = await _restorePosition(selected, count);
       }
@@ -221,6 +240,7 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
         _word = word;
         _loading = false;
       });
+      if (missingWord != null) _notifyMissingWord(missingWord);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -230,6 +250,21 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
     }
   }
 
+  /// Tells the reader why the entry they asked for is not on screen.
+  ///
+  /// Deferred to after the frame: `_attach` runs from `initState`, where
+  /// showing a snack bar would mutate the tree mid-build.
+  void _notifyMissingWord(String word) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(l10n.noMatchingEntry)));
+    });
+  }
+
   /// The dictionaries reading mode may walk: the current group's, since only
   /// those are loaded. A dictionary outside the group would have to be loaded
   /// here, duplicating the manager's lifecycle, resource server and `.cidx`
@@ -237,10 +272,14 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
   /// one.
   List<LoadedDictionary> _browsableDictionaries() => browsableDictionaries();
 
-  Future<int> _resolveIndex(LoadedDictionary dict, String word) async {
-    final index = await (dict as BrowsableDictionary).indexOf(word);
-    return index ?? 0;
-  }
+  /// Where [word] sits in [dict]'s reading order, or null when the dictionary
+  /// does not store it as a headword.
+  ///
+  /// Callers hand over a stored spelling (a lookup's headword, a search hit),
+  /// so null means the word really is not in this sequence — not that a
+  /// resolution is missing.
+  Future<int?> _indexOf(LoadedDictionary dict, String word) =>
+      (dict as BrowsableDictionary).indexOf(word);
 
   /// Where the reader left off in [dict].
   ///
@@ -306,6 +345,11 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
       _word = word;
       _previewIndex = null;
       _previewWord = null;
+      // Whatever brought us here — a list tap, a jump, the slider, a swipe —
+      // the search that produced the list is over.
+      _query = "";
+      _results = const [];
+      _searching = false;
     });
     await _storePosition();
   }
@@ -439,21 +483,23 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
     await _goTo(value - 1);
   }
 
-  /// Prefix search inside the one dictionary, then a variant resolution on
-  /// submit so a traditional-spelling query still reaches a simplified
-  /// headword.
+  /// Prefix hits in this dictionary, then — on submit — the spellings it
+  /// actually stores for the query, including the ones the morphology engine
+  /// resolves.
   ///
   /// Prefix hits alone are what `search` can answer: `st:` variants map whole
   /// words, so they only appear after the morphology pass.
+  ///
+  /// Prefix hits in this dictionary, filled as the reader types.
+  ///
+  /// This is a jump list, not a search result page: it exists so the reader can
+  /// tap a neighbouring headword instead of typing it out. Anything longer
+  /// belongs in the lookup tab, which is the one that shows definitions.
   Future<void> _search(String query) async {
     final dict = _dictionary;
     final trimmed = query.trim();
     if (dict == null || trimmed.isEmpty) {
-      setState(() {
-        _query = trimmed;
-        _results = const [];
-        _searching = false;
-      });
+      _clearSearch();
       return;
     }
     setState(() {
@@ -463,55 +509,117 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
     final hits = await dict.search(trimmed, limit: 50);
     if (!mounted || _query != trimmed) return;
     setState(() {
-      _results = hits;
+      _results = _dedupe(hits);
       _searching = false;
     });
   }
 
-  /// Resolves [query] to the headwords this dictionary actually stores,
-  /// including the spelling variants the morphology engine knows.
+  /// Drops the result list and the query behind it.
+  ///
+  /// Every path that leaves a search behind calls this: changing the
+  /// dictionary, stepping to another entry, or picking one from the list. The
+  /// list is drawn on top of the entry, so it must not outlive the search that
+  /// opened it.
+  void _clearSearch() {
+    if (_query.isEmpty && _results.isEmpty) return;
+    setState(() {
+      _query = "";
+      _results = const [];
+      _searching = false;
+    });
+  }
+
+  /// Turns the typed query into a position and goes there.
+  ///
+  /// Exact spelling first, which is the whole answer for a Latin-script query;
+  /// then the spellings Hunspell resolves, which is how a typed 闲适 reaches
+  /// 閒適; then the first prefix hit. Nothing is listed — the reader asked for
+  /// one place to read, not for alternatives.
   Future<void> _submitSearch() async {
     final dict = _dictionary;
     final query = _query.trim();
     if (dict == null || query.isEmpty) return;
-    final settings = ref.read(settingsProvider);
-    final stems = <String>[];
-    if (settings.enableHunspellMorphology) {
-      final exact = await dict.resolveExactKey(query);
-      final wantsStems =
-          settings.hunspellLookupMode == HunspellLookupMode.supplement ||
-          exact == null;
-      if (wantsStems) {
-        try {
-          stems.addAll(await hunspellManager.stems(query));
-        } catch (_) {
-          // Morphology is an optional aid.
-        }
-      }
-    }
-    // `resolveKeys` only resolves spellings — it reads no entry bodies, which
-    // matters because the picker shows the words, not their text.
-    final resolved = await dict.resolveKeys([query, ...stems]);
-    final headwords = <String>[];
-    for (final headword in resolved.values) {
-      if (!headwords.contains(headword)) headwords.add(headword);
-    }
-    if (!mounted) return;
-    if (headwords.isEmpty) {
+    // Submitting can read the morphology engine and the dictionary index, so
+    // it runs with the same spinner the typing path shows. It also must not
+    // fail silently: the callers are `onSubmitted` and an icon button, both
+    // fire-and-forget, and an exception there would leave the key looking
+    // like it does nothing.
+    setState(() => _searching = true);
+    try {
+      await _resolveAndShow(dict, query);
+    } catch (e, stackTrace) {
+      talker.error("reading: resolving '$query' failed: $e", e, stackTrace);
+      if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.noMatchingEntry)));
-      return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.errorDetails(e.toString()))));
+    } finally {
+      if (mounted && _searching) setState(() => _searching = false);
     }
-    if (headwords.length == 1) {
-      await _goTo(await _resolveIndex(dict, headwords.first));
-      return;
-    }
-    final chosen = await _pickHeadword(headwords);
-    if (chosen == null || !mounted) return;
-    await _goTo(await _resolveIndex(dict, chosen));
   }
 
+  /// The submit body, split out so [_submitSearch] can own the spinner and
+  /// the error path.
+  Future<void> _resolveAndShow(LoadedDictionary dict, String query) async {
+    // The dictionary stores what was typed, so submitting means "go there".
+    // This is the whole answer for a Latin-script query.
+    final exact = await dict.resolveExactKey(query);
+    if (exact != null && await _goToHeadword(dict, exact)) return;
+
+    // The one thing a plain spelling cannot cover is the simplified /
+    // traditional pair: Ciyue feeds those through Hunspell, so a typed 闲适
+    // still reaches 閒適.
+    final settings = ref.read(settingsProvider);
+    if (settings.enableHunspellMorphology) {
+      final variants = await _resolveVariants(dict, query);
+      if (variants.length == 1) {
+        if (await _goToHeadword(dict, variants.first)) return;
+      } else if (variants.length > 1) {
+        // One spelling can stand for several headwords — 发 is the simplified
+        // form of both 發 and 髪 — so which page to open is the reader's
+        // call. Drop the prefix list first: it would sit underneath the
+        // picker, which is the two-view problem this search used to have.
+        _clearSearch();
+        final chosen = await _pickHeadword(variants);
+        if (chosen == null || !mounted) return;
+        if (await _goToHeadword(dict, chosen)) return;
+      }
+    }
+
+    // Nothing stored under that spelling, but the prefix list still holds real
+    // headwords: take its first row rather than answering with a notification
+    // only.
+    if (_results.isNotEmpty && await _goToHeadword(dict, _results.first)) {
+      return;
+    }
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l10n.noMatchingEntry)));
+  }
+
+  /// The spellings [query] resolves to in this dictionary, typed spelling
+  /// first.
+  ///
+  /// Morphology is an optional aid: a missing or broken Hunspell install must
+  /// not make the submit key look dead, so failures answer with no variants and
+  /// leave the rest of the lookup in charge.
+  Future<List<String>> _resolveVariants(
+    LoadedDictionary dict,
+    String query,
+  ) async {
+    try {
+      final stems = await hunspellManager.stems(query);
+      final resolved = await dict.resolveKeys([query, ...stems]);
+      return _dedupe(resolved.values);
+    } catch (e, stackTrace) {
+      talker.error("reading: resolving '$query' failed: $e", e, stackTrace);
+      return const [];
+    }
+  }
+
+  /// Asks which of several spellings of one word to open.
   Future<String?> _pickHeadword(List<String> headwords) {
     final l10n = AppLocalizations.of(context)!;
     return showModalBottomSheet<String>(
@@ -536,6 +644,7 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
                   for (var i = 0; i < headwords.length; i++)
                     ListTile(
                       title: Text(headwords[i]),
+                      // The typed spelling is listed first by `resolveKeys`.
                       subtitle: i == 0 ? Text(l10n.originalSpelling) : null,
                       onTap: () => Navigator.of(context).pop(headwords[i]),
                     ),
@@ -547,6 +656,25 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
         ),
       ),
     );
+  }
+
+  /// Jumps to [headword] when this dictionary stores it, and reports whether it
+  /// did.
+  Future<bool> _goToHeadword(LoadedDictionary dict, String headword) async {
+    final index = await _indexOf(dict, headword);
+    if (index == null) return false;
+    await _goTo(index);
+    return true;
+  }
+
+  /// First-occurrence order, without the repeats `search`/`resolveKeys` can
+  /// produce for one spelling.
+  List<String> _dedupe(Iterable<String> words) {
+    final seen = <String>{};
+    return [
+      for (final word in words)
+        if (seen.add(word)) word,
+    ];
   }
 
   /// Opens a word linked from the entry on screen without moving the reading
@@ -670,14 +798,26 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             )
-          else if (_query.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.close, size: 18),
-              onPressed: () {
-                FocusScope.of(context).unfocus();
-                unawaited(_search(""));
-              },
-            ),
+          else ...[
+            // Enter reaches `_submitSearch` only once the input method has
+            // finished composing. A Japanese IME keeps the key for itself —
+            // mozc answers the second Enter too — so the same action needs a
+            // pointer target to stay reachable at all.
+            if (_query.isNotEmpty)
+              IconButton(
+                tooltip: l10n.confirm,
+                icon: const Icon(Icons.keyboard_return, size: 18),
+                onPressed: () => unawaited(_submitSearch()),
+              ),
+            if (_query.isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () {
+                  FocusScope.of(context).unfocus();
+                  _clearSearch();
+                },
+              ),
+          ],
         ],
         onChanged: (value) => unawaited(_search(value)),
         onSubmitted: (_) => unawaited(_submitSearch()),
@@ -774,6 +914,8 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
 
   Widget _buildResultOverlay(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    final candidates = _results;
     return Positioned(
       top: kToolbarHeight,
       left: 0,
@@ -786,17 +928,14 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
           child: ListView(
             shrinkWrap: true,
             children: [
-              if (_results.isEmpty)
-                ListTile(
-                  title: Text(AppLocalizations.of(context)!.noMatchingEntry),
-                ),
-              for (final hit in _results)
+              if (candidates.isEmpty)
+                ListTile(title: Text(l10n.noMatchingEntry)),
+              for (final hit in candidates)
                 ListTile(
                   dense: true,
                   title: Text(hit),
                   onTap: () {
                     FocusScope.of(context).unfocus();
-                    unawaited(_search(""));
                     unawaited(_jumpToWord(hit));
                   },
                 ),
