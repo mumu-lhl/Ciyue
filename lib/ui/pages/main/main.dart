@@ -101,6 +101,7 @@ class _HomeState extends ConsumerState<Home> {
               initialDictId: _readingDictId,
               initialWord: _readingWord,
               requestId: _readingRequestId,
+              active: _currentIndex == 3,
             )
           : const SizedBox.shrink(),
     ),

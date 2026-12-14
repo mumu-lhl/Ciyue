@@ -29,6 +29,10 @@ String keyBridgeScript() {
   // forwarded as the same key without its modifier.
   var shortcuts = [
     ['Escape', false, false, false, false],
+    // Reading mode's jump dialog. The bare arrows are left to the WebView: the
+    // reading page watches the raw key stream for those instead, so a lookup
+    // entry keeps its own sideways scrolling.
+    ['KeyG', true, false, false, false],
     ['KeyF', true, false, false, false],
     ['KeyB', true, false, false, false],
     ['KeyT', true, false, false, false],

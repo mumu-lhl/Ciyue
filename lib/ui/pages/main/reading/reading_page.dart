@@ -9,6 +9,7 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/hunspell.dart";
 import "package:ciyue/services/reading.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/ui/core/focus_helpers.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
@@ -16,6 +17,7 @@ import "package:ciyue/ui/core/word_display/paging_buttons.dart";
 import "package:ciyue/ui/core/word_display/webview_helpers.dart";
 import "package:ciyue/ui/core/word_display/word_display.dart";
 import "package:ciyue/utils.dart" as app_utils;
+import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:go_router/go_router.dart";
 import "package:material_ui/material_ui.dart";
@@ -71,6 +73,19 @@ int? parseEntryNumber(String raw, int count) {
   return value;
 }
 
+/// Desktop key bindings for reading mode.
+///
+/// Arrows walk the dictionary, which is the only way to read without aiming at
+/// the AppBar; `Ctrl+G` and `Ctrl+F` reach the two controls that otherwise need
+/// the mouse. Page-wise scrolling is left to the WebView itself.
+Map<SingleActivator, VoidCallback> readingShortcuts({
+  required VoidCallback jump,
+  required VoidCallback focusSearch,
+}) => {
+  const SingleActivator(LogicalKeyboardKey.keyG, control: true): jump,
+  const SingleActivator(LogicalKeyboardKey.keyF, control: true): focusSearch,
+};
+
 /// Which neighbouring entry a horizontal drag turns to: 1 forward, -1 back,
 /// 0 for a drag too small to be a page turn.
 ///
@@ -112,11 +127,20 @@ class ReadingPage extends ConsumerStatefulWidget {
   /// twice still resets a tab that stays mounted.
   final int requestId;
 
+  /// Whether this tab is the one on screen.
+  ///
+  /// The tab stays mounted after the reader switches away, and the key bridge
+  /// dispatches to whichever table is registered — so the table has to come
+  /// down while another tab is in front, or the arrows would turn entries of a
+  /// page nobody is looking at.
+  final bool active;
+
   const ReadingPage({
     super.key,
     this.initialDictId,
     this.initialWord,
     this.requestId = 0,
+    this.active = true,
   });
 
   @override
@@ -140,6 +164,10 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
   int? _previewIndex;
   String? _previewWord;
 
+  /// The newest preview position asked for. Older reads that finish later are
+  /// ignored, so the label follows the thumb instead of the future queue.
+  int? _previewRequest;
+
   String _query = "";
 
   /// Prefix hits for [_query], filled while typing.
@@ -154,12 +182,57 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
   /// every drag start so a cancelled drag cannot leak into the next one.
   double _swipeDistance = 0;
 
+  /// The in-dictionary search field, so the desktop shortcut can focus it.
+  final FocusNode _searchFocusNode = FocusNode();
+
   @override
   void initState() {
     super.initState();
     _pendingDictId = widget.initialDictId;
     _pendingWord = widget.initialWord;
+    HardwareKeyboard.instance.addHandler(_handleKey);
     unawaited(_attach());
+  }
+
+  /// The reading tab's keys, taken from the raw stream.
+  ///
+  /// The shell keeps every tab mounted and clears the focus on a tab switch, so
+  /// a focus-based `CallbackShortcuts` binding only worked while focus happened
+  /// to sit in this subtree — clicking an AppBar button was enough to lose it.
+  /// The wordbook watches the raw stream for the same reason.
+  ///
+  /// While a platform view holds the focus (Android) Flutter never sees the
+  /// key: the entry WebView's bridge replays it into [readingShortcutBindings],
+  /// which is why the table still exists.
+  bool _handleKey(KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
+    if (!mounted || !widget.active) return false;
+    // A pushed word page or a dialog sits above this route.
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+
+    final keyboard = HardwareKeyboard.instance;
+    final key = event.logicalKey;
+    final noAltOrMeta = !keyboard.isAltPressed && !keyboard.isMetaPressed;
+    if (keyboard.isControlPressed) {
+      if (!noAltOrMeta || keyboard.isShiftPressed) return false;
+      if (key == LogicalKeyboardKey.keyG) {
+        unawaited(_promptJump());
+        return true;
+      }
+      if (key == LogicalKeyboardKey.keyF) {
+        _focusSearch();
+        return true;
+      }
+      return false;
+    }
+
+    if (!noAltOrMeta || keyboard.isShiftPressed) return false;
+    final forward = key == LogicalKeyboardKey.arrowRight;
+    if (!forward && key != LogicalKeyboardKey.arrowLeft) return false;
+    // Left/right inside the search box move the caret.
+    if (_searchFocusNode.hasFocus) return false;
+    unawaited(_step(forward ? 1 : -1));
+    return true;
   }
 
   @override
@@ -174,6 +247,26 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
       _pendingWord = widget.initialWord;
       unawaited(_attach());
     }
+  }
+
+  /// Moves the focus into the in-dictionary search box.
+  ///
+  /// The lookup page solved the same problem this way: a plain
+  /// `requestFocus` is undone by the text field's dismiss intent and by the
+  /// entry's platform view, so the focus is asked for after the frame, once
+  /// whatever holds it has been dropped.
+  void _focusSearch() {
+    if (!mounted || !widget.active) return;
+    focusNodeAfterFrame(_searchFocusNode);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKey);
+    // The bridge would otherwise replay keys into a disposed page.
+    readingShortcutBindings = null;
+    _searchFocusNode.dispose();
+    super.dispose();
   }
 
   /// Picks the dictionary, then the starting position.
@@ -427,21 +520,29 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
   Future<void> _startPreview(int index) async {
     final dict = _dictionary;
     if (dict == null) return;
+    _previewRequest = index;
     final word = await (dict as BrowsableDictionary).headwordAt(index);
-    if (!mounted) return;
+    // A newer drag position arrived while this read was in flight; that one
+    // owns the label.
+    if (!mounted || _previewRequest != index) return;
     setState(() {
       _previewIndex = index;
       _previewWord = word;
     });
   }
 
-  Future<void> _commitPreview() async {
-    final index = _previewIndex;
+  /// Lands on [index], the position the thumb was released at.
+  ///
+  /// Takes the index instead of reading the preview state: the newest preview
+  /// read may still be in flight when the thumb is released, and that state
+  /// would then point at the previous position.
+  Future<void> _commitPreview(int index) async {
     setState(() {
       _previewIndex = null;
       _previewWord = null;
+      _previewRequest = null;
     });
-    if (index != null) await _goTo(index);
+    await _goTo(index);
   }
 
   Future<void> _promptJump() async {
@@ -787,6 +888,7 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
       child: SearchBar(
         elevation: const WidgetStatePropertyAll(0),
         hintText: l10n.searchInThisDictionary,
+        focusNode: _searchFocusNode,
         leading: const Icon(Icons.search, size: 20),
         trailing: [
           if (_searching)
@@ -829,6 +931,11 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final tabs = dictManager.dictIds.length;
+    // While a group switch runs, the dictionaries are cleared and reloaded, so
+    // the picker would list stale titles and land on another dictionary.
+    final switchingGroup = ref.watch(
+      dictManagerModelProvider.select((model) => model.isSwitchingGroup),
+    );
 
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
@@ -860,7 +967,7 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
     final hasPrevious = _index > 0;
     final hasNext = _index < _count - 1;
 
-    return WordNavigationScope(
+    final content = WordNavigationScope(
       onOpenWord: _previewLinkedWord,
       // The entry's WebView only claims vertical drags and the long press that
       // starts a text selection, so a horizontal drag is free to be a page
@@ -892,7 +999,9 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
                   IconButton(
                     tooltip: _dictionary!.title,
                     icon: const Icon(Icons.menu_book_outlined, size: 20),
-                    onPressed: () => unawaited(_pickDictionary()),
+                    onPressed: switchingGroup
+                        ? null
+                        : () => unawaited(_pickDictionary()),
                   ),
                 IconButton(
                   tooltip: l10n.randomWord,
@@ -910,6 +1019,22 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
         ),
       ),
     );
+
+    // Keyboard support is not desktop-only: a tablet or phone with a physical
+    // keyboard, and Waydroid, can drive the reader the same way. The WebView
+    // already handles scrolling keys itself, so page-wise scrolling is not
+    // bound here.
+    // While the entry holds the native focus (Android, and platform views in
+    // general) Flutter never sees the key: the WebView's key bridge replays it
+    // and looks this table up first. Registered only while this tab is in
+    // front, since the tab itself stays mounted.
+    readingShortcutBindings = widget.active
+        ? readingShortcuts(
+            jump: () => unawaited(_promptJump()),
+            focusSearch: _focusSearch,
+          )
+        : null;
+    return content;
   }
 
   Widget _buildResultOverlay(BuildContext context) {
@@ -1125,7 +1250,7 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
                 unawaited(_startPreview(index));
               }
             },
-            onChangeEnd: (_) => unawaited(_commitPreview()),
+            onChangeEnd: (value) => unawaited(_commitPreview(value.round())),
           ),
         ),
       if (hasSlider)

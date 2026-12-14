@@ -436,6 +436,17 @@ void _registerKeyBridgeHandler(
 void _dispatchShortcut(WidgetRef ref, BuildContext context, String payload) {
   final activator = bridgeShortcutActivator(payload);
   if (activator == null) return;
+  // The reading tab registers its own table while it is on screen. Its arrows
+  // and Ctrl+G must not reach the home page's table, where the same keys mean
+  // something else (or nothing at all).
+  final reading = readingShortcutBindings;
+  if (reading != null) {
+    final action = shortcutActionFor(reading, activator);
+    if (action != null) {
+      action();
+      return;
+    }
+  }
   shortcutDispatcher.dispatch(
     homeShortcutBindings(ref, context, forBridge: true),
     activator,
