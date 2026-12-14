@@ -1285,7 +1285,7 @@
   "@openInLookupPage": {},
   "skipAliasEntries": "跳過別名條目",
   "@skipAliasEntries": {},
-  "skipAliasEntriesDescription": "閱讀時跳過正文只是重定向到其他詞頭的條目。詞尾帶羅馬字索引的詞典開啟後體驗好很多。",
+  "skipAliasEntriesDescription": "閱讀時跳過正文只是重定向到其他詞頭的條目。索引中同時存在漢字及其讀音條目的詞典，開啟後體驗好很多。",
   "@skipAliasEntriesDescription": {},
   "showReadFromHereButton": "在詞條上顯示“從這本開始讀”",
   "@showReadFromHereButton": {}

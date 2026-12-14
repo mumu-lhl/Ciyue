@@ -1176,7 +1176,7 @@
   "@openInLookupPage": {},
   "skipAliasEntries": "Skip alias entries",
   "@skipAliasEntries": {},
-  "skipAliasEntriesDescription": "In reading mode, skip entries whose content is only a redirect to another headword. Dictionaries that end with a romanisation index read much better with this on.",
+  "skipAliasEntriesDescription": "In reading mode, skip entries whose main content is merely a redirect to another headword. For dictionaries that include both Chinese characters and their pronunciation entries in the index, enabling this option greatly improves the experience.",
   "@skipAliasEntriesDescription": {},
   "showReadFromHereButton": "Show \"Read from here\" on entries",
   "@showReadFromHereButton": {},

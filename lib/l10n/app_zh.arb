@@ -972,7 +972,7 @@
   "@openInLookupPage": {},
   "skipAliasEntries": "跳过别名条目",
   "@skipAliasEntries": {},
-  "skipAliasEntriesDescription": "阅读时跳过正文只是重定向到其他词头的条目。词尾带罗马字索引的词典开启后体验好很多。",
+  "skipAliasEntriesDescription": "阅读时跳过正文只是重定向到其他词头的条目。索引中同时存在汉字及其读音条目的词典，开启后体验好很多。",
   "@skipAliasEntriesDescription": {},
   "showReadFromHereButton": "在词条上显示“从这本开始读”",
   "@showReadFromHereButton": {},
