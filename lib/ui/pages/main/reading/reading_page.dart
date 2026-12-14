@@ -71,6 +71,24 @@ int? parseEntryNumber(String raw, int count) {
   return value;
 }
 
+/// Which neighbouring entry a horizontal drag turns to: 1 forward, -1 back,
+/// 0 for a drag too small to be a page turn.
+///
+/// A flick is judged by its velocity, so a short but fast swipe still turns
+/// the page; a slow drag has no meaningful velocity and is judged by the
+/// distance travelled. Left is forward, right is back, matching the direction
+/// the gesture moves the page in a left-to-right book.
+int readingSwipeStep({
+  required double distance,
+  required double velocity,
+  double flipVelocity = 250,
+  double flipDistance = 64,
+}) {
+  final flicked = velocity.abs() >= flipVelocity;
+  if (!flicked && distance.abs() < flipDistance) return 0;
+  return (flicked ? velocity : distance) < 0 ? 1 : -1;
+}
+
 /// Sequential reading of one dictionary.
 ///
 /// The order is whatever the format stores — MDX's key order, StarDict's
@@ -128,6 +146,10 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
 
   int? _pendingDictId;
   String? _pendingWord;
+
+  /// Horizontal travel of the drag in progress, in logical pixels. Reset on
+  /// every drag start so a cancelled drag cannot leak into the next one.
+  double _swipeDistance = 0;
 
   @override
   void initState() {
@@ -323,6 +345,26 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
       await _goTo(next);
       return;
     }
+  }
+
+  void _startSwipe(DragStartDetails _) {
+    _swipeDistance = 0;
+  }
+
+  void _updateSwipe(DragUpdateDetails details) {
+    _swipeDistance += details.primaryDelta ?? 0;
+  }
+
+  /// A swipe is one entry, the same walk as the previous/next buttons: the
+  /// dictionary's own order, not a jump to a neighbouring headword by spelling.
+  void _endSwipe(DragEndDetails details) {
+    final step = readingSwipeStep(
+      distance: _swipeDistance,
+      velocity: details.primaryVelocity ?? 0,
+    );
+    _swipeDistance = 0;
+    if (step == 0) return;
+    unawaited(_step(step));
   }
 
   Future<void> _openRandom() async {
@@ -680,42 +722,52 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
 
     return WordNavigationScope(
       onOpenWord: _previewLinkedWord,
-      child: Stack(
-        children: [
-          WordDisplay(
-            key: ValueKey("reading_${_dictionary!.id}"),
-            word: word,
-            initialDictId: _dictionary!.id,
-            onlyDictId: _dictionary!.id,
-            showBackButton: false,
-            syncSelectionOnOpen: false,
-            searchBarBuilder: _buildSearchBar,
-            pagerInfo: WordPagerInfo(
-              currentIndex: _index,
-              totalCount: _count,
-              onPrevious: hasPrevious ? () => unawaited(_step(-1)) : null,
-              onNext: hasNext ? () => unawaited(_step(1)) : null,
-            ),
-            appBarActions: [
-              if (tabs > 1)
-                IconButton(
-                  tooltip: _dictionary!.title,
-                  icon: const Icon(Icons.menu_book_outlined, size: 20),
-                  onPressed: () => unawaited(_pickDictionary()),
-                ),
-              IconButton(
-                tooltip: l10n.randomWord,
-                icon: const Icon(Icons.shuffle, size: 20),
-                onPressed: () => unawaited(_openRandom()),
+      // The entry's WebView only claims vertical drags and the long press that
+      // starts a text selection, so a horizontal drag is free to be a page
+      // turn here — the same hand-off the dictionary tabs rely on in lookup.
+      // Dragging over the jump bar is not affected: the slider sits deeper in
+      // the tree and wins the gesture arena.
+      child: GestureDetector(
+        onHorizontalDragStart: _startSwipe,
+        onHorizontalDragUpdate: _updateSwipe,
+        onHorizontalDragEnd: _endSwipe,
+        child: Stack(
+          children: [
+            WordDisplay(
+              key: ValueKey("reading_${_dictionary!.id}"),
+              word: word,
+              initialDictId: _dictionary!.id,
+              onlyDictId: _dictionary!.id,
+              showBackButton: false,
+              syncSelectionOnOpen: false,
+              searchBarBuilder: _buildSearchBar,
+              pagerInfo: WordPagerInfo(
+                currentIndex: _index,
+                totalCount: _count,
+                onPrevious: hasPrevious ? () => unawaited(_step(-1)) : null,
+                onNext: hasNext ? () => unawaited(_step(1)) : null,
               ),
-              ..._buildSharedAppBarActions(context, word),
-            ],
-            customEntryActions: true,
-            bottomNavigationBar: _buildJumpBar(context),
-          ),
-          if (_results.isNotEmpty || _query.isNotEmpty)
-            _buildResultOverlay(context),
-        ],
+              appBarActions: [
+                if (tabs > 1)
+                  IconButton(
+                    tooltip: _dictionary!.title,
+                    icon: const Icon(Icons.menu_book_outlined, size: 20),
+                    onPressed: () => unawaited(_pickDictionary()),
+                  ),
+                IconButton(
+                  tooltip: l10n.randomWord,
+                  icon: const Icon(Icons.shuffle, size: 20),
+                  onPressed: () => unawaited(_openRandom()),
+                ),
+                ..._buildSharedAppBarActions(context, word),
+              ],
+              customEntryActions: true,
+              bottomNavigationBar: _buildJumpBar(context),
+            ),
+            if (_results.isNotEmpty || _query.isNotEmpty)
+              _buildResultOverlay(context),
+          ],
+        ),
       ),
     );
   }
