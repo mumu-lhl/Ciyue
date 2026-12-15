@@ -1,9 +1,13 @@
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/repositories/dictionary.dart";
 import "package:ciyue/services/dictionary_lookup.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:shared_preferences/shared_preferences.dart";
+import "package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart";
+import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
 
 class _FakeDict extends Mdict {
   _FakeDict(this.label) : super(path: "unused");
@@ -19,6 +23,19 @@ class _FakeDict extends Mdict {
 
 void main() {
   const params = (word: "Home", dictId: 1);
+
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  // The content provider now also watches the settings that shape a lookup, so
+  // the settings object has to be constructible here — it reads its values from
+  // `prefs` as soon as it is created.
+  setUpAll(() async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    );
+  });
 
   setUp(() {
     dictManager.dicts.clear();
