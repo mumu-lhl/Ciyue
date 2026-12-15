@@ -4,7 +4,7 @@ Ciyue's shortcuts follow the conventions of [GoldenDict-ng](https://github.com/x
 
 Most of them also trigger on Android when the focus is where it needs to be. Still, the Android devices that actually use a keyboard are few — usually only UMPCs like the GPD Win Max or OneXPlayer running Waydroid, and some Android tablets and phones with a built-in keyboard. A touchscreen UMPC can run both the desktop build and the Android build inside Waydroid at the same time.
 
-Reading mode is the exception to the focus rule: its keys are read from the native key stream, so they work wherever the focus happens to be (see [Reading mode](#reading-mode)).
+Reading mode is the exception to the focus rule: its keys are read from the native key stream, so they work wherever the focus happens to be (see [Reading mode](/guide/reading-mode)).
 
 ## Two levels
 
@@ -174,6 +174,6 @@ In the **Expansion** style there are no dictionary tabs, so that action falls ba
 - The group and dictionary tab shortcuts only act while an entry is on screen.
 - On a keyboard where the window manager takes `Alt`+a number, the dictionary tabs cannot be reached that way.
 - `Ctrl`+`PgUp` and `Ctrl`+`PgDn` change the word tab, while `Alt`+`PgUp` and `Alt`+`PgDn` change the dictionary tab; the same keys without a modifier scroll the entry in the expansion layout.
-- Shortcuts with a modifier also fire while the entry's native WebView holds the focus, regardless of which control is focused. Bare `PgUp` / `PgDn` still belong to the entry's scrolling and to text fields; reading mode's bare `←` / `→` are the other exception (see [Reading mode](#reading-mode)).
+- Shortcuts with a modifier also fire while the entry's native WebView holds the focus, regardless of which control is focused. Bare `PgUp` / `PgDn` still belong to the entry's scrolling and to text fields; reading mode's bare `←` / `→` are the other exception (see [Reading mode](/guide/reading-mode)).
 - History navigation uses only `Alt`+`↑` / `↓`: macOS Mission Control takes `Ctrl`+`↑` / `↓`, while window tiling on KDE, GNOME and Windows takes `Super` / `Win`+`↑` / `↓`. `Alt` is the pair every mainstream desktop leaves free. Inside a macOS text field `Option`+`↑` / `↓` moves to the paragraph start / end, so Ciyue yields to the field while it has the focus.
 - On the desktop layout the arrow keys move the keyboard focus between controls; `Enter` or `Space` activates the focused one. While the left column shows a headword list, `↑` / `↓` walk that list instead.
