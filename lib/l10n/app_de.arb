@@ -1819,6 +1819,7 @@
   "jumpToEntry": "Zu Eintragsnummer gehen",
   "entryNumberLabel": "Eintrag {index}",
   "noMatchingEntry": "Kein passender Eintrag, einschließlich Schreibvarianten",
+  "noPrefixMatch": "Kein Stichwort beginnt damit — drücken Sie Enter, um nach Schreibvarianten zu suchen",
   "chooseEntryToRead": "Wählen Sie einen Eintrag zum Lesen aus",
   "originalSpelling": "Wie geschrieben",
   "readFromHere": "Ab hier lesen",
