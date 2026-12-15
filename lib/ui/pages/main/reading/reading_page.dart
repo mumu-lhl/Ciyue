@@ -148,11 +148,6 @@ class ReadingPage extends ConsumerStatefulWidget {
 }
 
 class _ReadingPageState extends ConsumerState<ReadingPage> {
-  /// Width of the window `_restorePosition` scans when the stored index no
-  /// longer holds the stored word (the MDX order changes between sessions
-  /// once `.cidx` is written).
-  static const _restoreWindow = 200;
-
   LoadedDictionary? _dictionary;
   int _count = 0;
   int _index = 0;
@@ -376,10 +371,14 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
 
   /// Where the reader left off in [dict].
   ///
-  /// The stored index cannot be trusted on its own: MDX walks the key block
-  /// until `.cidx` exists and the sorted index after, so the same number can
-  /// land on a different word. Validate, then look around, then fall back to
-  /// the first occurrence of the word.
+  /// The stored number only means something under the same `.cidx`: MDX walks
+  /// the key block until that index exists and the sorted sequence after, and
+  /// the cache can be cleared at any time. When the number lands on the stored
+  /// word the two still agree, and the number is the better answer — it also
+  /// tells two entries that share a headword apart. Otherwise the word is the
+  /// only stable part, so it is resolved directly; scanning a window around the
+  /// number was useless once the sequence changed, because the word can be tens
+  /// of thousands of entries away.
   Future<int> _restorePosition(LoadedDictionary dict, int count) async {
     if (count <= 0) return 0;
     final stored = await _readStoredPosition(dict.id);
@@ -389,12 +388,6 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
     final (storedIndex, storedWord) = stored;
     final clamped = storedIndex.clamp(0, count - 1);
     if (await browsable.headwordAt(clamped) == storedWord) return clamped;
-
-    final start = (clamped - _restoreWindow).clamp(0, count);
-    final end = (clamped + _restoreWindow).clamp(0, count);
-    for (var i = start; i < end; i++) {
-      if (await browsable.headwordAt(i) == storedWord) return i;
-    }
     return await browsable.indexOf(storedWord) ?? 0;
   }
 
