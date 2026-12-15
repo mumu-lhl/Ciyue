@@ -138,15 +138,30 @@ class DictionaryLookup {
       return const DictionaryLookupResult(entriesByDictionary: {});
     }
 
+    // Edge punctuation is cleaned before candidates are built, but the raw
+    // query still comes first so a dictionary that literally files a spelling
+    // with punctuation keeps reaching it. Internal whitespace is collapsed
+    // for the cleaned spelling only; `word` is untouched for display/history.
+    final cleanedWord = trimLookupWord(word);
+    final primarySpellings = <String>[
+      word,
+      if (cleanedWord.isNotEmpty && cleanedWord != word) cleanedWord,
+    ];
+
     // A single broken dictionary must not take down the whole lookup:
     // isolate per-dictionary failures instead of letting Future.wait rethrow.
     final exactKeys = await Future.wait(
       activeDictionaries.map((dict) async {
         try {
-          return await dict.resolveExactKey(word);
+          for (final spelling in primarySpellings) {
+            final key = await dict.resolveExactKey(spelling);
+            if (key != null) return (candidate: spelling, key: key);
+          }
         } catch (_) {
-          return null;
+          // Fall through to null so this dictionary misses without failing
+          // the others.
         }
+        return null;
       }),
     );
 
@@ -158,11 +173,31 @@ class DictionaryLookup {
             exactKeys.any((key) => key == null));
     if (shouldResolveStems) {
       try {
-        stems = await morphology.stems(word);
+        // Morphology runs on the cleaned spelling: a trailing comma is not
+        // part of the word Hunspell should stem (`rims,` -> `rims`).
+        stems = await morphology.stems(
+          cleanedWord.isEmpty ? word : cleanedWord,
+        );
       } catch (e) {
         // Morphology is an optional aid. A worker that failed to load must not
         // turn the exact lookup into an error page.
         talker.warning("Hunspell stems failed for \"$word\": $e");
+      }
+    }
+
+    final primaryCandidates = <String>{};
+    void addCandidate(String value) {
+      if (value.isNotEmpty) primaryCandidates.add(value);
+    }
+
+    addCandidate(word);
+    addCandidate(cleanedWord);
+    for (final variant in lookupVariants(word)) {
+      addCandidate(variant);
+    }
+    if (cleanedWord.isNotEmpty && cleanedWord != word) {
+      for (final variant in lookupVariants(cleanedWord)) {
+        addCandidate(variant);
       }
     }
 
@@ -176,10 +211,11 @@ class DictionaryLookup {
         };
 
         // Every spelling the dictionary might actually store: the exact one
-        // first, then its case and kana variants. Reading all of them is what
-        // keeps `abend` and `Abend` as two entries instead of silently
-        // dropping whichever one the first lookup happened to return.
-        final candidates = <String>[...lookupVariants(word)];
+        // first, then its case and kana variants, then the edge-trimmed
+        // spelling. Reading all of them is what keeps `abend` and `Abend` as
+        // two entries instead of silently dropping whichever one the first
+        // lookup happened to return.
+        final candidates = <String>{...primaryCandidates};
         if (shouldResolveStems && shouldUseStems) {
           candidates.addAll(stems);
         }
@@ -191,10 +227,12 @@ class DictionaryLookup {
           return MapEntry(
             dict.id,
             await dict.readExactEntries(
-              {...candidates},
+              candidates,
               // The exact key was already resolved above; hand it over so
-              // the read does not resolve the query spelling a second time.
-              resolvedKeys: exactKey == null ? null : {word: exactKey},
+              // the read does not resolve that spelling a second time.
+              resolvedKeys: exactKey == null
+                  ? null
+                  : {exactKey.candidate: exactKey.key},
             ),
           );
         } catch (_) {
@@ -207,7 +245,41 @@ class DictionaryLookup {
         if (entry.value.isNotEmpty) entry.key: entry.value,
     };
 
-    return DictionaryLookupResult(entriesByDictionary: matches);
+    if (matches.isNotEmpty) {
+      return DictionaryLookupResult(entriesByDictionary: matches);
+    }
+
+    // Separator spellings are the last resort: only when no dictionary matched
+    // the typed spelling (or its case/width/kana variants) is `take off`
+    // allowed to reach `take-off`, so the spelling the user typed always wins
+    // when both entries exist.
+    final separatorCandidates = <String>[
+      for (final variant in separatorVariants(cleanedWord))
+        if (!primaryCandidates.contains(variant) && !stems.contains(variant))
+          variant,
+    ];
+    if (separatorCandidates.isEmpty) {
+      return DictionaryLookupResult(entriesByDictionary: matches);
+    }
+
+    final separatorEntries = await Future.wait(
+      activeDictionaries.map((dict) async {
+        try {
+          return MapEntry(
+            dict.id,
+            await dict.readExactEntries(separatorCandidates),
+          );
+        } catch (_) {
+          return MapEntry(dict.id, const <DictionaryEntryData>[]);
+        }
+      }),
+    );
+    return DictionaryLookupResult(
+      entriesByDictionary: {
+        for (final entry in separatorEntries)
+          if (entry.value.isNotEmpty) entry.key: entry.value,
+      },
+    );
   }
 
   /// Suggestions for [query] under [mode].

@@ -106,4 +106,105 @@ void main() {
       expect(second, first);
     });
   });
+
+  group("trimLookupWord", () {
+    test("drops edge punctuation and whitespace", () {
+      expect(trimLookupWord("(word)"), "word");
+      expect(trimLookupWord("word,"), "word");
+      expect(trimLookupWord("「词」"), "词");
+      expect(trimLookupWord("  ((word...))  "), "word");
+      expect(trimLookupWord("“word”"), "word");
+    });
+
+    test("keeps apostrophes at either edge and inside a word", () {
+      expect(trimLookupWord("'tis"), "'tis");
+      expect(trimLookupWord("'em"), "'em");
+      expect(trimLookupWord("’cause"), "’cause");
+      expect(trimLookupWord("'word'"), "'word'");
+      expect(trimLookupWord("word's,"), "word's");
+      expect(trimLookupWord("can't"), "can't");
+      expect(trimLookupWord("we're"), "we're");
+    });
+
+    test("keeps combining marks attached to the last letter", () {
+      expect(trimLookupWord("a\u0301"), "a\u0301");
+      expect(trimLookupWord("(a\u0301),"), "a\u0301");
+    });
+
+    test("collapses internal whitespace to one space", () {
+      expect(trimLookupWord("take  off"), "take off");
+      expect(trimLookupWord("take\t\toff"), "take off");
+      expect(trimLookupWord("take\u3000off"), "take off");
+      expect(trimLookupWord("  take  off  "), "take off");
+    });
+
+    test("keeps internal punctuation other than whitespace untouched", () {
+      expect(trimLookupWord("e.g."), "e.g");
+      expect(trimLookupWord("a,b"), "a,b");
+      expect(trimLookupWord("state-of-the-art"), "state-of-the-art");
+    });
+
+    test("returns an empty string when there is no word", () {
+      expect(trimLookupWord("..."), "");
+      expect(trimLookupWord("   "), "");
+      expect(trimLookupWord(""), "");
+    });
+  });
+
+  group("separatorVariants", () {
+    test("enumerates space, hyphen and joined spellings", () {
+      expect(separatorVariants("take-off"), [
+        "take-off",
+        "take off",
+        "takeoff",
+      ]);
+      expect(separatorVariants("take off"), [
+        "take off",
+        "take-off",
+        "takeoff",
+      ]);
+      expect(separatorVariants("take_off"), [
+        "take_off",
+        "take off",
+        "take-off",
+        "takeoff",
+      ]);
+      expect(
+        separatorVariants("take–off"),
+        containsAll(["take–off", "take off", "take-off", "takeoff"]),
+      );
+    });
+
+    test("collapses whitespace and cleans edges before splitting", () {
+      expect(separatorVariants("  (take  off)  "), [
+        "take off",
+        "take-off",
+        "takeoff",
+      ]);
+    });
+
+    test("bounds the number of parts", () {
+      expect(separatorVariants("a-b-c-d"), hasLength(27));
+      expect(separatorVariants("a-b-c-d"), contains("abcd"));
+      expect(separatorVariants("a-b-c-d"), contains("a b c d"));
+      expect(separatorVariants("a-b-c-d-e"), ["a-b-c-d-e"]);
+    });
+
+    test("never folds apostrophes into other spellings", () {
+      expect(separatorVariants("we're"), ["we're"]);
+      expect(separatorVariants("can't"), ["can't"]);
+      expect(separatorVariants("don't-stop"), [
+        "don't-stop",
+        "don't stop",
+        "don'tstop",
+      ]);
+    });
+
+    test("keeps other internal punctuation as is", () {
+      expect(separatorVariants("e.g."), ["e.g"]);
+      expect(separatorVariants("a,b"), ["a,b"]);
+      expect(separatorVariants("..."), isEmpty);
+      expect(separatorVariants(""), isEmpty);
+    });
+  });
 }
