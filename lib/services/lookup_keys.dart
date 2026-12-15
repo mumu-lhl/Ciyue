@@ -26,6 +26,10 @@
 ///   folds (Unicode full case folding), and enumerate badly — a query-side
 ///   fold would have to guess where in the word the fold happened. They belong
 ///   to the index side, next to the existing NFC lookup key.
+///
+/// Punctuation and whitespace are handled separately by [trimLookupWord] and
+/// [separatorVariants], which the lookup applies as low-priority fallbacks
+/// after the case/width/kana spellings miss.
 library;
 
 import "package:dict_reader/dict_reader.dart" show normalizeKey;
@@ -189,6 +193,93 @@ String _mapWidth(String value) {
       return rune;
     }),
   );
+}
+
+/// Apostrophes that may sit at the edge of a word and must not be trimmed.
+/// `'tis` and `'em` are words of their own, and `em` is a different entry.
+const _edgeApostrophePattern = r"'\u2019\u02BC`\u00B4";
+
+/// Strips edge punctuation/whitespace and collapses internal whitespace.
+///
+/// A word copied from a sentence, PDF or web page often arrives as `word,`,
+/// `(word)` or `「词」`; none of those is a headword spelling. Leading and
+/// trailing characters are dropped until a letter, digit or combining mark is
+/// reached, except apostrophes, which stay so `'tis` is not cut down to
+/// `tis`. Combining marks stay so a decomposed accented word (`a` + U+0301)
+/// is not cut into a different word. Internal whitespace runs become one space
+/// (`take\t off` -> `take off`); internal punctuation (`.` `,` `;` `:`,
+/// apostrophes) is left untouched so `can't` never collapses into `cant`.
+///
+/// Returns an empty string when the input holds no word characters at all.
+String trimLookupWord(String word) {
+  final trimmed = word.replaceAll(_edgePunctuationPattern, "");
+  if (trimmed.isEmpty) return "";
+  return trimmed.replaceAll(_internalWhitespacePattern, " ");
+}
+
+final _edgePunctuationPattern = RegExp(
+  "^[^\\p{L}\\p{N}\\p{M}$_edgeApostrophePattern]+|"
+  "[^\\p{L}\\p{N}\\p{M}$_edgeApostrophePattern]+\$",
+  unicode: true,
+);
+
+final _internalWhitespacePattern = RegExp(r"\s+", unicode: true);
+
+/// `-`, `_`, whitespace and dash punctuation all separate the parts of a
+/// compound or phrase; runs of them count as one separator.
+final _wordSeparatorPattern = RegExp(r"[\s\-_\u2010-\u2015]+", unicode: true);
+
+/// Segments beyond this are a sentence, not a compound worth enumerating:
+/// `3^(n-1)` reaches 27 spellings at four parts, and 81 already at five.
+const _maxSeparatorParts = 4;
+
+/// Generated separators, most common first: space, hyphen, then joined.
+const _separatorForms = [" ", "-", ""];
+
+/// Spellings of [word] with its internal separators normalised, the cleaned
+/// spelling first.
+///
+/// `take-off`, `take off`, `take_off` and `take–off` are the same word split
+/// differently by the dictionary author, so all combinations of space,
+/// hyphen and no separator over at most four parts are produced. The cleaned
+/// spelling stays first; callers use the rest as low-priority fallbacks, so a
+/// user who typed `take-off` still sees `take-off` first when both entries
+/// exist.
+///
+/// Apostrophes are *not* separators and are never folded: `we're` yields only
+/// `we're`, so it cannot reach `were`. Internal other punctuation (`. , ; :`)
+/// is kept as is (`e.g.` is trimmed by [trimLookupWord] to `e.g`). Input with
+/// no internal separator or with more than four parts returns just the
+/// cleaned spelling.
+List<String> separatorVariants(String word) {
+  final text = trimLookupWord(word);
+  if (text.isEmpty) return const [];
+
+  final parts = text.split(_wordSeparatorPattern);
+  if (parts.length < 2 || parts.length > _maxSeparatorParts) {
+    return [text];
+  }
+
+  final variants = <String>[];
+  void add(String value) {
+    if (value.isNotEmpty && !variants.contains(value)) {
+      variants.add(value);
+    }
+  }
+
+  add(text);
+  void generate(int index, String prefix) {
+    if (index == parts.length) {
+      add(prefix);
+      return;
+    }
+    for (final separator in _separatorForms) {
+      generate(index + 1, "$prefix$separator${parts[index]}");
+    }
+  }
+
+  generate(1, parts[0]);
+  return variants;
 }
 
 /// Every spelling worth reading for [word]: the case and full/half-width

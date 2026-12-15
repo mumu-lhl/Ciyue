@@ -298,6 +298,202 @@ void main() {
     ]);
   });
 
+  group("punctuation and separator fallback", () {
+    test("edge punctuation is cleaned at the candidate stage", () async {
+      final dictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"word": "word content"},
+      );
+      final lookup = makeLookup(
+        dictionary: dictionary,
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+
+      for (final query in ["(word)", "word,", "「word」", " word "]) {
+        final result = await lookup.lookup(query);
+        expect(result.entriesFor(1).map((entry) => entry.headword), [
+          "word",
+        ], reason: query);
+      }
+    });
+
+    test("edge punctuation still reaches case variants", () async {
+      final dictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"Nahida": "Nahida content"},
+      );
+      final lookup = makeLookup(
+        dictionary: dictionary,
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+
+      final result = await lookup.lookup("nahida,");
+
+      expect(result.entriesFor(1).map((entry) => entry.headword), ["Nahida"]);
+    });
+
+    test("apostrophes at the edge are kept", () async {
+      final dictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"tis": "tis content", "cant": "cant content"},
+      );
+      final lookup = makeLookup(
+        dictionary: dictionary,
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+
+      expect((await lookup.lookup("'tis")).entriesFor(1), isEmpty);
+      expect((await lookup.lookup("can't")).entriesFor(1), isEmpty);
+    });
+
+    test("internal whitespace is collapsed before lookup", () async {
+      final dictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"take off": "take off content"},
+      );
+      final lookup = makeLookup(
+        dictionary: dictionary,
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+
+      expect(
+        (await lookup.lookup("take  off")).entriesFor(1).map((e) => e.headword),
+        ["take off"],
+      );
+    });
+
+    test("separators fall back in both directions", () async {
+      final hyphenDictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"take-off": "hyphen content"},
+      );
+      final hyphenLookup = makeLookup(
+        dictionary: hyphenDictionary,
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      expect(
+        (await hyphenLookup.lookup("take off"))
+            .entriesFor(1)
+            .map((e) => e.headword),
+        ["take-off"],
+      );
+
+      final spaceDictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"take off": "space content"},
+      );
+      final spaceLookup = makeLookup(
+        dictionary: spaceDictionary,
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      expect(
+        (await spaceLookup.lookup("take_off"))
+            .entriesFor(1)
+            .map((e) => e.headword),
+        ["take off"],
+      );
+    });
+
+    test("the typed spelling wins when both entries exist", () async {
+      final dictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"take-off": "hyphen content", "take off": "space content"},
+      );
+      final lookup = makeLookup(
+        dictionary: dictionary,
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+
+      expect(
+        (await lookup.lookup("take-off")).entriesFor(1).map((e) => e.headword),
+        ["take-off"],
+      );
+      expect(
+        (await lookup.lookup("take off")).entriesFor(1).map((e) => e.headword),
+        ["take off"],
+      );
+    });
+
+    test("separator fallback never strips an apostrophe", () async {
+      final wrongDictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"dont stop": "wrong content"},
+      );
+      final wrongLookup = makeLookup(
+        dictionary: wrongDictionary,
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      expect((await wrongLookup.lookup("don't-stop")).entriesFor(1), isEmpty);
+
+      final rightDictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"don't stop": "right content"},
+      );
+      final rightLookup = makeLookup(
+        dictionary: rightDictionary,
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      expect(
+        (await rightLookup.lookup("don't-stop"))
+            .entriesFor(1)
+            .map((e) => e.headword),
+        ["don't stop"],
+      );
+    });
+
+    test("morphology stems the cleaned spelling", () async {
+      final morphology = FakeMorphology(
+        stemsResult: const [],
+        stemsByWord: const {
+          "rims": ["rim"],
+        },
+      );
+      final dictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"rim": "rim content"},
+      );
+      final lookup = makeLookup(
+        dictionary: dictionary,
+        morphology: morphology,
+        enabled: true,
+        mode: HunspellLookupMode.fallback,
+      );
+
+      final result = await lookup.lookup("rims,");
+
+      expect(result.entriesFor(1).map((entry) => entry.headword), ["rim"]);
+      expect(morphology.stemCalls, 1);
+    });
+
+    test("a cleaned exact hit does not ask morphology", () async {
+      final morphology = FakeMorphology(stemsResult: ["rim"]);
+      final dictionary = FakeDictionarySource(
+        id: 1,
+        entries: {"rims": "rims content"},
+      );
+      final lookup = makeLookup(
+        dictionary: dictionary,
+        morphology: morphology,
+        enabled: true,
+        mode: HunspellLookupMode.fallback,
+      );
+
+      final result = await lookup.lookup("rims,");
+
+      expect(result.entriesFor(1).map((entry) => entry.headword), ["rims"]);
+      expect(morphology.stemCalls, 0);
+    });
+  });
+
   group("suggestions for an unmatched word", () {
     test("splits a compound using the whole group", () async {
       // The parts live in different dictionaries, which is normal for a group
