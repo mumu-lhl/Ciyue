@@ -12,7 +12,7 @@
 - [词典外观](./appearance) —— 让词典页跟随 App 主题、修复深色模式下看不清的词条、注入自定义 CSS，并调整面板标题的样式与对齐。
 - [发音与发音包](./pronunciation) —— 哪些音频格式能播、点了没声音怎么排查、把不支持的格式批量转换。
 - [命令行与 ciyue://](./command-line) —— 从终端或链接直接查词，重复启动复用已运行窗口。
-- [键盘快捷键](./keyboard-shortcuts) —— 沿用 GoldenDict-ng 与 EBWin 习惯的桌面端快捷键，覆盖查词、标签、分组与缩放。
+- [键盘快捷键](./keyboard-shortcuts) —— 沿用 GoldenDict-ng 与 EBWin 习惯的快捷键，覆盖查词、标签、分组、缩放与阅读模式；接外接键盘的 Android 设备同样适用。
 - [词条内链接](./dictionary-links) —— 词条可用的 `entry://`、`bword://` 写法，以及词条名含 `#` 时如何转义。
 - [常见问题](./faq) —— 常见问题的解答。
 

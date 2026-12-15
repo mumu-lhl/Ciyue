@@ -12,7 +12,7 @@ Welcome to the Ciyue documentation. Start here to install the app, add dictionar
 - [Appearance](./appearance) — make dictionary pages follow the app theme, fix entries that are unreadable in dark mode, inject custom CSS, and choose how panel headers look.
 - [Pronunciation](./pronunciation) — which audio formats play, and how to convert a pack the device cannot decode.
 - [Command Line & ciyue://](./command-line) — look words up from a terminal or a link, and reuse the running window.
-- [Keyboard Shortcuts](./keyboard-shortcuts) — desktop keys for lookup, word tabs, dictionary groups, and zoom, in the GoldenDict-ng and EBWin tradition.
+- [Keyboard Shortcuts](./keyboard-shortcuts) — keys for lookup, word tabs, dictionary groups, zoom, and reading mode, in the GoldenDict-ng and EBWin tradition, including Android devices with a physical keyboard.
 - [Dictionary Links](./dictionary-links) — the `entry://` and `bword://` forms an entry can use, and how to reach a headword that contains `#`.
 - [FAQ](./faq) — answers to common questions.
 
