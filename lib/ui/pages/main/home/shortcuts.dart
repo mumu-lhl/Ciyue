@@ -576,6 +576,8 @@ LogicalKeyboardKey? _logicalKeyForCode(String code) {
       return LogicalKeyboardKey.keyB;
     case "KeyF":
       return LogicalKeyboardKey.keyF;
+    case "KeyG":
+      return LogicalKeyboardKey.keyG;
     case "KeyT":
       return LogicalKeyboardKey.keyT;
     case "KeyW":

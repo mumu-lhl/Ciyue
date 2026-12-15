@@ -33,6 +33,74 @@ void main() {
     expect(withResources, contains('src="sample.mdx.js"'));
   });
 
+  test(
+    "BrowsableDictionary walks the key order and round-trips indexOf",
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        "ciyue_mdx_browse_",
+      );
+      final mdxFile = await _writeMdx(directory, [
+        ("cherry", "<p>cherry definition</p>"),
+        ("apple", "<p>apple definition</p>"),
+        ("banana", "<p>banana definition</p>"),
+      ]);
+      final path = mdxFile.path.substring(0, mdxFile.path.length - 4);
+      await dictionaryListDao.add(path, "Browsable test");
+      final dictionary = Mdict(path: path);
+
+      addTearDown(() async {
+        await dictionary.close();
+        await dictionaryListDao.remove(path);
+        await directory.delete(recursive: true);
+      });
+
+      await dictionary.init();
+
+      expect(await dictionary.headwordCount(), 3);
+      // The fixture writes its keys sorted, which is the order `wordAt` walks.
+      expect(await dictionary.headwordAt(0), "apple");
+      expect(await dictionary.headwordAt(2), "cherry");
+      expect(await dictionary.headwordAt(3), isNull);
+      expect(await dictionary.headwordAt(-1), isNull);
+
+      for (var i = 0; i < 3; i++) {
+        final headword = await dictionary.headwordAt(i);
+        expect(await dictionary.indexOf(headword!), i, reason: headword);
+      }
+      expect(await dictionary.indexOf("missing"), isNull);
+    },
+  );
+
+  test("indexOf walks the key block when no .cidx makes it sorted", () async {
+    final directory = await Directory.systemTemp.createTemp(
+      "ciyue_mdx_unsorted_",
+    );
+    // A dictionary whose author did not sort its keys: without a `.cidx`
+    // the sequence is this order, so bisecting it would land anywhere.
+    final mdxFile = await _writeMdx(directory, [
+      ("cherry", "<p>cherry definition</p>"),
+      ("apple", "<p>apple definition</p>"),
+      ("banana", "<p>banana definition</p>"),
+      ("Arbeit", "<p>arbeit definition</p>"),
+    ], sortKeys: false);
+    final path = mdxFile.path.substring(0, mdxFile.path.length - 4);
+    await dictionaryListDao.add(path, "Unsorted test");
+    final dictionary = Mdict(path: path);
+
+    addTearDown(() async {
+      await dictionary.close();
+      await dictionaryListDao.remove(path);
+      await directory.delete(recursive: true);
+    });
+
+    await dictionary.init();
+
+    expect(await dictionary.headwordAt(0), "cherry");
+    expect(await dictionary.indexOf("banana"), 2);
+    expect(await dictionary.indexOf("Arbeit"), 3);
+    expect(await dictionary.indexOf("arbeit"), isNull);
+  });
+
   test("follows chained @@@LINK records", () async {
     final directory = await Directory.systemTemp.createTemp("ciyue_mdict_");
     final mdxFile = await _writeMdx(directory, [
@@ -357,9 +425,12 @@ void main() {
 
 Future<File> _writeMdx(
   Directory directory,
-  List<(String, String)> entries,
-) async {
-  final orderedEntries = [...entries]..sort((a, b) => a.$1.compareTo(b.$1));
+  List<(String, String)> entries, {
+  bool sortKeys = true,
+}) async {
+  final orderedEntries = sortKeys
+      ? ([...entries]..sort((a, b) => a.$1.compareTo(b.$1)))
+      : entries;
   final keyPayload = BytesBuilder();
   final recordPayload = BytesBuilder();
   var recordOffset = 0;

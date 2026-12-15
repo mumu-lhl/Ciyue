@@ -11,11 +11,16 @@ class ExpansionPanelHeader extends StatelessWidget {
   final PanelHeaderStyle style;
   final PanelHeaderAlignment alignment;
 
+  /// Drawn in the row's trailing slot, immediately left of the expansion
+  /// arrow. Used for per-dictionary actions such as "read from here".
+  final Widget? trailing;
+
   const ExpansionPanelHeader({
     super.key,
     required this.title,
     required this.style,
     this.alignment = PanelHeaderAlignment.left,
+    this.trailing,
   });
 
   @override
@@ -37,6 +42,7 @@ class ExpansionPanelHeader extends StatelessWidget {
           ? scheme.secondaryContainer
           : null,
       title: label,
+      trailing: trailing,
     );
   }
 }

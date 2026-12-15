@@ -56,6 +56,15 @@ bool searchSuggestionViewOpen = false;
 // of its own, so Esc from an entry has to reach the right box through this.
 FocusNode? pageSearchFocusNode;
 
+// Reading mode's key bindings, while the reading tab is on screen.
+//
+// The bridge in the entry WebView has no page context: on Android, and while a
+// platform view holds the native focus, Flutter never sees the key, so the
+// bridge replays it. It looks here first and only then falls back to the home
+// page's table — that is what keeps the arrow keys turning entries instead of
+// opening history.
+Map<SingleActivator, VoidCallback>? readingShortcutBindings;
+
 // The entry WebViews that can take the focus back, keyed by the state object
 // that owns them: two entries showing the same dictionary must not collide.
 final Map<

@@ -282,6 +282,51 @@ class Zim extends BaseLoadedDictionary {
     }
   }
 
+  @override
+  Future<int> headwordCount() async {
+    await waitForLoading();
+    return reader.wordCount;
+  }
+
+  @override
+  Future<String?> headwordAt(int index) async {
+    await waitForLoading();
+    if (index < 0 || index >= reader.wordCount) return null;
+    try {
+      return reader.wordAt(index);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Position of [word] among the articles, first occurrence.
+  ///
+  /// [ZimReader.wordAt] walks the archive's dirent order, which is not sorted
+  /// by title, so this cannot binary-search. The titles are held in memory, so
+  /// the scan costs a few million string comparisons and reads nothing from
+  /// disk. [ZimReader.resolveIndex] answers in the *entry* index space rather
+  /// than the article one, so it is only used to canonicalise the spelling
+  /// before scanning — never as a position.
+  @override
+  Future<int?> indexOf(String word) async {
+    await waitForLoading();
+
+    final total = reader.wordCount;
+    if (total <= 0) return null;
+
+    var target = word;
+    final entryIndex = reader.resolveIndex(word);
+    if (entryIndex != null) {
+      final title = reader.entryTitleAt(entryIndex);
+      if (title != null) target = title;
+    }
+
+    for (var i = 0; i < total; i++) {
+      if (reader.wordAt(i) == target) return i;
+    }
+    return null;
+  }
+
   /// Turns Kiwix-style article links into dictionary entry links.
   ///
   /// Wikipedia ZIMs link articles with bare, percent-encoded paths such as

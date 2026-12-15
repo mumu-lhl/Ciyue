@@ -296,6 +296,27 @@ class PersonalDictionary extends BaseLoadedDictionary {
   }
 
   @override
+  Future<int> headwordCount() async {
+    await waitForLoading();
+    return _dao.countHeadwords(id);
+  }
+
+  @override
+  Future<String?> headwordAt(int index) async {
+    await waitForLoading();
+    if (index < 0) return null;
+    return _dao.headwordAt(id, index);
+  }
+
+  @override
+  Future<int?> indexOf(String word) async {
+    await waitForLoading();
+    final normalized = normalizePersonalHeadword(word.trim());
+    if (normalized.isEmpty) return null;
+    return _dao.headwordIndex(id, normalized);
+  }
+
+  @override
   Future<Map<String, String>> resolveKeys(Iterable<String> words) async {
     await waitForLoading();
     final candidatesByNormalized = <String, List<String>>{};

@@ -12,6 +12,7 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/dictionary_lookup.dart";
 import "package:ciyue/services/dictionary_lookup_instance.dart";
 import "package:ciyue/services/full_text_search_service.dart";
+import "package:ciyue/services/hunspell.dart";
 import "package:ciyue/services/personal_dictionary_service.dart";
 import "package:ciyue/ui/pages/settings/manage_dictionaries/main.dart";
 import "package:ciyue/viewModels/audio.dart";
@@ -221,11 +222,27 @@ Future<void> _waitForDictionaries() async {
   talker.info("waitForDictionaries done: polled=${waited * 50}ms");
 }
 
+/// A token that changes whenever the settings shaping a lookup change.
+///
+/// The lookup and the entry HTML are cached per `(word, dictId)`, so without
+/// this token an entry read under one morphology setting keeps being served
+/// after the reader switches it — the suggestion list refreshed, the entry on
+/// screen did not, until another word was opened or the keep-alive expired.
+final morphologyLookupVersionProvider = Provider<int>((ref) {
+  final settings = ref.watch(settingsProvider);
+  return Object.hash(
+    settings.enableHunspellMorphology,
+    settings.hunspellLookupMode,
+    hunspellManager.generation,
+  );
+});
+
 final dictionaryLookupProvider = FutureProvider.autoDispose
     .family<DictionaryLookupResult, String>((ref, word) async {
       // The group may have switched, which changes the dictionaries the word
       // is looked up in. The cached result of the old group is worthless.
       ref.watch(dictSetVersionProvider);
+      ref.watch(morphologyLookupVersionProvider);
       await dictionariesReady();
 
       return dictionaryLookup.lookup(word);
@@ -250,6 +267,9 @@ final wordContentProvider = FutureProvider.autoDispose
       // leave the re-enabled tab blank. Subscribing here also means the lookup
       // is redone as soon as the set changes, not when the next word is typed.
       ref.watch(dictSetVersionProvider);
+      // Same idea for the morphology settings: an entry already on screen has
+      // to be re-read when the reader changes which spellings a lookup accepts.
+      ref.watch(morphologyLookupVersionProvider);
 
       var dict = dictManager.dicts[params.dictId];
       if (dict == null) {

@@ -17,6 +17,7 @@ import "package:ciyue/ui/core/app_dropdown.dart";
 import "package:ciyue/ui/core/badges.dart";
 import "package:ciyue/ui/core/settings_group.dart";
 import "package:ciyue/ui/pages/settings/mouse_gesture_selectors.dart";
+import "package:ciyue/ui/pages/settings/reading_mode_switches.dart";
 import "package:ciyue/utils.dart";
 import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
@@ -328,6 +329,8 @@ class OtherSettingsPage extends StatelessWidget {
                 SettingsSectionLabel(locale.lookupPopupSection),
                 const SettingsGroupCard(children: [LookupPopupSettings()]),
               ],
+              const SizedBox(height: 16),
+              const SettingsGroupCard(children: [ReadingModeSwitches()]),
               if (isDesktop() || Platform.isAndroid) ...[
                 const SizedBox(height: 16),
                 const SettingsGroupCard(children: [MouseGestureSelectors()]),

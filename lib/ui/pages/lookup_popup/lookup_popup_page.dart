@@ -157,7 +157,7 @@ class _LookupPopupPageState extends State<LookupPopupPage> {
                   // In-page navigation (dictionary links, suggestions) stays
                   // in the popup through this scope instead of touching the
                   // main window's tab or history.
-                  ? PopupWordNavigationScope(
+                  ? WordNavigationScope(
                       onOpenWord: _submit,
                       child: WordDisplay(
                         key: ValueKey("lookup_popup_word_$_text"),

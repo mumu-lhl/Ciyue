@@ -308,7 +308,7 @@ Future<Uint8List?> readExternalResourceOverride(
   return file.readAsBytes();
 }
 
-class Mdict implements LoadedDictionary {
+class Mdict implements LoadedDictionary, BrowsableDictionary {
   @override
   late int id;
   @override
@@ -334,6 +334,14 @@ class Mdict implements LoadedDictionary {
 
   static const maxBatchSize = 50000;
   static const maxLoadingCount = 5000;
+
+  /// Whether [indexOf] may binary-search the headword sequence.
+  ///
+  /// True only once the on-disk `.cidx` was imported: it stores the normalised
+  /// keys in byte order. Without it — first open, or the cache file was
+  /// cleaned — `wordAt` returns the key block's own order, which follows
+  /// whatever the dictionary author wrote and is not necessarily sorted.
+  bool _sortedIndex = false;
 
   bool _isLoading = true;
   @override
@@ -617,7 +625,8 @@ class Mdict implements LoadedDictionary {
   }
 
   Future<void> initDictReaders() async {
-    if (!await hitCache(id, "mdx", reader)) {
+    _sortedIndex = await hitCache(id, "mdx", reader);
+    if (!_sortedIndex) {
       reader.setOnRecordBlockInfoRead(saveCache(id, "mdx", reader));
       await reader.initDict(readHeader: false);
     }
@@ -1049,6 +1058,118 @@ class Mdict implements LoadedDictionary {
     await waitForLoading();
 
     return await reader.locateAll(word);
+  }
+
+  @override
+  Future<int> headwordCount() async {
+    await waitForLoading();
+    return reader.wordCount;
+  }
+
+  @override
+  Future<String?> headwordAt(int index) async {
+    await waitForLoading();
+    if (index < 0 || index >= reader.wordCount) return null;
+    return _headwordAtOrNull(index);
+  }
+
+  /// Position of the stored headword [word] in this dictionary's reading
+  /// order, first occurrence.
+  ///
+  /// [word] must be a headword this dictionary actually stores. Resolving a
+  /// typed query to one is the caller's job (`resolveKeys`, or the headword a
+  /// lookup returned): a resolution hidden in here would turn "the caller
+  /// passed the wrong spelling" into a silent jump to a different entry
+  /// instead of the null that lets the reader say the word is not in this
+  /// dictionary's sequence.
+  ///
+  /// The order is the `.cidx` collation (normalised keys in UTF-8 byte order)
+  /// once that index is loaded, so it binary-searches.
+  ///
+  /// `String.compareTo` on the normalised keys differs from the on-disk UTF-8
+  /// byte order only where astral characters meet BMP ones in
+  /// U+E000..U+FFFF, so the landing position is verified in a window instead
+  /// of trusted blindly.
+  ///
+  /// Without a `.cidx` the sequence is the key block's own order, which is
+  /// not sorted: bisecting it lands anywhere. That case scans instead, which
+  /// is cheap there because `wordAt` reads an in-memory array while no
+  /// `.cidx` is loaded, whereas with one it decodes a key per probe.
+  @override
+  Future<int?> indexOf(String word) async {
+    await waitForLoading();
+
+    final total = reader.wordCount;
+    if (total <= 0) return null;
+
+    final query = normalizeKey(word);
+
+    if (!_sortedIndex) {
+      int? normalizedMatch;
+      for (var i = 0; i < total; i++) {
+        final headword = _headwordAtOrNull(i);
+        if (headword == null) continue;
+        // The exact spelling wins over a normalisation-only match.
+        if (headword == word) return i;
+        if (normalizedMatch == null && normalizeKey(headword) == query) {
+          normalizedMatch = i;
+        }
+      }
+      return normalizedMatch;
+    }
+
+    var lo = 0;
+    var hi = total;
+    while (lo < hi) {
+      final middle = lo + ((hi - lo) >> 1);
+      final headword = _headwordAtOrNull(middle);
+      if (headword == null || normalizeKey(headword).compareTo(query) < 0) {
+        lo = middle + 1;
+      } else {
+        hi = middle;
+      }
+    }
+
+    const window = 512;
+    final start = (lo - window).clamp(0, total);
+    final end = (lo + window).clamp(0, total);
+    int? normalizedMatch;
+    for (var i = start; i < end; i++) {
+      final headword = _headwordAtOrNull(i);
+      if (headword == null) continue;
+      if (headword == word) return i;
+      if (normalizedMatch == null && normalizeKey(headword) == query) {
+        normalizedMatch = i;
+      }
+    }
+    return normalizedMatch;
+  }
+
+  /// Whether every record filed under [word] is an `@@@LINK` redirect.
+  ///
+  /// Reading mode steps over such entries when the reader asked it to: their
+  /// page is the target's content, so landing on one looks like a dead "next".
+  /// Costs one record read, so the reading page only calls it while that
+  /// setting is on.
+  Future<bool> isAliasEntry(String word) async {
+    await waitForLoading();
+    final headword = await resolveExactKey(word);
+    if (headword == null) return false;
+    final data = await locateAll(headword);
+    if (data.isEmpty) return false;
+    final contents = await Future.wait(data.map(reader.readOneMdx));
+    return contents.isNotEmpty &&
+        contents.every((content) => _linkedWords(content).isNotEmpty);
+  }
+
+  /// `wordAt`, with an undecodable key treated as "not there" rather than as
+  /// a failure that takes the whole reading session down.
+  String? _headwordAtOrNull(int index) {
+    try {
+      return reader.wordAt(index);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<bool> wordExist(String word) async {

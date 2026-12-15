@@ -18,8 +18,12 @@
   "@close": {},
   "search": "Suchen",
   "@search": {},
+  "@longVowelReadings": {
+    "description": "Überschrift über den Hiragana-Lesungen eines Katakana-Worts, bei dem die Langvokale mit ー geschrieben werden, z. B. フーゾク -> ふうぞく, トーキョー -> とうきょう."
+  },
   "theme": "Thema",
   "@theme": {},
+  "@customThemeColor": {},
   "light": "Hell",
   "@light": {},
   "dark": "Dunkel",
@@ -29,6 +33,7 @@
   "language": "Sprache",
   "@language": {},
   "lookup": "Suchen",
+  "@lookupInNewTab": {},
   "@lookup": {},
   "notFound": "Nicht gefunden",
   "@notFound": {},
@@ -50,6 +55,11 @@
   "@import": {},
   "customFont": "Benutzerdefinierte Schriftart",
   "@customFont": {},
+  "@chooseDictionaryBackgroundColor": {},
+  "@eInkMode": {},
+  "@eInkModeDescription": {},
+  "@previousScreen": {},
+  "@nextScreen": {},
   "empty": "Leer...",
   "@empty": {},
   "add": "Hinzufügen",
@@ -124,6 +134,8 @@
   "@bottom": {},
   "sidebarIcon": "Symbol für Wörterbuchgruppen in der Seitenleiste",
   "@sidebarIcon": {},
+  "@groupNameInAppBar": {},
+  "@groupNameInAppBarDescription": {},
   "exportPath": "Export Pfad",
   "@exportPath": {},
   "editWord": "Wort bearbeiten",
@@ -138,6 +150,13 @@
   "@skipTaggedWord": {},
   "dictionaryGroups": "Wörterbuchgruppen",
   "@dictionaryGroups": {},
+  "@switchingToDictionaryGroup": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
   "history": "Verlauf",
   "@history": {},
   "appearance": "Aussehen",
@@ -152,10 +171,18 @@
   "@aiProvider": {},
   "aiModel": "KI-Modell",
   "@aiModel": {},
+  "@apiKeyRequired": {},
   "apiKey": "API-Schlüssel",
   "@apiKey": {},
   "aiExplainWord": "KI-Worterklärung",
   "@aiExplainWord": {},
+  "@aiExplainWordManual": {},
+  "@aiExplainWordManualDescription": {},
+  "@requestAIExplanation": {},
+  "@aiSourceLanguageMode": {},
+  "@aiSourceLanguageFixed": {},
+  "@aiSourceLanguageFromGroup": {},
+  "@aiSourceLanguageFromGroupDescription": {},
   "outputType": "Ausgabetyp",
   "@outputType": {},
   "richOutput": "Rich-Output",
@@ -164,6 +191,7 @@
   "@simpleOutput": {},
   "enterTextToTranslate": "Gib den zu übersetzenden Text ein",
   "@enterTextToTranslate": {},
+  "@translation": {},
   "translate": "Übersetzen",
   "@translate": {},
   "sourceLanguage": "Ausgangssprache",
@@ -194,18 +222,25 @@
   "@updateCheckFailed": {},
   "includePrerelease": "Vorabversion-Updates einschließen",
   "@includePrerelease": {},
+  "@updateChannelNightly": {},
   "checkingForUpdates": "Suche nach Updates...",
   "@checkingForUpdates": {},
   "aiExplainWordPrompt": "Worterklärung-Prompt",
   "@aiExplainWordPrompt": {},
   "customExplainPromptHelper": "Du kannst $word und $targetLanguage in deinem Prompt verwenden.",
   "@customExplainPromptHelper": {},
+  "@aiExplanationAntonyms": {},
   "aiTranslatePrompt": "KI-Übersetzungs-Prompt",
   "@aiTranslatePrompt": {},
   "customTranslatePromptHelper": "Du kannst $sourceLanguage, $targetLanguage und $text in deinem Prompt verwenden.",
   "@customTranslatePromptHelper": {},
   "tabBarPosition": "TabBar-Position in der Wortanzeige",
   "@tabBarPosition": {},
+  "@mobileToolbarPreset": {},
+  "@mobileToolbarPresetFloating": {},
+  "@mobileToolbarPresetBottomSingle": {},
+  "@mobileToolbarPresetBottomDouble": {},
+  "@mobileToolbarPresetEInkPaging": {},
   "showSearchBarInWordDisplayPage": "Suchleiste in der Wortanzeige anzeigen",
   "@showSearchBarInWordDisplayPage": {},
   "autoUpdate": "Automatische Aktualisierung",
@@ -218,6 +253,7 @@
   "@ttsEngines": {},
   "ttsLanguages": "TTS-Sprachen",
   "@ttsLanguages": {},
+  "@pronunciationUnavailable": {},
   "apiUrl": "API-URL",
   "@apiUrl": {},
   "floatingWindow": "Schwebendes Fenster",
@@ -230,8 +266,31 @@
   "@floatingWindowCardHeight": {},
   "floatingWindowCardSizeHint": "Begrenzt außerdem das Popup, wenn ein Reader seine eigene Fenstergeometrie sendet.",
   "@floatingWindowCardSizeHint": {},
+  "@floatingWindowPosition": {},
+  "@floatingWindowPositionHint": {},
+  "@floatingWindowPositionTopLeft": {},
+  "@floatingWindowPositionTopCenter": {},
+  "@floatingWindowPositionTopRight": {},
+  "@floatingWindowPositionCenterLeft": {},
+  "@floatingWindowPositionCenter": {},
+  "@floatingWindowPositionCenterRight": {},
+  "@floatingWindowPositionBottomLeft": {},
+  "@floatingWindowPositionBottomCenter": {},
+  "@floatingWindowPositionBottomRight": {},
   "loading": "Lädt...",
   "@loading": {},
+  "@dictionaryIndexing": {},
+  "@dictionaryIndexingName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "addingWord": "Wort wird hinzugefügt: {word}",
   "@addingWord": {
     "placeholders": {
@@ -254,14 +313,17 @@
   "@other": {},
   "about": "Über",
   "@about": {},
+  "@documentation": {},
   "backup": "Sicherung",
   "@backup": {},
+  "@cloudSyncDisconnected": {},
   "advance": "Fortschrittlich",
   "@advance": {},
   "advanceSwitchDescription": "Aktivieren, um weitere Einstellungsoptionen anzuzeigen",
   "@advanceSwitchDescription": {},
   "enableHistory": "Verlauf aktivieren",
   "@enableHistory": {},
+  "@optionalWordFormLookup": {},
   "changelog": "Änderungsprotokoll",
   "@changelog": {},
   "editAIExplanation": "KI-Erklärung bearbeiten",
@@ -276,8 +338,43 @@
   "@expansion": {},
   "tab": "Tag",
   "@tab": {},
+  "@panelHeaderStyle": {},
+  "@panelHeaderStylePlain": {},
+  "@panelHeaderStylePrimaryText": {},
+  "@panelHeaderStyleTintedBackground": {},
+  "@panelHeaderAlignment": {},
+  "@panelHeaderAlignmentLeft": {},
+  "@panelHeaderAlignmentRight": {},
   "manageStorage": "Speicher verwalten",
   "@manageStorage": {},
+  "@storageDictionaries": {},
+  "@storageDictionaryIndexCache": {},
+  "@storagePronunciationCache": {},
+  "@storageOtherCache": {},
+  "@storageAppDatabase": {},
+  "@storagePersonalDictionaries": {},
+  "@storagePersonalDictionarySizeEstimated": {},
+  "@storageAudioPacks": {},
+  "@storageChatImages": {},
+  "@storageTotalUsed": {},
+  "@storageUsage": {},
+  "@storageTotalExcludesUnknown": {},
+  "@storageClearCache": {},
+  "@storageClearAllCache": {},
+  "@storageRebuildsAutomatically": {},
+  "@storageDownloadsAgain": {},
+  "@storageFileManager": {},
+  "@storageClearConfirmTitle": {},
+  "@storageClearConfirmMessage": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "@storageSizeUnknown": {},
+  "@storageCleared": {},
+  "@storageMeasuring": {},
   "confirmDelete": "Löschen bestätigen",
   "@confirmDelete": {},
   "confirmDeleteMessage": "Bist du sicher, dass du '{name}' löschen möchtest?",
@@ -296,6 +393,14 @@
   "@back": {},
   "dictionaryFileNotFound": "Wörterbuchdatei nicht gefunden. Wird aus der Datenbank entfernt.",
   "@dictionaryFileNotFound": {},
+  "@dictionaryFileMissing": {
+    "description": "Wird angezeigt, wenn ein Wörterbuch nicht geöffnet werden kann, weil eine seiner Dateien fehlt. `file` ist der Name der fehlenden Datei.",
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "confirmDeleteWords": "Bist du sicher, dass du die ausgewählten {count} Wörter löschen möchtest?",
   "@confirmDeleteWords": {
     "placeholders": {
@@ -320,6 +425,13 @@
   "@logs": {},
   "translationProvider": "Übersetzungsanbieter",
   "@translationProvider": {},
+  "@sourcesNotConfigured": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "searchLanguage": "Sprache suchen",
   "@searchLanguage": {},
   "writingCheckHistory": "Verlauf der Schreibprüfung",
@@ -362,8 +474,43 @@
   "@totalWordsInWordbook": {},
   "launchAtStartup": "Beim Start starten",
   "@launchAtStartup": {},
+  "@enableGlobalHotkey": {},
+  "@enableGlobalHotkeyDescription": {},
+  "@enableGlobalHotkeyWaylandUnsupported": {},
+  "@globalHotkeyRegisterFailed": {},
+  "@enableLookupHotkey": {},
+  "@enableLookupHotkeyDescription": {},
+  "@enableLookupHotkeyWaylandUnsupported": {},
+  "@lookupHotkeyRegisterFailed": {},
+  "@lookupPopupSection": {},
+  "@lookupHotkeyChangeShortcut": {},
+  "@lookupHotkeyCaptureTitle": {},
+  "@lookupHotkeyCaptureHint": {},
+  "@lookupHotkeyChordNoModifier": {},
+  "@lookupHotkeyChordCopy": {},
+  "@lookupHotkeyChordConflict": {},
+  "@lookupHotkeyChordUnusableKey": {},
+  "@lookupHotkeyChordDroppedModifier": {},
+  "@lookupHotkeyChordShiftOnly": {},
+  "@enableLookupBubble": {},
+  "@enableLookupBubbleDescription": {},
+  "@enableLookupBubbleWaylandUnsupported": {},
+  "@lookupBubbleTrigger": {},
+  "@lookupBubbleTriggerSelection": {},
+  "@lookupBubbleTriggerModifier": {},
+  "@lookupBubbleTriggerModifierUnavailable": {},
+  "@lookupBubbleTriggerDoubleClick": {},
+  "@lookupBubbleModifier": {},
+  "@lookupBubbleModifierControl": {},
+  "@lookupBubbleModifierAlt": {},
+  "@lookupBubbleModifierShift": {},
+  "@lookupExcludedApps": {},
+  "@lookupExcludedAppsDescription": {},
+  "@lookupExcludedAppsHint": {},
+  "@lookupExcludedAppsAdd": {},
   "openRecordStats": "Datensatzstatistik öffnen",
   "@openRecordStats": {},
+  "@groupAddFailed": {},
   "flashcards": "Karteikarten",
   "@flashcards": {},
   "flashcardsTodaysReview": "Heutige Wiederholung",
@@ -468,263 +615,692 @@
       }
     }
   },
+  "@customScenarios": {},
   "addScenario": "Szenario hinzufügen",
   "aiChat": "KI-Chat",
+  "@savedToWordbook": {},
   "alreadyInWordbook": "Bereits im Wortbuch",
+  "@searchModels": {},
   "apiKeyRequired": "API-Schlüssel wird benötigt, um Modelle abzurufen",
+  "@pureBlackDarkModeDescription": {},
   "appThemeColor": "App-Themenfarbe",
+  "@startConversation": {},
   "askAboutWord": "KI zu „{word}“ fragen",
+  "@dictionaryDarkReaderNeedsDefaultBackground": {},
   "chooseDictionaryBackgroundColor": "Hintergrundfarbe wählen",
+  "@quizLoadFailed": {},
   "chooseScenario": "Oder wähle ein Übungsszenario:",
+  "@appThemeColor": {},
   "chooseThemeColor": "Themenfarbe wählen",
+  "@askAboutWord": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
   "clearChat": "Chat leeren",
+  "@closeOtherTabs": {},
   "closeAllTabs": "Alle Tabs schließen",
+  "@closeTab": {},
   "closeOtherTabs": "Andere Tabs schließen",
+  "@newTab": {},
   "closeTab": "Tab schließen",
   "cloudSync": "Cloud-Synchronisierung",
+  "@cloudSyncPreviewButton": {},
   "cloudSyncConfirmButton": "Bestätigen und synchronisieren",
+  "@cloudSyncRemoteDevices": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cloudSyncConflicts": "Konflikte gefunden: {count}. Die Synchronisierung behält die Änderungen bei und übernimmt keine Daten, bis die Konflikte gelöst sind.",
+  "@cloudSyncSyncFailed": {},
   "cloudSyncCredentialsPair": "Gib sowohl einen Benutzernamen als auch ein Passwort ein, oder lasse beide leer.",
+  "@cloudSync": {},
   "cloudSyncDescription": "Sieh dir dein Wortbuch und deinen Lernfortschritt in einer Vorschau an, führe sie zusammen und wähle Wörterbücher zur geräteübergreifenden Synchronisierung.",
+  "@cloudSyncNoConflicts": {},
   "cloudSyncDictionaries": "Wörterbücher",
+  "@cloudSyncDictionaryEmpty": {},
   "cloudSyncDictionaryDetails": "{files} Dateien · {size}",
+  "@cloudSyncDictionaryUpload": {},
   "cloudSyncDictionaryDownload": "In der Cloud · herunterladen",
+  "@cloudSyncDictionarySynced": {},
   "cloudSyncDictionaryEmpty": "Keine Wörterbücher zur Synchronisierung verfügbar.",
+  "@cloudSyncDictionaries": {},
   "cloudSyncDictionaryHint": "Wähle, welche Wörterbücher hoch- oder heruntergeladen werden sollen. Nicht ausgewählte Wörterbücher werden nicht übertragen.",
+  "@cloudSyncDictionaryDownload": {},
   "cloudSyncDictionarySynced": "Bereits auf beiden Seiten vorhanden",
+  "@cloudSyncDictionaryHint": {},
   "cloudSyncDictionaryUpload": "Auf diesem Gerät · hochladen",
+  "@cloudSyncNow": {},
   "cloudSyncDisconnect": "Trennen",
+  "@cloudSyncCredentialsPair": {},
   "cloudSyncDisconnected": "Cloud-Synchronisierung getrennt.",
+  "@cloudSyncPreviewHeading": {},
   "cloudSyncFolderMissing": "Der Ordner existiert noch nicht. Er wird nach deiner Bestätigung erstellt.",
+  "@cloudSyncPreviewIntro": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
   "cloudSyncLocalSummary": "Dieses Gerät: {words} Wörter, {tags} Tags, {cards} Karten, {reviews} Wiederholungen",
+  "@cloudSyncRemoteSummary": {
+    "placeholders": {
+      "words": {
+        "type": "int"
+      },
+      "tags": {
+        "type": "int"
+      },
+      "cards": {
+        "type": "int"
+      },
+      "reviews": {
+        "type": "int"
+      }
+    }
+  },
   "cloudSyncMergedSummary": "Nach der Synchronisierung: {words} Wörter, {tags} Tags, {cards} Karten, {reviews} Wiederholungen",
+  "@cloudSyncConflicts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cloudSyncNoConflicts": "Keine Konflikte erkannt.",
+  "@cloudSyncConfirmButton": {},
   "cloudSyncNow": "Jetzt synchronisieren",
+  "@cloudSyncUsername": {},
   "cloudSyncPassword": "Passwort (optional)",
+  "@cloudSyncPassword": {},
   "cloudSyncPasswordHint": "Leer lassen, um das gespeicherte Passwort zu behalten.",
+  "@cloudSyncPasswordHint": {},
+  "@cloudSyncPersonalDictionariesNotSynced": {},
   "cloudSyncPreviewButton": "Änderungen in der Vorschau ansehen",
+  "@cloudSyncSavedProfile": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
   "cloudSyncPreviewHeading": "Synchronisierungsvorschau",
+  "@cloudSyncFolderMissing": {},
   "cloudSyncPreviewIntro": "Überprüfe die Inhalte vor der Synchronisierung mit {folder}.",
+  "@cloudSyncProviderSftp": {},
   "cloudSyncProviderS3": "S3-kompatibler Speicher",
+  "@cloudSyncProviderWebDav": {},
   "cloudSyncProviderSftp": "SFTP",
+  "@cloudSyncDescription": {},
   "cloudSyncProviderType": "Speicheranbieter",
+  "@cloudSyncProviderType": {},
   "cloudSyncProviderWebDav": "WebDAV",
+  "@cloudSyncMergedSummary": {
+    "placeholders": {
+      "words": {
+        "type": "int"
+      },
+      "tags": {
+        "type": "int"
+      },
+      "cards": {
+        "type": "int"
+      },
+      "reviews": {
+        "type": "int"
+      }
+    }
+  },
   "cloudSyncRemoteDevices": "Remote-Geräte: {count}",
+  "@cloudSyncS3Hint": {},
   "cloudSyncRemoteFolder": "Remote-Ordner",
+  "@cloudSyncLocalSummary": {
+    "placeholders": {
+      "words": {
+        "type": "int"
+      },
+      "tags": {
+        "type": "int"
+      },
+      "cards": {
+        "type": "int"
+      },
+      "reviews": {
+        "type": "int"
+      }
+    }
+  },
   "cloudSyncRemoteSummary": "Cloud: {words} Wörter, {tags} Tags, {cards} Karten, {reviews} Wiederholungen",
+  "@cloudSyncS3Region": {},
   "cloudSyncS3AccessKey": "Access Key ID",
+  "@cloudSyncS3Endpoint": {},
   "cloudSyncS3Bucket": "Bucket",
+  "@cloudSyncSftpKeyPassphrase": {},
   "cloudSyncS3Endpoint": "S3-Endpunkt-URL",
+  "@cloudSyncS3PathStyle": {},
   "cloudSyncS3Hint": "Verwende HTTPS, außer für lokale Entwicklung. Deaktiviere für AWS oder R2 die pfadbasierte Adressierung; für MinIO ist sie in der Regel aktiviert.",
+  "@cloudSyncS3SecretHint": {},
   "cloudSyncS3PathStyle": "Pfadbasierte Adressierung verwenden (für MinIO empfohlen)",
+  "@cloudSyncS3Bucket": {},
   "cloudSyncS3Region": "Region",
+  "@cloudSyncS3SecretKey": {},
   "cloudSyncS3SecretHint": "Leer lassen, um das gespeicherte Secret zu behalten.",
+  "@cloudSyncS3AccessKey": {},
   "cloudSyncS3SecretKey": "Secret Access Key",
+  "@cloudSyncRebindAndSync": {},
   "cloudSyncSavedProfile": "Verbunden mit {provider}",
+  "@cloudSyncSftpFingerprintHint": {},
   "cloudSyncSftpCredentialsHint": "Gib ein Passwort ein, importiere einen privaten Schlüssel oder gib beides an. Der Fingerabdruck des Host-Schlüssels ist erforderlich.",
+  "@cloudSyncSftpUsername": {},
   "cloudSyncSftpFingerprint": "SHA-256-Fingerabdruck des SSH-Host-Schlüssels",
+  "@cloudSyncSftpFingerprint": {},
   "cloudSyncSftpFingerprintHint": "Für eine sichere SSH-Überprüfung erforderlich. Erhalte den SHA256-Fingerabdruck von deinem Serveradministrator; füge den SHA256:...-Wert ein.",
+  "@cloudSyncSftpRemovePrivateKey": {},
   "cloudSyncSftpKeyPassphrase": "Passphrase für den privaten Schlüssel (optional)",
+  "@cloudSyncSftpCredentialsHint": {},
   "cloudSyncSftpPassword": "SFTP-Passwort (optional)",
+  "@cloudSyncSftpSavedPrivateKey": {},
   "cloudSyncSftpPrivateKey": "Privaten SSH-Schlüssel importieren",
+  "@cloudSyncSftpPrivateKey": {},
   "cloudSyncSftpPrivateKeySelected": "Privater Schlüssel ausgewählt: {name}",
+  "@cloudSyncSftpPrivateKeySelected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "cloudSyncSftpRemovePrivateKey": "Schlüssel entfernen",
+  "@cloudSyncSftpPassword": {},
   "cloudSyncSftpSavedPrivateKey": "Ein privater Schlüssel ist sicher gespeichert.",
+  "@cloudSyncWebDavUrl": {},
   "cloudSyncSftpUrl": "SFTP-Server-URL",
+  "@cloudSyncSftpUrl": {},
   "cloudSyncSftpUsername": "SFTP-Benutzername",
+  "@cloudSyncDictionaryDetails": {
+    "placeholders": {
+      "files": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "cloudSyncSyncComplete": "Synchronisierung abgeschlossen.",
+  "@cloudSyncSyncComplete": {},
   "cloudSyncSyncFailed": "Die Cloud-Synchronisierung konnte nicht abgeschlossen werden. Überprüfe deine Server-URL und deine Zugangsdaten.",
+  "@cloudSyncRemoteFolder": {},
   "cloudSyncUsername": "Benutzername (optional)",
+  "@cloudSyncProviderS3": {},
   "cloudSyncWebDavUrl": "WebDAV-Server-URL",
+  "@translationFailed": {},
   "configureInAiSettings": "Modell und API-Schlüssel werden in den KI-Einstellungen konfiguriert",
+  "@freeSource": {},
   "configured": "Konfiguriert",
+  "@submit": {},
   "correctAnswer": "Richtige Antwort",
   "currentDictionaryGroup": "Wörterbuchgruppe: {group}",
+  "@chooseThemeColor": {},
   "customColor": "Benutzerdefiniert",
+  "@presetScenarios": {},
   "customScenarios": "Benutzerdefinierte Szenarien",
+  "@customColor": {},
   "customThemeColor": "Benutzerdefinierte Themenfarbe",
+  "@dictionaryBackgroundColorTitle": {},
   "dictionaryBackgroundColorDescription": "Wähle einen angenehmen Lesehintergrund",
   "dictionaryBackgroundColorTitle": "Hintergrundfarbe des Wörterbuchs",
+  "@dictionaryBackgroundColorDescription": {},
   "dictionaryBackgroundUseDefault": "Wörterbuch-Standard verwenden",
+  "@dictionaryUnsupportedCompression": {
+    "description": "Wird angezeigt, wenn ein MDX, dessen Blöcke LZO-komprimiert sind, nicht geladen werden kann. Die LZO-Dekodierung ist nicht implementiert; daher muss der Benutzer die Datei konvertieren. `name` wird nur verwendet, wenn ein einzelnes Wörterbuch betroffen ist.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "dictionaryCustomCss": "Benutzerdefiniertes Wörterbuch-CSS",
+  "@dictionaryCustomCss": {},
   "dictionaryCustomCssDescription": "Benutzerdefiniertes CSS anwenden, wenn Wörterbucheinträge geöffnet werden",
+  "@dictionaryCustomCssDescription": {},
   "dictionaryCustomCssHint": "Gib CSS-Regeln ein, z. B. background-color: #f5f0e6;",
+  "@dictionaryDarkReaderTitle": {},
   "dictionaryDarkReaderDescription": "Wörterbuchfarben im Dunkelmodus unter Windows und Linux anpassen",
+  "@dictionaryDarkReaderDescription": {},
   "dictionaryDarkReaderNeedsDefaultBackground": "Verwende den Standardhintergrund des Wörterbuchs, um Dark Reader zu aktivieren",
+  "@dictionaryBackgroundUseDefault": {},
   "dictionaryDarkReaderTitle": "Dark Reader für Wörterbuchseiten",
   "dynamicColor": "Dynamische Material-Farbe",
+  "@dynamicColor": {},
   "dynamicColorDescription": "Dynamisches Farbschema des Systems verwenden",
+  "@addScenario": {},
   "editScenario": "Szenario bearbeiten",
   "enableWordFormLookup": "Suche nach Wortformen aktivieren",
+  "@enableWordFormLookup": {},
   "enableWordFormLookupDescription": "Standardmäßig deaktiviert. Verwendet Hunspell, um Wortformen zu finden.",
+  "@noDictionariesFound": {},
   "exitApp": "App beenden",
+  "@scenarioDaily": {},
   "exitScenario": "Szenario beenden",
+  "@readAloud": {},
   "extractVocabulary": "Vokabeln extrahieren",
   "fetchModels": "Modelle per API abrufen",
+  "@fetchModelsSuccess": {},
   "fetchModelsFailed": "Modelle konnten nicht abgerufen werden",
+  "@fetchModels": {},
   "fetchModelsSuccess": "Modelle erfolgreich abgerufen",
+  "@next": {},
   "finish": "Fertig",
+  "@closeAllTabs": {},
   "forward": "Weiterleiten",
+  "@translationSourcesHint": {},
   "freeSource": "Kostenlos, kein Schlüssel nötig",
+  "@switchTab": {},
   "groupNameAlreadyExists": "Gruppenname existiert bereits",
+  "@twoPassLookupDescription": {},
   "hunspellDictionarySettings": "Hunspell-Wörterbucheinstellungen",
+  "@hunspellLookupModeDescription": {},
   "hunspellFallback": "Fallback",
+  "@enableWordFormLookupDescription": {},
   "hunspellLookupMode": "Suchmodus",
+  "@hunspellLookupMode": {},
   "hunspellLookupModeDescription": "Wähle, ob Wortstämme vorhandene Einträge ergänzen.",
+  "@importHunspellDictionariesDescription": {},
   "hunspellSourcesLoadFailed": "Hunspell-Wörterbücher konnten nicht geladen werden: {error}",
+  "@hunspellFallback": {},
   "hunspellSupplement": "Ergänzung",
+  "@hunspellSupplement": {},
   "importHunspellDictionaries": "Hunspell-Wörterbücher importieren",
+  "@importHunspellDictionaries": {},
   "importHunspellDictionariesDescription": "Wähle einen Ordner mit .aff- und .dic-Dateien.",
+  "@promptsGroupLearning": {},
   "learningSettings": "Lerneinstellungen",
+  "@vocabularyDifficulty": {},
   "manageScenarios": "Szenarien verwalten",
+  "@reviewMistakesWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mistakesCount": "{count} Fehler",
+  "@nextWord": {},
+  "@readingMode": {},
+  "@randomWord": {},
+  "@chooseDictionary": {},
+  "@searchInThisDictionary": {},
+  "@jumpToEntry": {},
+  "@entryNumberLabel": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "@noMatchingEntry": {},
+  "@chooseEntryToRead": {},
+  "@originalSpelling": {},
+  "@readFromHere": {},
+  "@openInLookupPage": {},
+  "@skipAliasEntries": {},
+  "@skipAliasEntriesDescription": {},
+  "@showReadFromHereButton": {},
   "newTab": "Neuer Tab",
+  "@question": {},
   "next": "Weiter",
+  "@previousWord": {},
   "nextWord": "Nächstes Wort",
+  "@showWindow": {},
   "noDictionariesFound": "Keine Wörterbücher gefunden",
+  "@hunspellSourcesLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "noHunspellDictionaries": "Keine Hunspell-Wörterbücher importiert",
+  "@tabs": {},
   "noOpenTabs": "Keine offenen Tabs",
+  "@extractVocabulary": {},
   "noVocabularyFound": "Keine Vokabeln gefunden",
+  "@configured": {},
   "notConfigured": "Nicht konfiguriert",
+  "@configureInAiSettings": {},
   "openAiSettings": "KI-Einstellungen öffnen",
+  "@hunspellDictionarySettings": {},
+  "@hunspellInCurrentGroup": {},
+  "@hunspellAvailableToAllGroups": {},
+  "@hunspellGloballyDisabled": {},
   "optionalWordFormLookup": "Optionale Suche nach Wortformen",
+  "@manageScenarios": {},
   "presetScenarios": "Voreingestellte Szenarien",
+  "@exitApp": {},
   "previousWord": "Vorheriges Wort",
+  "@dynamicColorDescription": {},
   "pureBlackDarkMode": "Rein schwarzer Dunkelmodus (AMOLED)",
+  "@pureBlackDarkMode": {},
   "pureBlackDarkModeDescription": "Echt schwarze Oberflächen im dunklen Thema verwenden",
+  "@quizNeedWords": {},
   "question": "Frage",
+  "@questionTypes": {},
   "questionTypeChoice": "Multiple Choice",
+  "@questionTypeSpelling": {},
   "questionTypeCloze": "Lückentext",
+  "@questionTypeChoice": {},
   "questionTypeSpelling": "Rechtschreibung",
+  "@mistakesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "questionTypes": "Fragetypen",
+  "@alreadyInWordbook": {},
   "quizLoadFailed": "Das Quiz konnte nicht erstellt werden. Überprüfe deine KI-Einstellungen und dein Netzwerk und versuche es erneut.",
+  "@wordQuiz": {},
   "quizNeedWords": "Füge mindestens 4 Wörter zu deinem Wortbuch hinzu, um ein Quiz zu starten",
+  "@quizPromptTitle": {},
   "quizPromptHelper": "Prompt zum Erstellen von Vokabel-Quizfragen. Variablen: $count, $words, $targetLanguage",
+  "@exitScenario": {},
   "quizPromptTitle": "Quiz-Prompt",
+  "@learningSettings": {},
   "quizQuestionCount": "Quizfragen",
+  "@correctAnswer": {},
   "readAloud": "Vorlesen",
+  "@retryQuiz": {},
   "retry": "Erneut versuchen",
+  "@score": {},
   "retryQuiz": "Nochmal versuchen",
+  "@retry": {},
   "reviewMistakes": "Fehler wiederholen",
+  "@reviewMistakes": {},
   "reviewMistakesWithCount": "Fehler wiederholen ({count})",
+  "@noVocabularyFound": {},
   "savedToWordbook": "Im Wortbuch gespeichert",
+  "@scenarioTravel": {},
   "scenarioBusiness": "Geschäftlich",
+  "@scenarioShopping": {},
   "scenarioDaily": "Alltagsgespräch",
+  "@scenarioTitle": {},
   "scenarioDescription": "Beschreibung / Rollenanweisungen",
+  "@scenarioPromptTitle": {},
   "scenarioPromptHelper": "Vorlage für Rollenspiel-Szenarien. Variablen: $scenarioTitle, $scenarioDescription",
+  "@vocabularyPromptHelper": {},
   "scenarioPromptTitle": "Szenario-Prompt",
+  "@chooseScenario": {},
   "scenarioRestaurant": "Restaurant",
+  "@scenarioBusiness": {},
   "scenarioShopping": "Einkaufen",
+  "@editScenario": {},
   "scenarioTitle": "Titel",
+  "@scenarioRestaurant": {},
   "scenarioTravel": "Reisen",
+  "@finish": {},
   "score": "Punktestand",
+  "@selectModel": {},
   "searchModels": "Modelle suchen",
+  "@fetchModelsFailed": {},
   "selectModel": "Modell auswählen",
   "showWindow": "Fenster anzeigen",
+  "@openAiSettings": {},
   "sourcesNotConfigured": "Übersprungen (nicht konfiguriert): {names}",
   "spellingSuggestions": "Rechtschreibvorschläge",
+  "@typeMessage": {},
   "startConversation": "Ein Gespräch mit der KI beginnen",
+  "@typeTheWord": {},
   "submit": "Absenden",
+  "@noOpenTabs": {},
   "switchTab": "Tab wechseln",
+  "@currentDictionaryGroup": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
   "switchingToDictionaryGroup": "Wechsel zu {group} …",
+  "@forward": {},
   "tabs": "Tabs",
+  "@notConfigured": {},
   "translating": "Wird übersetzt ...",
   "translation": "Übersetzung",
+  "@translating": {},
   "translationFailed": "Übersetzung fehlgeschlagen",
   "translationSources": "Übersetzungsquellen",
+  "@translationSources": {},
   "translationSourcesHint": "Aktivierte Quellen werden parallel abgefragt. Ziehen, um die Reihenfolge der Ergebnisse zu ändern.",
+  "@hunspellSourcesFailedCount": {
+    "description": "Zusammenfassung, die über der Wortliste angezeigt wird, wenn einige Hunspell-Wörterbücher nicht geladen werden konnten.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "twoPassLookup": "Suche in zwei Durchgängen",
+  "@twoPassLookup": {},
   "twoPassLookupDescription": "Hunspell erneut mit den Wortstämmen der ersten Runde abfragen, um tiefere Stämme zu finden.",
+  "@aiChat": {},
   "typeMessage": "Nachricht eingeben ...",
+  "@questionTypeCloze": {},
   "typeTheWord": "Gib das Wort ein",
   "updateChannel": "Update-Kanal",
+  "@updateChannelPreview": {},
   "updateChannelNightly": "Nightly",
+  "@updateChannelStable": {},
   "updateChannelPreview": "Beta / Alpha",
+  "@updateChannel": {},
   "updateChannelStable": "Stabil",
+  "@vocabularyExtractCount": {},
   "vocabularyDifficulty": "Schwierigkeitsgrad der Vokabeln",
+  "@quizQuestionCount": {},
   "vocabularyExtractCount": "Vokabeln pro Extraktion",
+  "@vocabularyPromptTitle": {},
   "vocabularyPromptHelper": "Prompt zum Extrahieren von Vokabeln aus dem Chat. Variablen: $count, $difficulty, $text",
+  "@quizPromptHelper": {},
   "vocabularyPromptTitle": "Prompt zur Vokabelextraktion",
+  "@imageMessage": {},
   "wordQuiz": "Wortquiz",
   "fullTextSearch": "Volltextsuche",
+  "@fullTextSearch": {},
   "searchInDefinitions": "In Definitionen suchen: {query}",
+  "@searchInDefinitions": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
   "fullTextSearchHint": "Wörter in Definitionen durchsuchen",
+  "@fullTextSearchHint": {},
   "buildFullTextIndex": "Index erstellen",
+  "@buildFullTextIndex": {},
   "buildingFullTextIndex": "Index wird erstellt…",
+  "@buildingFullTextIndex": {},
   "fullTextIndexFailed": "Der Index konnte nicht erstellt werden",
+  "@fullTextIndexFailed": {},
   "fullTextIndex": "Volltextsuchindex",
+  "@fullTextIndex": {},
   "fullTextIndexNotBuilt": "Noch nicht erstellt",
+  "@fullTextIndexNotBuilt": {},
   "rebuildFullTextIndex": "Index neu erstellen",
+  "@rebuildFullTextIndex": {},
   "deleteFullTextIndex": "Index löschen",
+  "@spellingSuggestions": {},
   "phraseSuggestions": "Mehrteilige Verben",
+  "@phraseSuggestions": {
+    "description": "Überschrift über die Stichwörter, die eine Phrase möglicherweise verbirgt, z. B. picked the phone up -> pick up, rufe dich an -> anrufen."
+  },
   "wordParts": "Wortzerlegung",
+  "@wordParts": {
+    "description": "Überschrift über die Vorschläge, die ein langes Wort als mehrere kürzere Stichwörter lesen, z. B. Anime + Cover."
+  },
   "longVowelReadings": "Langvokale in Hiragana",
   "dictionaryEnabledAfterLoading": "Das Wörterbuch wird aktiviert, sobald die aktuelle Gruppe fertig geladen ist.",
+  "@dictionaryEnabledAfterLoading": {
+    "description": "Wird angezeigt, wenn ein Wörterbuch aktiviert wird, während die Gruppe, zu der es gehört, noch ihre Wörterbücher lädt."
+  },
   "dictionaryUnsupportedCompression": "{count, plural, =1{„{name}“ verwendet LZO-Kompression, die Ciyue nicht lesen kann. Konvertiere es zu zlib oder ohne Kompression und importiere es erneut — ein KI-Assistent kann die Konvertierung für dich übernehmen.} other{{count} Wörterbücher verwenden LZO-Kompression, die Ciyue nicht lesen kann. Konvertiere sie zu zlib oder ohne Kompression und importiere sie erneut — ein KI-Assistent kann die Konvertierung für dich übernehmen.}}",
   "aiExplainStructuredPrompt": "Worterklärung-Prompt (strukturiert)",
+  "@aiExplainStructuredPrompt": {},
   "customExplainStructuredPromptHelper": "Du kannst $word und $targetLanguage in deinem Prompt verwenden. Die Antwort muss ein einzelnes JSON-Objekt sein; die App stellt sie nativ dar.",
+  "@customExplainStructuredPromptHelper": {},
   "aiStructuredExplanation": "Strukturierte Erklärung",
+  "@aiStructuredExplanation": {},
   "aiStructuredExplanationDescription": "Die KI antwortet mit strukturierten Daten, die die App nativ darstellt, statt mit Markdown-Text. Verwendet einen eigenen Prompt.",
+  "@aiStructuredExplanationDescription": {},
   "aiExplanationMeanings": "Bedeutungen",
+  "@aiExplanationMeanings": {},
   "aiExplanationExamples": "Beispiele",
+  "@aiExplanationExamples": {},
   "aiExplanationSynonyms": "Synonyme",
+  "@aiExplanationSynonyms": {},
   "aiExplanationAntonyms": "Antonyme",
   "pronunciation": "Aussprache",
+  "@pronunciation": {},
   "pronunciationPackFirst": "Zuerst Pakete, TTS als Fallback",
+  "@pronunciationPackFirst": {},
   "pronunciationPackOnly": "Nur Pakete",
+  "@pronunciationPackOnly": {},
   "pronunciationTtsOnly": "Nur TTS",
+  "@pronunciationTtsOnly": {},
   "pronunciationUnsupportedFormat": "Die Aussprache-Audiodatei dieses Wörterbuchs verwendet ein Format, das dieses Gerät nicht abspielen kann.",
+  "@pronunciationUnsupportedFormat": {},
   "pronunciationPacks": "Aussprache-Pakete",
+  "@pronunciationPacks": {},
   "pronunciationPacksDescription": "Füge Aussprache-Pakete (.mdd, .zip oder .zips) hinzu, um beim Nachschlagen eines Wortes aufgezeichnete Stimmen zu hören. Ziehe Pakete, um ihre Priorität zu ändern. Wenn kein Paket passt, wird das Wort stattdessen per TTS vorgelesen.",
+  "@pronunciationPacksDescription": {},
   "pronunciationPacksDescriptionPacksOff": "Aussprache-Pakete werden im Modus „Nur TTS“ nicht verwendet. Wechsle oben den Aussprachemodus, um sie zu nutzen.",
   "addPronunciationPack": "Paket hinzufügen",
+  "@addPronunciationPack": {},
   "noPronunciationPacks": "Noch keine Aussprache-Pakete. Füge ein Paket im Format .mdd, .zip oder .zips hinzu, um aufgezeichnete Aussprachen zu hören.",
+  "@noPronunciationPacks": {},
   "pronunciationPackEntryCount": "{count} Aussprachen",
+  "@pronunciationPackEntryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "ttsFallbackNote": "Wird verwendet, wenn kein Paket passt",
+  "@ttsFallbackNote": {},
   "ttsPacksOffNote": "Wird im Modus „Nur Pakete“ nicht verwendet",
+  "@ttsPacksOffNote": {},
   "ttsOnlyModeNote": "Die Aussprache verwendet in diesem Modus TTS",
+  "@ttsOnlyModeNote": {},
   "ttsUnsupportedOnPlatform": "TTS ist auf dieser Plattform nicht verfügbar, daher können nur Aussprache-Pakete abgespielt werden.",
+  "@ttsUnsupportedOnPlatform": {},
   "ttsSpeechRate": "Sprechgeschwindigkeit",
+  "@ttsSpeechRate": {},
   "ttsPitch": "Tonhöhe",
+  "@ttsPitch": {},
   "ttsPreview": "Vorschau",
   "removePronunciationPackTitle": "„{title}“ entfernen?",
+  "@removePronunciationPackTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "removePronunciationPackBody": "Das Paket wird aus der Liste entfernt. Die Datei bleibt erhalten.",
+  "@removePronunciationPackBody": {},
   "removePronunciationPackBodyCopyDeleted": "Das Paket wird aus der Liste entfernt und die in der App gespeicherte Kopie ebenfalls gelöscht.",
+  "@removePronunciationPackBodyCopyDeleted": {},
   "noMddAudioFound": "Im ausgewählten Ordner wurde kein Aussprache-Paket (.mdd, .zip oder .zips) gefunden.",
+  "@noMddAudioFound": {},
   "audioPackAlreadyAdded": "Dieses Aussprache-Paket wurde bereits hinzugefügt.",
+  "@audioPackAlreadyAdded": {},
   "audioPackUnreadable": "Die Datei konnte nicht gelesen werden. Stelle sicher, dass es sich um ein gültiges Aussprache-Paket (.mdd, .zip oder .zips) handelt.",
+  "@audioPackUnreadable": {},
   "pronunciationUnavailable": "Für dieses Wort ist keine Aussprache verfügbar.",
   "documentation": "Dokumentation",
+  "@cloudSyncDisconnect": {},
   "cloudSyncRebindAndSync": "Neu verbinden und synchronisieren",
+  "@noHunspellDictionaries": {},
   "hunspellSourcesFailedCount": "{count, plural, =1{1 Wörterbuch konnte nicht geladen werden} other{{count} Wörterbücher konnten nicht geladen werden}}",
   "dictionaryFileMissing": "{file} kann nicht gefunden werden, daher ist das Wörterbuch unvollständig. Es wird aus der Datenbank entfernt.",
+  "@groupNameAlreadyExists": {},
   "groupAddFailed": "Die Gruppe konnte nicht hinzugefügt werden",
+  "@clearChat": {},
   "newChat": "Neuer Chat",
+  "@newChat": {},
   "chatHistory": "Chat-Verlauf",
+  "@chatHistory": {},
   "messageCount": "{count} Nachrichten",
+  "@messageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "aiMissingModel": "Für den aktuellen KI-Anbieter ist kein Modell festgelegt.",
+  "@aiMissingModel": {},
   "aiMissingApiKey": "Für den aktuellen KI-Anbieter ist kein API-Schlüssel festgelegt.",
+  "@aiMissingApiKey": {},
   "attachImage": "Bild anhängen",
+  "@attachImage": {},
   "fromGallery": "Aus der Galerie wählen",
+  "@fromGallery": {},
   "takePhoto": "Foto aufnehmen",
+  "@takePhoto": {},
   "generateImage": "Bild generieren",
+  "@generateImage": {},
   "describeImage": "Beschreibe das gewünschte Bild…",
+  "@describeImage": {},
   "imageModel": "Bildmodell",
+  "@imageModel": {},
   "enterCustomModel": "Benutzerdefinierte Modell-ID",
+  "@enterCustomModel": {},
   "providerNoImageGeneration": "Der aktuelle KI-Anbieter kann keine Bilder generieren. Wechsle in den KI-Einstellungen zu einem Anbieter, der das kann (z. B. OpenAI, Gemini, Agnes AI).",
+  "@providerNoImageGeneration": {},
   "imageMessage": "Bild",
+  "@scenarioPromptHelper": {},
   "promptManagement": "Prompt-Verwaltung",
+  "@promptManagement": {},
   "promptsAllDefault": "Alle Prompts verwenden den Standardtext",
+  "@promptsAllDefault": {},
   "customizedPromptsCount": "{count} angepasst",
+  "@customizedPromptsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "promptCustomized": "Angepasst",
+  "@promptCustomized": {},
   "promptIsDefault": "Standard",
+  "@promptIsDefault": {},
   "resetAllPrompts": "Alle Prompts zurücksetzen",
+  "@resetAllPrompts": {},
   "resetAllPromptsConfirmation": "Alle Prompts auf ihren Standardtext zurücksetzen?",
+  "@resetAllPromptsConfirmation": {},
   "insertVariableHint": "Tippe auf eine Variable, um sie an der Cursorposition einzufügen:",
+  "@insertVariableHint": {},
   "viewDefaultPrompt": "Standard-Prompt ansehen",
+  "@viewDefaultPrompt": {},
   "promptsGroupWord": "Wort & Übersetzung",
+  "@promptsGroupWord": {},
   "promptsGroupLearning": "Lernen",
+  "@scenarioDescription": {},
   "hunspellFilesMissing": "Hunspell-Dateien fehlen",
+  "@dictionaryCustomCssHint": {},
   "dictionaryContentScale": "Eintragszoom",
   "@dictionaryContentScale": {},
   "dictionaryContentScaleDescription": "Zoomt den Inhalt des Wörterbucheintrags, der Rest der App bleibt unverändert",
@@ -737,6 +1313,7 @@
   "@switchToSideNavigation": {},
   "switchToTopNavigation": "Zur Navigation oben wechseln",
   "@switchToTopNavigation": {},
+  "@pronunciationPacksDescriptionPacksOff": {},
   "onlinePronunciation": "Online-Aussprache",
   "@onlinePronunciation": {},
   "onlinePronunciationDescription": "Wenn kein Aussprachepaket passt, wird das gesuchte Wort an die unten aktivierten Online-Dienste gesendet, um eine aufgenommene Aussprache abzurufen.",
@@ -757,6 +1334,7 @@
   "@onlinePronunciationDisabledNote": {},
   "onlinePronunciationForvoAttribution": "Aussprachen von Forvo",
   "@onlinePronunciationForvoAttribution": {},
+  "@ttsPreview": {},
   "linuxTtsVoice": "Stimme",
   "@linuxTtsVoice": {},
   "linuxTtsVoiceDefault": "Standardstimme",
@@ -773,6 +1351,9 @@
   "@linuxTtsBackendEspeak": {},
   "failedToCopyDirectory": "Der ausgewählte Ordner konnte nicht kopiert werden",
   "@failedToCopyDirectory": {},
+  "@hunspellFilesMissing": {
+    "description": "Wird unter einer Wortliste angezeigt, deren .aff- oder .dic-Datei nicht mehr existiert."
+  },
   "webService": "Web- & API-Dienst",
   "@webService": {},
   "enableWebService": "Web- & API-Dienst aktivieren",
@@ -921,6 +1502,8 @@
   "@languageNameUk": {},
   "languageNameEl": "Griechisch",
   "@languageNameEl": {},
+  "@deleteFullTextIndex": {},
+  "@fullTextIndexOverview": {},
   "searchModePrefix": "Präfix",
   "@searchModePrefix": {},
   "searchModeSuffix": "Suffix",
@@ -932,5 +1515,422 @@
   "searchModeTooltip": "Suchmodus: {mode}",
   "@searchModeTooltip": {},
   "searchModeIndexNotBuilt": "Index noch nicht erstellt — antippen, um die Volltextsuche zu öffnen",
-  "@searchModeIndexNotBuilt": {}
+  "@searchModeIndexNotBuilt": {},
+  "@mouseGestures": {},
+  "@rockerGesture": {},
+  "@wheelGesture": {},
+  "@gestureActionOff": {},
+  "@gestureActionDictionaryTabs": {},
+  "@gestureActionWordTabs": {},
+  "@personalDictionaryNew": {},
+  "@personalDictionaryName": {},
+  "@personalDictionaryNameEmpty": {},
+  "@personalDictionaryCreated": {},
+  "@personalDictionaryRename": {},
+  "@personalDictionaryRenamed": {},
+  "@personalDictionaryDeleted": {},
+  "@personalDictionaryDelete": {},
+  "@personalDictionaryDeleteConfirm": {},
+  "@personalDictionaryEditEntries": {},
+  "@personalDictionaryImportDsl": {},
+  "@personalDictionaryExportDsl": {},
+  "@personalDictionaryEntries": {},
+  "@personalDictionaryEntryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@personalDictionaryNoEntries": {},
+  "@personalDictionarySearchHint": {},
+  "@personalDictionaryAddEntry": {},
+  "@personalDictionaryEditEntry": {},
+  "@personalDictionaryNewEntry": {},
+  "@personalDictionaryHeadwords": {},
+  "@personalDictionaryHeadwordsHint": {},
+  "@personalDictionaryBody": {},
+  "@personalDictionaryBodyHint": {},
+  "@personalDictionaryPreview": {},
+  "@personalDictionaryEmptyPreview": {},
+  "@personalDictionaryEdit": {},
+  "@personalDictionaryHeadwordsEmpty": {},
+  "@personalDictionaryBodyEmpty": {},
+  "@personalDictionaryEntrySaved": {},
+  "@personalDictionaryEntryDeleted": {},
+  "@personalDictionaryDeleteEntryConfirm": {},
+  "@personalDictionaryImportDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@personalDictionaryImportEmpty": {},
+  "@personalDictionaryImportWarnings": {},
+  "@personalDictionaryExported": {},
+  "@personalDictionaryExportEmpty": {},
+  "@personalDictionaryLoadFailed": {},
+  "@personalDictionaryDiscardChanges": {},
+  "@personalDictionaryDiscard": {},
+  "@personalDictionaryNameAlreadyExists": {},
+  "@personalDictionaryNameTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "@personalDictionaryHeadwordAlreadyExists": {
+    "placeholders": {
+      "headword": {
+        "type": "String"
+      }
+    }
+  },
+  "@personalDictionaryNotFound": {},
+  "@personalDictionaryOperationFailed": {},
+  "@personalDictionaryImportWarningTags": {},
+  "@personalDictionaryImportWarningTilde": {},
+  "@personalDictionaryImportWarningParentheses": {},
+  "@personalDictionaryImportWarningDoubleBraces": {},
+  "@personalDictionaryImportWarningAtReference": {},
+  "@personalDictionaryImportWarningNoBody": {
+    "placeholders": {
+      "headwords": {
+        "type": "String"
+      }
+    }
+  },
+  "@personalDictionaryImportWarningDuplicate": {
+    "placeholders": {
+      "headwords": {
+        "type": "String"
+      }
+    }
+  },
+  "@personalDictionaryImportWarningOrphanBodyLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@personalDictionaryImportWarningInvalidEntry": {
+    "placeholders": {
+      "headwords": {
+        "type": "String"
+      }
+    }
+  },
+  "@lookupPopupLookup": {},
+  "@lookupPopupTranslate": {},
+  "@lookupPopupSearchHint": {},
+  "@lookupPopupTranslating": {},
+  "@lookupPopupTranslateError": {},
+  "@lookupPopupTranslateRetry": {},
+  "@lookupPopupNoTextSelected": {},
+  "@lookupPopupNoTranslationSource": {},
+  "@storeTitle": {},
+  "@storeSettings": {},
+  "@storeSearchHint": {},
+  "@storeAllLanguages": {},
+  "@storeFilterAll": {},
+  "@storeFilterDictionaries": {},
+  "@storeFilterHunspell": {},
+  "@storeFilterAudio": {},
+  "@storeLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "@storeEmpty": {},
+  "@storeAuthor": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "@storeInstalled": {},
+  "@storeUpdateAvailable": {},
+  "@storeHomepage": {},
+  "@storeDownload": {},
+  "@storeRedownload": {},
+  "@storeUpdate": {},
+  "@storeUninstall": {},
+  "@storeCancelDownload": {},
+  "@storeDownloadCancelled": {},
+  "@storeInstallSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@storeInstallFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "@storeUninstallConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@storeUninstallSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@storeMirrorMode": {},
+  "@storeMirrorNone": {},
+  "@storeMirrorCustom": {},
+  "@storeCustomMirrorPrefix": {},
+  "@storeOfficialSource": {},
+  "@storeCatalogSources": {},
+  "@storeAddSource": {},
+  "@storeSourceNameOptional": {},
+  "@storeSourceUrl": {},
+  "@storeSourceUrlRequired": {},
+  "@storeSourceUrlInvalid": {},
+  "@storeSourceUrlDuplicate": {},
+  "@storeNoEnabledSources": {},
+  "@storePartialLoadFailed": {
+    "placeholders": {
+      "sources": {
+        "type": "String"
+      }
+    }
+  },
+  "@storeEntryDescription": {},
+  "fullTextIndexOverview": "Übersicht über den Volltextindex",
+  "lookupInNewTab": "In einem neuen Tab nachschlagen",
+  "eInkMode": "E-Ink-Modus",
+  "eInkModeDescription": "Bewegung deaktivieren und den Eintrag seitenweise, jeweils eine Bildschirmseite, anzeigen",
+  "previousScreen": "Vorherige Bildschirmseite",
+  "nextScreen": "Nächste Bildschirmseite",
+  "groupNameInAppBar": "Gruppenname in der App-Leiste bei schmalen Bildschirmen",
+  "groupNameInAppBarDescription": "Den Namen der aktuellen Wörterbuchgruppe neben dem Seitenleisten-Symbol anzeigen",
+  "aiExplainWordManual": "KI-Erklärung manuell anfordern",
+  "aiExplainWordManualDescription": "Eine Anfrage wird nur gesendet, wenn du auf der KI-Seite auf die Schaltfläche tippst. Gecachte Erklärungen werden weiterhin angezeigt.",
+  "requestAIExplanation": "KI-Erklärung anfordern",
+  "aiSourceLanguageMode": "KI-Quellsprache",
+  "aiSourceLanguageFixed": "Feste Sprache",
+  "aiSourceLanguageFromGroup": "Aus der Wörterbuchgruppe",
+  "aiSourceLanguageFromGroupDescription": "Verwendet den Namen der aktiven Gruppe, z. B. 日本語 → Japanese. Die Standardgruppe verwendet die automatische Erkennung.",
+  "mobileToolbarPreset": "Layout der Eintrags-Werkzeugleiste",
+  "mobileToolbarPresetFloating": "Schwebende Schaltflächen",
+  "mobileToolbarPresetBottomSingle": "Unterleiste, eine Zeile",
+  "mobileToolbarPresetBottomDouble": "Unterleiste, zwei Zeilen",
+  "mobileToolbarPresetEInkPaging": "Unterleiste, Paging",
+  "floatingWindowPosition": "Popup-Position",
+  "floatingWindowPositionHint": "Relativ zum verfügbaren Raum des Fensters: das gesamte Fenster für die Karte oder die freie Seite des ausgewählten Wortes, wenn ein Leser dessen Position übermittelt.",
+  "floatingWindowPositionTopLeft": "Oben links",
+  "floatingWindowPositionTopCenter": "Oben mittig",
+  "floatingWindowPositionTopRight": "Oben rechts",
+  "floatingWindowPositionCenterLeft": "Links",
+  "floatingWindowPositionCenter": "Mittig",
+  "floatingWindowPositionCenterRight": "Rechts",
+  "floatingWindowPositionBottomLeft": "Unten links",
+  "floatingWindowPositionBottomCenter": "Unten mittig",
+  "floatingWindowPositionBottomRight": "Unten rechts",
+  "dictionaryIndexing": "Der Wörterbuchindex wird erstellt. Das erste Öffnen eines großen ZIM-Archivs kann mehrere Minuten dauern.",
+  "dictionaryIndexingName": "Der Index für {name} ({count} Einträge) wird erstellt...",
+  "cloudSyncPersonalDictionariesNotSynced": "Persönliche Wörterbücher sind nicht synchronisiert und bleiben nur auf diesem Gerät.",
+  "hunspellInCurrentGroup": "In der aktuellen Wörterbuchgruppe verwenden",
+  "hunspellAvailableToAllGroups": "Für alle Gruppen verfügbar",
+  "hunspellGloballyDisabled": "Globally deaktiviert",
+  "panelHeaderStyle": "Panel-Kopfzeilenstil",
+  "panelHeaderStylePlain": "Einfach",
+  "panelHeaderStylePrimaryText": "Primärtext",
+  "panelHeaderStyleTintedBackground": "Getönter Hintergrund",
+  "panelHeaderAlignment": "Panel-Kopfzeilenausrichtung",
+  "panelHeaderAlignmentLeft": "Links",
+  "panelHeaderAlignmentRight": "Rechts",
+  "storageDictionaries": "Wörterbücher",
+  "storageDictionaryIndexCache": "Wörterbuchindex-Cache",
+  "storagePronunciationCache": "Aussprache-Cache",
+  "storageOtherCache": "Sonstiger Cache",
+  "storageAppDatabase": "App-Datenbank",
+  "storagePersonalDictionaries": "Persönliche Wörterbücher",
+  "storagePersonalDictionarySizeEstimated": "Aus Eintragstext geschätzt — persönliche Wörterbücher teilen sich die App-Datenbankdatei.",
+  "storageAudioPacks": "Audio-Pakete",
+  "storageChatImages": "Chat-Bilder",
+  "storageTotalUsed": "Gesamter genutzter Speicherplatz",
+  "storageUsage": "Speicherplatznutzung",
+  "storageTotalExcludesUnknown": "Einige Elemente konnten nicht gemessen werden und sind nicht in der Gesamtsumme enthalten.",
+  "storageClearCache": "Cache leeren",
+  "storageClearAllCache": "Alle Caches leeren",
+  "storageRebuildsAutomatically": "Wird automatisch neu erstellt",
+  "storageDownloadsAgain": "Wird bei Bedarf erneut heruntergeladen",
+  "storageFileManager": "Dateimanager",
+  "storageClearConfirmTitle": "Cache leeren?",
+  "storageClearConfirmMessage": "Möchtest du {size} zwischengespeicherter Daten löschen? Bei Bedarf werden sie neu erstellt oder erneut heruntergeladen.",
+  "storageSizeUnknown": "Unbekannt",
+  "storageCleared": "Cache geleert",
+  "storageMeasuring": "Wird gemessen…",
+  "enableGlobalHotkey": "Globale Tastenkombination",
+  "enableGlobalHotkeyDescription": "Das Fenster mit Ctrl+Shift+M minimieren oder wiederherstellen.",
+  "enableGlobalHotkeyWaylandUnsupported": "Auf Wayland nicht verfügbar: Der Compositor erlaubt einer Anwendung nicht, ihr eigenes minimiertes Fenster wiederherzustellen. Weise Ctrl+Shift+M stattdessen in deinen Desktop-Einstellungen zu.",
+  "globalHotkeyRegisterFailed": "Die Tastenkombination konnte nicht registriert werden; möglicherweise wird sie bereits von einem anderen Programm verwendet.",
+  "enableLookupHotkey": "Nachschlage-Tastenkombination",
+  "enableLookupHotkeyDescription": "Mit Ctrl+Alt+C den ausgewählten Text in einem Popup nachschlagen.",
+  "enableLookupHotkeyWaylandUnsupported": "Auf Wayland nicht verfügbar: Der Compositor erlaubt einer Anwendung nicht, eine globale Tastenkombination zu registrieren. Weise die Tastenkombination stattdessen in deinen Desktop-Einstellungen zu.",
+  "lookupHotkeyRegisterFailed": "Die Tastenkombination konnte nicht registriert werden; möglicherweise wird sie bereits von einem anderen Programm verwendet.",
+  "lookupPopupSection": "Nachschlage-Popup",
+  "lookupHotkeyChangeShortcut": "Tastenkürzel ändern",
+  "lookupHotkeyCaptureTitle": "Drück das neue Tastenkürzel…",
+  "lookupHotkeyCaptureHint": "Drück die Tasten für das neue Tastenkürzel.",
+  "lookupHotkeyChordNoModifier": "Füge mindestens eine Modifikatortaste hinzu (Strg, Alt, Umschalt oder Cmd).",
+  "lookupHotkeyChordCopy": "Dieses Tastenkürzel wird bereits für Kopieren verwendet.",
+  "lookupHotkeyChordConflict": "Dieses Tastenkürzel wird bereits zum Ein- oder Ausblenden von Ciyue verwendet.",
+  "lookupHotkeyChordUnusableKey": "Diese Taste kann nicht als Tastenkürzel verwendet werden.",
+  "lookupHotkeyChordDroppedModifier": "Fn oder Feststelltaste können nicht Teil eines Tastenkürzels sein: Das System ignoriert sie.",
+  "lookupHotkeyChordShiftOnly": "Umschalt allein kann nicht die einzige Modifikatortaste für eine Buchstaben- oder Zahlentaste sein.",
+  "enableLookupBubble": "Nachschlageblase anzeigen",
+  "enableLookupBubbleDescription": "Zeigt eine kleine Blase an, wenn du Text in einer anderen App auswählst; tippe darauf, um den Text nachzuschlagen.",
+  "enableLookupBubbleWaylandUnsupported": "Nicht unter Wayland verfügbar: Das Überwachen von Textauswahlen erfordert AT-SPI2, das hier nicht verfügbar ist.",
+  "lookupBubbleTrigger": "Blasenauslöser",
+  "lookupBubbleTriggerSelection": "Beliebige Auswahl",
+  "lookupBubbleTriggerModifier": "Modifikatortaste gedrückt",
+  "lookupBubbleTriggerModifierUnavailable": "Der Modifikator-Auslöser benötigt X11; er wird unter Wayland niemals ausgelöst.",
+  "lookupBubbleTriggerDoubleClick": "Doppelklick zum Auswählen",
+  "lookupBubbleModifier": "Modifikatortaste",
+  "lookupBubbleModifierControl": "Strg",
+  "lookupBubbleModifierAlt": "Alt",
+  "lookupBubbleModifierShift": "Umschalt",
+  "lookupExcludedApps": "Ausgeschlossene Apps",
+  "lookupExcludedAppsDescription": "Das Nachschlage-Popup wird niemals für Text angezeigt, der in diesen Apps ausgewählt wurde.",
+  "lookupExcludedAppsHint": "App-Name oder -ID, z. B. firefox",
+  "lookupExcludedAppsAdd": "Hinzufügen",
+  "readingMode": "Lesen",
+  "randomWord": "Zufälliges Wort",
+  "chooseDictionary": "Ein Wörterbuch auswählen",
+  "searchInThisDictionary": "In diesem Wörterbuch suchen",
+  "jumpToEntry": "Zu Eintragsnummer gehen",
+  "entryNumberLabel": "Eintrag {index}",
+  "noMatchingEntry": "Kein passender Eintrag, einschließlich Schreibvarianten",
+  "noPrefixMatch": "Kein Stichwort beginnt damit — drück Enter, um nach Schreibvarianten zu suchen",
+  "chooseEntryToRead": "Wähle einen Eintrag zum Lesen aus",
+  "originalSpelling": "Wie geschrieben",
+  "readFromHere": "Ab hier lesen",
+  "openInLookupPage": "In der Suchseite öffnen",
+  "skipAliasEntries": "Aliaseinträge überspringen",
+  "skipAliasEntriesDescription": "Im Lesemodus werden Einträge übersprungen, deren Hauptinhalt lediglich eine Weiterleitung auf ein anderes Stichwort darstellt. Bei Wörterbüchern, die im Index sowohl chinesische Schriftzeichen als auch ihre Ausspracheseinträge enthalten, verbessert die Aktivierung dieser Option das Nutzungserlebnis erheblich.",
+  "showReadFromHereButton": "„Ab hier lesen“ bei Einträgen anzeigen",
+  "mouseGestures": "Mausgesten",
+  "rockerGesture": "Rocker-Geste (links gedrückt halten, rechts oder mit der Mitteltaste klicken)",
+  "wheelGesture": "Rad-Geste (linke Maustaste gedrückt halten, scrollen)",
+  "gestureActionOff": "Aus",
+  "gestureActionDictionaryTabs": "Wörterbuchregisterkarten wechseln",
+  "gestureActionWordTabs": "Wortregisterkarten wechseln",
+  "personalDictionaryNew": "Neues persönliches Wörterbuch",
+  "personalDictionaryName": "Wörterbuchname",
+  "personalDictionaryNameEmpty": "Bitte gib einen Wörterbuchnamen ein",
+  "personalDictionaryCreated": "Persönliches Wörterbuch erstellt",
+  "personalDictionaryRename": "Umbenennen",
+  "personalDictionaryRenamed": "Persönliches Wörterbuch umbenannt",
+  "personalDictionaryDeleted": "Persönliches Wörterbuch gelöscht",
+  "personalDictionaryDelete": "Wörterbuch löschen",
+  "personalDictionaryDeleteConfirm": "Dieses persönliche Wörterbuch und alle seine Einträge löschen?",
+  "personalDictionaryEditEntries": "Einträge bearbeiten",
+  "personalDictionaryImportDsl": "DSL importieren",
+  "personalDictionaryExportDsl": "DSL exportieren",
+  "personalDictionaryEntries": "Einträge",
+  "personalDictionaryEntryCount": "{count} Einträge",
+  "personalDictionaryNoEntries": "Noch keine Einträge",
+  "personalDictionarySearchHint": "Suche nach Stichwörtern nach Präfix",
+  "personalDictionaryAddEntry": "Eintrag hinzufügen",
+  "personalDictionaryEditEntry": "Eintrag bearbeiten",
+  "personalDictionaryNewEntry": "Neuer Eintrag",
+  "personalDictionaryHeadwords": "Stichwörter",
+  "personalDictionaryHeadwordsHint": "Stichwörter mit Kommas, Semikolons oder Zeilenumbrüchen trennen. Aliasse teilen sich eine Definition.",
+  "personalDictionaryBody": "Definition (Markdown)",
+  "personalDictionaryBodyHint": "Schreibe die Definition in Markdown",
+  "personalDictionaryPreview": "Vorschau",
+  "personalDictionaryEmptyPreview": "Noch nichts zum Vorschauen — schreibe zuerst eine Definition.",
+  "personalDictionaryEdit": "Bearbeiten",
+  "personalDictionaryHeadwordsEmpty": "Bitte gib mindestens ein Stichwort ein",
+  "personalDictionaryBodyEmpty": "Bitte gib eine Definition ein",
+  "personalDictionaryEntrySaved": "Eintrag gespeichert",
+  "personalDictionaryEntryDeleted": "Eintrag gelöscht",
+  "personalDictionaryDeleteEntryConfirm": "Diesen Eintrag löschen?",
+  "personalDictionaryImportDone": "{count} Einträge importiert",
+  "personalDictionaryImportEmpty": "Die Datei ist leer — nichts wurde importiert",
+  "personalDictionaryImportWarnings": "Importwarnungen",
+  "personalDictionaryExported": "DSL exportiert",
+  "personalDictionaryExportEmpty": "Dieses Wörterbuch enthält keine Einträge; die exportierte Datei wird daher leer sein.",
+  "personalDictionaryLoadFailed": "Einträge konnten nicht geladen werden",
+  "personalDictionaryDiscardChanges": "Nicht gespeicherte Änderungen verwerfen?",
+  "personalDictionaryDiscard": "Verwerfen",
+  "personalDictionaryNameAlreadyExists": "Ein persönliches Wörterbuch mit diesem Namen existiert bereits",
+  "personalDictionaryNameTooLong": "Der Wörterbuchname darf höchstens {max} Zeichen lang sein",
+  "personalDictionaryHeadwordAlreadyExists": "Das Stichwort „{headword}“ existiert bereits in diesem Wörterbuch",
+  "personalDictionaryNotFound": "Dieses persönliche Wörterbuch existiert nicht mehr",
+  "personalDictionaryOperationFailed": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
+  "personalDictionaryImportWarningTags": "DSL-Tags wie [b] werden als Klartext gespeichert; Formatierungen werden nicht angewendet.",
+  "personalDictionaryImportWarningTilde": "Zeilen mit ~ werden als Klartext gespeichert.",
+  "personalDictionaryImportWarningParentheses": "In Klammern gesetzter Text (...) wird als Klartext gespeichert.",
+  "personalDictionaryImportWarningDoubleBraces": "Doppelklammer-Marker werden als Klartext gespeichert.",
+  "personalDictionaryImportWarningAtReference": "Verweise wie @see werden als Klartext gespeichert; sie sind keine Querverweise.",
+  "personalDictionaryImportWarningNoBody": "Eintrag „{headwords}“ übersprungen: Er hat keinen Inhalt.",
+  "personalDictionaryImportWarningDuplicate": "Eintrag „{headwords}“ übersprungen: Das Stichwort existiert bereits in diesem Wörterbuch.",
+  "personalDictionaryImportWarningOrphanBodyLines": "{count, plural, =1{Eine Inhaltszeile ohne Stichwort wurde übersprungen.} other{{count} Inhaltszeilen ohne Stichwort wurden übersprungen.}}",
+  "personalDictionaryImportWarningInvalidEntry": "Eintrag „{headwords}“ übersprungen: Er konnte nicht gespeichert werden.",
+  "lookupPopupLookup": "Nachschlagen",
+  "lookupPopupTranslate": "Übersetzen",
+  "lookupPopupSearchHint": "Gib ein Wort ein, um es nachzuschlagen.",
+  "lookupPopupTranslating": "Wird übersetzt…",
+  "lookupPopupTranslateError": "Übersetzung fehlgeschlagen.",
+  "lookupPopupTranslateRetry": "Erneut versuchen",
+  "lookupPopupNoTextSelected": "Kein Text ausgewählt",
+  "lookupPopupNoTranslationSource": "Keine Übersetzungsquelle ist konfiguriert. Öffne im Hauptfenster den Reiter „Übersetzen“, um eine Quelle einzurichten.",
+  "storeTitle": "Ressourcen-Speicher",
+  "storeSettings": "Speichereinstellungen",
+  "storeSearchHint": "Nach Wörterbüchern, Hunspell oder Audio-Paketen suchen",
+  "storeAllLanguages": "Alle Sprachen",
+  "storeFilterAll": "Alle",
+  "storeFilterDictionaries": "Wörterbücher",
+  "storeFilterHunspell": "Hunspell",
+  "storeFilterAudio": "Audio-Pakete",
+  "storeLoadFailed": "Laden des Speicherkatalogs fehlgeschlagen: {error}",
+  "storeEmpty": "Keine passenden Ressourcen gefunden.",
+  "storeAuthor": "Von {author}",
+  "storeInstalled": "Installiert",
+  "storeUpdateAvailable": "Aktualisierung verfügbar",
+  "storeHomepage": "Startseite",
+  "storeDownload": "Download",
+  "storeRedownload": "Erneut herunterladen",
+  "storeUpdate": "Aktualisieren",
+  "storeUninstall": "Deinstallieren",
+  "storeCancelDownload": "Abbrechen",
+  "storeDownloadCancelled": "Download abgebrochen.",
+  "storeInstallSuccess": "{name} installiert.",
+  "storeInstallFailed": "Installation fehlgeschlagen: {error}",
+  "storeUninstallConfirm": "{name} entfernen und die heruntergeladenen Dateien löschen?",
+  "storeUninstallSuccess": "{name} deinstalliert.",
+  "storeMirrorMode": "Download-Spiegel",
+  "storeMirrorNone": "Keiner (Direkt)",
+  "storeMirrorCustom": "Benutzerdefixes Proxy-Präfix",
+  "storeCustomMirrorPrefix": "Benutzerdefixes Spiegel-Präfix",
+  "storeOfficialSource": "Offiziell",
+  "storeCatalogSources": "Katalogquellen",
+  "storeAddSource": "Quelle hinzufügen",
+  "storeSourceNameOptional": "Name (optional)",
+  "storeSourceUrl": "Katalog-URL (YAML)",
+  "storeSourceUrlRequired": "Bitte gib eine Katalog-URL ein.",
+  "storeSourceUrlInvalid": "Bitte gib eine gültige http/https-URL ein.",
+  "storeSourceUrlDuplicate": "Diese Katalog-URL existiert bereits.",
+  "storeNoEnabledSources": "Es sind keine Katalogquellen aktiviert. Aktiviere mindestens eine Quelle in den Speichereinstellungen.",
+  "storePartialLoadFailed": "Beim Laden einiger Katalogquellen ist ein Fehler aufgetreten: {sources}",
+  "storeEntryDescription": "Autorisierte Wörterbücher, Hunspell und Audio-Pakete herunterladen und verwalten"
 }

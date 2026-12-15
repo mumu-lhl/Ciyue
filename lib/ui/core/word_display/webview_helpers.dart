@@ -30,16 +30,23 @@ String? _lastOpenWordName;
 String? _lastOpenWordAnchor;
 bool? _lastOpenWordIsNewTab;
 
-/// Carries the lookup popup's in-page navigation target down to [WordDisplay].
+/// Takes a word link instead of letting [handleOpenWordNavigation] move the
+/// main window.
 ///
-/// The popup has no router and must never touch the main window's tab or
-/// history, so [handleOpenWordNavigation] hands the word to this callback
-/// instead when one is installed above it. [LookupPopupPage] installs it
-/// above its [WordDisplay]; the main window never does, so its navigation
-/// is untouched. Looked up without subscribing: the callback is only read
-/// from tap handlers, never during a build.
-class PopupWordNavigationScope extends InheritedWidget {
-  const PopupWordNavigationScope({
+/// Two surfaces install one, for the same reason — the word must not leave
+/// them:
+///
+/// - the lookup popup, which has no router and no tabs, so the word has to
+///   stay inside the popup ([LookupPopupPage]);
+/// - reading mode, which renders a word the home page does not know about: the
+///   default path writes `homeModel.selectedWord`, which the reading page
+///   never reads, so a tap would look like a dead link — and it would add an
+///   open record per tapped word besides.
+///
+/// Looked up without subscribing: the callback is only read from tap handlers,
+/// never during a build.
+class WordNavigationScope extends InheritedWidget {
+  const WordNavigationScope({
     super.key,
     required this.onOpenWord,
     required super.child,
@@ -49,13 +56,13 @@ class PopupWordNavigationScope extends InheritedWidget {
 
   static ValueChanged<String>? maybeOf(BuildContext context) {
     final element = context
-        .getElementForInheritedWidgetOfExactType<PopupWordNavigationScope>();
+        .getElementForInheritedWidgetOfExactType<WordNavigationScope>();
     if (element == null) return null;
-    return (element.widget as PopupWordNavigationScope).onOpenWord;
+    return (element.widget as WordNavigationScope).onOpenWord;
   }
 
   @override
-  bool updateShouldNotify(PopupWordNavigationScope oldWidget) =>
+  bool updateShouldNotify(WordNavigationScope oldWidget) =>
       onOpenWord != oldWidget.onOpenWord;
 }
 
@@ -99,7 +106,7 @@ void handleOpenWordNavigation(
   // must not move, and a push would throw. The popup's own page swaps to
   // the word through this callback instead. A new-tab request degrades to
   // the same in-place swap: the popup has nowhere else to put it.
-  final popupOpenWord = PopupWordNavigationScope.maybeOf(context);
+  final popupOpenWord = WordNavigationScope.maybeOf(context);
   if (popupOpenWord != null) {
     popupOpenWord(word);
     return;

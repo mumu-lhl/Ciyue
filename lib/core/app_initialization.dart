@@ -639,6 +639,8 @@ const preferencesAllowList = <String>{
 
   "tabBarPosition",
   "showSearchBarInWordDisplay",
+  "showReadFromHereButton",
+  "skipAliasEntries",
   "autoUpdate",
   "ttsEngine",
   "ttsLanguage",

@@ -21,6 +21,7 @@ import "package:ciyue/ui/core/word_display/panel_header.dart";
 import "package:ciyue/ui/core/word_display/utils.dart";
 import "package:ciyue/ui/core/word_display/webview_helpers.dart";
 import "package:ciyue/ui/pages/main/home/app_bar.dart" show GroupSelectorButton;
+import "package:ciyue/ui/pages/main/main.dart" show MainPage;
 import "package:ciyue/ui/pages/main/home/shortcuts.dart";
 import "package:ciyue/utils.dart" as app_utils;
 import "package:material_ui/material_ui.dart";
@@ -33,6 +34,37 @@ class WordDisplay extends ConsumerStatefulWidget {
   final int? initialDictId;
   final bool showBackButton;
   final Widget? bottomNavigationBar;
+
+  /// Replaces the title search box while keeping the layout decision about
+  /// where that box goes (AppBar or bottom bar, per `searchBarInAppBar`).
+  ///
+  /// Reading mode uses this: its box searches one dictionary and jumps to a
+  /// position instead of opening a word, so the default box — which reports
+  /// picks through `homeModel.selectedWord`, a page the reading view does not
+  /// render — would look dead.
+  final Widget Function(BuildContext context)? searchBarBuilder;
+
+  /// Extra AppBar actions, drawn before the shared ones.
+  ///
+  /// Reading mode puts its dictionary picker and random-word button here.
+  final List<Widget> appBarActions;
+
+  /// Lets the caller own the entry actions (pronunciation, star, AI, chat,
+  /// copy) and browser history buttons.
+  ///
+  /// Reading mode replaces the bottom bar with its jump bar and reassembles
+  /// those actions according to `mobileToolbarPreset`; leaving the shared
+  /// buttons here would both duplicate them and crowd the AppBar. Search and
+  /// pager controls are still drawn by this widget.
+  final bool customEntryActions;
+
+  /// Shows only this dictionary's entry, dropping the others the group would
+  /// otherwise offer for the same headword.
+  ///
+  /// Reading mode walks a single dictionary and must show exactly what it is
+  /// reading: the tab bar and the stacked expansion both belong to lookup,
+  /// where every dictionary's answer is the point.
+  final int? onlyDictId;
 
   /// When true, the page syncs [homeModelProvider]'s `selectedWord` to [word]
   /// when it is opened or its word changes.
@@ -72,6 +104,10 @@ class WordDisplay extends ConsumerStatefulWidget {
     this.syncSelectionOnOpen = false,
     this.inLookupPopup = false,
     this.onPopAttempt,
+    this.searchBarBuilder,
+    this.appBarActions = const [],
+    this.customEntryActions = false,
+    this.onlyDictId,
   });
 
   @override
@@ -143,6 +179,9 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
     // The popup has its own search field above this display; a second box
     // here would send its picks to the main window's selection instead.
     if (widget.inLookupPopup) return null;
+    // Reading mode brings its own box but keeps this method's placement.
+    final override = widget.searchBarBuilder;
+    if (override != null) return override(context);
     return buildTitle(
       _word,
       settings,
@@ -322,6 +361,23 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
         context,
         displayedValidDictIdsAsync.when(
           data: (validDictIds) {
+            // Reading mode walks one dictionary, so it must not fan the entry
+            // out over every dictionary of the group that happens to hold the
+            // same word — that is what the tab bar and the stacked copies are.
+            //
+            // It also must not ask the lookup whether the entry may be drawn.
+            // Reading mode's word came out of this dictionary's own sequence,
+            // so it exists there by construction; while the group is still
+            // indexing — or when `dictionariesReady()` times out — the lookup
+            // comes back empty and the reader would be told a word it just
+            // read is "not found".
+            final onlyDictId = widget.onlyDictId;
+            if (onlyDictId != null) {
+              final loaded = ref.watch(dictManagerProvider).dicts;
+              validDictIds = loaded.containsKey(onlyDictId)
+                  ? <int>[onlyDictId]
+                  : const <int>[];
+            }
             if (validDictIds.isEmpty && !showAIExplain) {
               final searchBar = _buildSearchBar(settings);
               publishEntryAIActions(false);
@@ -573,6 +629,10 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
               pagerInfo: widget.pagerInfo,
               showBackButton: widget.showBackButton,
               bottomNavigationBar: widget.bottomNavigationBar,
+              searchBarBuilder: widget.searchBarBuilder,
+              appBarActions: widget.appBarActions,
+              customEntryActions: widget.customEntryActions,
+              showPagerCounter: widget.onlyDictId == null,
               inLookupPopup: widget.inLookupPopup,
             );
           },
@@ -658,6 +718,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
     final settings = ref.watch(settingsProvider);
     final isDesktopScreen = app_utils.isLargeScreen(context);
     final locale = AppLocalizations.of(context)!;
+    final customActions = widget.customEntryActions;
     // Desktop: show browser-like back/forward buttons (mobile has them in
     // the bottom bar). Uses the tab's word history.
     final homeModel = isDesktopScreen ? ref.watch(homeModelProvider) : null;
@@ -668,7 +729,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
       automaticallyImplyLeading: widget.showBackButton,
       title: settings.searchBarInAppBar
           ? (title ?? Text(_word, overflow: TextOverflow.ellipsis))
-          : (widget.pagerInfo != null
+          : (widget.pagerInfo != null && widget.onlyDictId == null
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -684,12 +745,36 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                   )
                 : Text(_word, overflow: TextOverflow.ellipsis)),
       actions: [
+        // Reading mode supplies its own controls (dictionary picker, random
+        // word); they go first so the shared ones keep their familiar order.
+        ...widget.appBarActions,
         // The embedded home pane keeps its group switcher in the word tab
         // bar, so drawing another one here would duplicate it. A standalone
         // word page has no tab bar and needs its own switcher.
-        if (settings.showSidebarIcon && widget.showBackButton)
+        if (!customActions && settings.showSidebarIcon && widget.showBackButton)
           GroupSelectorButton(compact: !isDesktopScreen),
-        if (isDesktopScreen && homeModel != null) ...[
+        // Both a pushed entry page and the wide home pane offer this per
+        // dictionary; reading mode (`customEntryActions`) and the popup must
+        // not draw another one. The button pops only when it came from a
+        // pushed page — the home pane has nothing to pop.
+        if (!customActions &&
+            settings.showReadFromHereButton &&
+            !widget.inLookupPopup &&
+            activeEntryDictId != null)
+          IconButton(
+            tooltip: locale.readFromHere,
+            icon: const Icon(Icons.auto_stories_outlined, size: 20),
+            onPressed: () {
+              MainPage.openReading(
+                dictId: activeEntryDictId,
+                word: storedHeadwordFor(ref, _word, activeEntryDictId!),
+              );
+              // The button lives on a pushed entry page, so switching the
+              // home tab underneath is invisible until that page is popped.
+              if (context.canPop()) context.pop();
+            },
+          ),
+        if (!customActions && isDesktopScreen && homeModel != null) ...[
           IconButton(
             tooltip: locale.back,
             icon: const Icon(Icons.arrow_back_rounded),
@@ -705,7 +790,11 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                 : null,
           ),
         ],
-        if (settings.searchBarInAppBar && widget.pagerInfo != null)
+        // Reading mode reads one dictionary in its own order, so "12 / 438376"
+        // is a position, not progress; it belongs on the jump bar only.
+        if (settings.searchBarInAppBar &&
+            widget.pagerInfo != null &&
+            widget.onlyDictId == null)
           Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8.0),
@@ -729,7 +818,9 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
             onPressed: widget.pagerInfo!.onNext,
           ),
         ],
-        if (isDesktopScreen) ...[
+        // The caller takes over these actions in reading mode: it owns the
+        // jump bar and reassembles them from `mobileToolbarPreset`.
+        if (!customActions && isDesktopScreen) ...[
           WordPronounceIconButton(word: _word),
           WordStarIconButton(word: _word),
           // The AI edit button pushes a route, which the popup has none
@@ -741,7 +832,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
         ],
         // The chat button pushes "/chat?...": hidden in the popup, which
         // has no router to push onto.
-        if (!widget.inLookupPopup)
+        if (!customActions && !widget.inLookupPopup)
           IconButton(
             // The home top row offers a general chat; this one is scoped to
             // the word on screen, so the tooltip says which.
@@ -750,13 +841,16 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
             onPressed: () =>
                 context.push("/chat?word=${Uri.encodeComponent(_word)}"),
           ),
-        IconButton(
-          tooltip: locale.copy,
-          icon: const Icon(Icons.copy),
-          onPressed: () => app_utils.addToClipboard(context, _word),
-        ),
+        if (!customActions)
+          IconButton(
+            tooltip: locale.copy,
+            icon: const Icon(Icons.copy),
+            onPressed: () => app_utils.addToClipboard(context, _word),
+          ),
         // E-ink readers page the entry with the same keys. The buttons live at
         // the far right of the bar so they keep one position across words.
+        // Reading mode needs these too: its jump bar pages entries, not the
+        // WebView screen.
         if (settings.eInkMode && isDesktopScreen) ...[
           const PagingButton(screens: -1),
           const PagingButton(screens: 1),
