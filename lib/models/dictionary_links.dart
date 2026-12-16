@@ -181,8 +181,8 @@ final _soundUrlPattern = RegExp(
 ///
 /// A lone `#` in a Babylon link separates the headword from an anchor and `##`
 /// escapes a literal `#`; see [parseEntryLink]. A sound link has no anchor, so
-/// its whole payload is a file name — [parseSoundLink] reads `##` escapes and
-/// percent escapes the same way before the name is encoded back into the path.
+/// its whole payload is a file name: [parseSoundLink] keeps `#` literal and
+/// decodes percent escapes once before the name is encoded back into the path.
 String normalizeDictionaryUrls(String html) {
   var result = html;
 
