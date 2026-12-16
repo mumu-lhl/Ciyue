@@ -345,6 +345,27 @@ class DictionaryEntryLinksTest(unittest.TestCase):
         finally:
             page.close()
 
+    def test_bridge_click_preserves_special_characters_in_a_sound_name(self):
+        page = self.open_bridge_page()
+        try:
+            for href, expected in [
+                ("sound://a#b.mp3", "a#b.mp3"),
+                ("sound://a%23b.mp3", "a#b.mp3"),
+                ("sound://a##b.mp3", "a##b.mp3"),
+                ("sound://a%23%23b.mp3", "a##b.mp3"),
+                ("sound://localhost/%61%23%62%2E%6D%70%33", "a#b.mp3"),
+                ("sound://a@b.mp3", "a@b.mp3"),
+                ("sound://a:b.mp3", "a:b.mp3"),
+            ]:
+                with self.subTest(href=href):
+                    page.evaluate("html => document.body.innerHTML = html",
+                                  f'<a href="{href}">spk</a>')
+                    page.locator("a").click()
+                    calls = page.evaluate("() => window.__ciyueCalls")
+                    self.assertEqual(calls[-1], ["playSoundResource", expected])
+        finally:
+            page.close()
+
 
 if __name__ == "__main__":
     unittest.main()
