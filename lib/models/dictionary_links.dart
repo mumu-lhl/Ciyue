@@ -99,6 +99,54 @@ String entryLinkHref(EntryLinkTarget target) {
   return href.toString();
 }
 
+/// Parses the resource file name of a `sound://` link.
+///
+/// A sound link has no anchor, so the whole payload is the file name: a `#`
+/// is literal and there is no `##` escape. Percent escapes are decoded once so
+/// `sound://a%23b.mp3` names the same file as `sound://a#b.mp3`; `%23%23` names
+/// a file with two literal hashes. Invalid percent escapes are kept as written.
+String parseSoundLink(String raw) {
+  if (raw.isEmpty) return "";
+  return _decodePercentEscapes(raw);
+}
+
+bool _isHexDigit(int unit) =>
+    (unit >= 0x30 && unit <= 0x39) ||
+    (unit >= 0x41 && unit <= 0x46) ||
+    (unit >= 0x61 && unit <= 0x66);
+
+/// Decodes percent escapes once while leaving raw non-ASCII characters alone.
+///
+/// [Uri.decodeComponent] rejects an input that contains raw non-ASCII
+/// characters, which dictionary links written with unescaped CJK names do.
+String _decodePercentEscapes(String value) {
+  final bytes = <int>[];
+  var index = 0;
+  while (index < value.length) {
+    if (value.codeUnitAt(index) == 0x25 &&
+        index + 2 < value.length &&
+        _isHexDigit(value.codeUnitAt(index + 1)) &&
+        _isHexDigit(value.codeUnitAt(index + 2))) {
+      bytes.add(int.parse(value.substring(index + 1, index + 3), radix: 16));
+      index += 3;
+      continue;
+    }
+
+    var end = index + 1;
+    while (end < value.length && value.codeUnitAt(end) != 0x25) {
+      end++;
+    }
+    bytes.addAll(utf8.encode(value.substring(index, end)));
+    index = end;
+  }
+
+  try {
+    return utf8.decode(bytes);
+  } catch (_) {
+    return value;
+  }
+}
+
 /// The canonical `sound://` href for a dictionary audio resource.
 ///
 /// The file name moves into the path and is percent-encoded byte by byte:
@@ -132,7 +180,9 @@ final _soundUrlPattern = RegExp(
 /// same file plays in one dictionary and stays silent in the next.
 ///
 /// A lone `#` in a Babylon link separates the headword from an anchor and `##`
-/// escapes a literal `#`; see [parseEntryLink].
+/// escapes a literal `#`; see [parseEntryLink]. A sound link has no anchor, so
+/// its whole payload is a file name — [parseSoundLink] reads `##` escapes and
+/// percent escapes the same way before the name is encoded back into the path.
 String normalizeDictionaryUrls(String html) {
   var result = html;
 
@@ -146,11 +196,12 @@ String normalizeDictionaryUrls(String html) {
 
   if (result.toLowerCase().contains("sound://")) {
     result = result.replaceAllMapped(_soundUrlPattern, (match) {
-      final file = (match[3] ?? "").split("#").first;
-      if (file.isEmpty) return match[0] ?? "";
+      final raw = match[3] ?? "";
       // Already normalised: a second pass would encode the `localhost/` prefix
       // into the file name.
-      if (file.toLowerCase().startsWith("localhost/")) return match[0] ?? "";
+      if (raw.toLowerCase().startsWith("localhost/")) return match[0] ?? "";
+      final file = parseSoundLink(raw);
+      if (file.isEmpty) return match[0] ?? "";
       return '${match[1]}"${soundLinkHref(file)}"';
     });
   }

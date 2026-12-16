@@ -271,6 +271,37 @@ void main() {
     expect(Uri.decodeComponent(encoded), "female/2830_1_1_female.spx");
   });
 
+  test("sound file names keep hashes and decode percent escapes once", () {
+    String decodedName(String href) {
+      final html = normalizeDictionaryUrls('<a href="$href"></a>');
+      final encoded = RegExp(r'sound://localhost/([^"]+)"')
+          .firstMatch(html)!
+          .group(1)!;
+      expect(encoded, isNot(contains("#")));
+      return Uri.decodeComponent(encoded);
+    }
+
+    expect(decodedName("sound://a#b.mp3"), "a#b.mp3");
+    expect(decodedName("sound://a%23b.mp3"), "a#b.mp3");
+    expect(decodedName("sound://a##b.mp3"), "a##b.mp3");
+    expect(decodedName("sound://a%23%23b.mp3"), "a##b.mp3");
+    expect(decodedName("sound://a@b.mp3"), "a@b.mp3");
+    expect(decodedName("sound://a:b.mp3"), "a:b.mp3");
+    expect(decodedName("sound://a?b.mp3"), "a?b.mp3");
+    expect(decodedName("sound://a%20b.mp3"), "a b.mp3");
+    expect(decodedName("sound://100%.mp3"), "100%.mp3");
+  });
+
+  test("parseSoundLink keeps hashes literal and decodes percent once", () {
+    expect(parseSoundLink("a#b.mp3"), "a#b.mp3");
+    expect(parseSoundLink("a##b.mp3"), "a##b.mp3");
+    expect(parseSoundLink("a%23b.mp3"), "a#b.mp3");
+    expect(parseSoundLink("a%2523b.mp3"), "a%23b.mp3");
+    expect(parseSoundLink("a%23%23b.mp3"), "a##b.mp3");
+    expect(parseSoundLink("中文%23名字%3A测试%40音频.mp3"), "中文#名字:测试@音频.mp3");
+    expect(parseSoundLink("中文#名字:测试@音频.mp3"), "中文#名字:测试@音频.mp3");
+  });
+
   test("normalisation is idempotent for already rewritten links", () {
     final once = normalizeDictionaryUrls(
       '<a href="bword://tag#sumeru">x</a>'
@@ -278,6 +309,11 @@ void main() {
     );
     // The Web UI and the in-app WebView both normalise; a second pass must
     // not encode the localhost/ prefix into a file name.
+    expect(normalizeDictionaryUrls(once), once);
+  });
+
+  test("a rewritten sound link is not encoded a second time", () {
+    final once = normalizeDictionaryUrls('<a href="sound://a#b.mp3"></a>');
     expect(normalizeDictionaryUrls(once), once);
   });
 

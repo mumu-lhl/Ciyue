@@ -23,7 +23,7 @@ import "package:ciyue/core/providers.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 export "package:ciyue/models/dictionary_links.dart"
-    show entryLinkHref, normalizeDictionaryUrls;
+    show entryLinkHref, normalizeDictionaryUrls, parseSoundLink;
 
 DateTime? _lastOpenWordTime;
 String? _lastOpenWordName;
@@ -277,13 +277,13 @@ String _soundFileName(WebUri url) {
   if (url.host == "localhost") {
     final path = url.path.replaceFirst(RegExp(r"^/"), "");
     if (path.isEmpty) return "";
-    try {
-      return Uri.decodeComponent(path);
-    } catch (_) {
-      return path;
-    }
+    return parseSoundLink(path);
   }
-  return Uri.decodeFull(url.toString()).replaceFirst("sound://", "");
+  final payload = url.toString().replaceFirst(
+    RegExp(r"^sound://", caseSensitive: false),
+    "",
+  );
+  return parseSoundLink(payload);
 }
 
 NavigationActionPolicy navigationPolicyForUrl(WebUri url) {

@@ -50,6 +50,11 @@ offers no way to reach a headword that contains one.
 Audio references keep the MDict spelling `<a href="sound://file.mp3">…</a>` and
 are played from the dictionary's `.mdd`, or from a StarDict `res/` resource.
 
+A sound link has no anchor, so the whole payload is the file name: `#`, `:`, `@`,
+`?` and spaces all survive, and percent escapes are decoded once. There is no
+`##` escape for sound links: `sound://a#b.mp3` and `sound://a%23b.mp3` both name
+`a#b.mp3`, while `sound://a##b.mp3` names `a##b.mp3`.
+
 ## Background
 
 For the reasoning behind these rules — how GoldenDict-ng, MDict and Babylon

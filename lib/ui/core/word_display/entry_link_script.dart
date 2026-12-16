@@ -43,11 +43,14 @@ function _extractSoundFromHref(href) {
   return rest;
 }
 
+// Mirrors `parseSoundLink` in dictionary_links.dart: a sound link has no
+// anchor, so the payload is the file name and percent escapes are decoded once.
 function _decodeSoundFile(raw) {
+  var text = raw || '';
   try {
-    return decodeURIComponent(raw);
+    return decodeURIComponent(text);
   } catch (e) {
-    return raw;
+    return text;
   }
 }
 

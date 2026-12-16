@@ -43,6 +43,10 @@
 音频引用沿用 MDict 的写法 `<a href="sound://file.mp3">…</a>`，从词典的 `.mdd`
 或 StarDict 的 `res/` 资源中播放。
 
+`sound://` 没有锚点，整个内容就是文件名：`#`、`:`、`@`、`?` 和空格都会保留，
+百分号转义只解码一次。`sound://` 没有 `##` 转义：`sound://a#b.mp3` 和
+`sound://a%23b.mp3` 都指向 `a#b.mp3`，而 `sound://a##b.mp3` 指向 `a##b.mp3`。
+
 ## 背景与原理
 
 关于这些规则背后的缘由——GoldenDict-ng、MDict、Babylon 各自如何处理每种
