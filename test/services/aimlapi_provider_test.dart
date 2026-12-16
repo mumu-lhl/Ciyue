@@ -78,8 +78,29 @@ void main() {
     );
   });
 
-  test("fetchModels keeps chat-completions models once each and sends the key "
-      "to api.aimlapi.com", () async {
+  test("default models match IDs checked against the live catalog", () {
+    expect(ModelProviderManager.getModels("aimlapi").map((m) => m.originName), [
+      "openai/gpt-6-luna",
+      "openai/gpt-6-sol",
+      "anthropic/claude-sonnet-5-5",
+      "anthropic/claude-haiku-5-5",
+      "google/gemini-3.8-flash",
+      "x-ai/grok-4-7",
+      "deepseek/deepseek-v4.1-flash",
+      "alibaba/qwen3.8-flash",
+    ]);
+  });
+
+  test("the public catalog can be browsed without an API key", () {
+    expect(fetchModelsRequiresApiKey("aimlapi"), isFalse);
+    expect(fetchModelsRequiresApiKey("openrouter"), isFalse);
+    expect(fetchModelsRequiresApiKey("ollama"), isFalse);
+    expect(fetchModelsRequiresApiKey("openai"), isTrue);
+    expect(fetchModelsRequiresApiKey("deepseek"), isTrue);
+  });
+
+  test("fetchModels keeps chat-completions models once each and does not "
+      "send the key to the public catalog", () async {
     final adapter = _RecordingAdapter(
       (_) => _json({
         "data": [
@@ -119,7 +140,32 @@ void main() {
     expect(request.uri.scheme, "https");
     expect(request.uri.host, "api.aimlapi.com");
     expect(request.uri.path, "/v1/models");
-    expect(request.headers["Authorization"], "Bearer test-key");
+    expect(request.headers.containsKey("Authorization"), isFalse);
+  });
+
+  test("fetchModels sorts the catalog by model ID", () async {
+    List<Map<String, Object>> entries(List<String> ids) => [
+      for (final id in ids) {"id": id, "type": "openai/chat-completions"},
+    ];
+    const ids = [
+      "x-ai/grok-4-7",
+      "alibaba/qwen3.8-flash",
+      "openai/gpt-6-sol",
+      "anthropic/claude-haiku-5-5",
+      "openai/gpt-6-luna",
+    ];
+    final sorted = [...ids]..sort();
+
+    for (final order in [ids, ids.reversed.toList()]) {
+      AppHttp.dio.httpClientAdapter = _RecordingAdapter(
+        (_) => _json({"data": entries(order)}),
+      );
+      final models = await ModelProviderManager.fetchModels(
+        provider: "aimlapi",
+        apiKey: "",
+      );
+      expect(models.map((m) => m.originName), sorted);
+    }
   });
 
   test(
@@ -159,11 +205,7 @@ void main() {
 
     expect(adapter.requests.map((r) => r.uri.host), ["api.aimlapi.com"]);
     expect(
-      adapter.requests.where(
-        (r) =>
-            r.uri.host != "api.aimlapi.com" &&
-            r.headers["Authorization"] != null,
-      ),
+      adapter.requests.where((r) => r.headers["Authorization"] != null),
       isEmpty,
     );
   });

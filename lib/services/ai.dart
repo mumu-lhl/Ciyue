@@ -41,6 +41,15 @@ class AiNotConfiguredException implements Exception {
 /// API key.
 const keylessAiProviders = {"ollama", "openai_compatible"};
 
+/// Providers whose model catalog is public, so the model list can be
+/// fetched before an API key is entered.
+const publicModelCatalogProviders = {"openrouter", "aimlapi"};
+
+/// Whether fetching the model list for [provider] needs an API key.
+bool fetchModelsRequiresApiKey(String provider) =>
+    !keylessAiProviders.contains(provider) &&
+    !publicModelCatalogProviders.contains(provider);
+
 /// What is missing for [provider] to be usable, based on the config
 /// saved in AI Settings. Both flags false means fully configured.
 /// [source] allows checking a settings instance other than the app singleton.
@@ -977,7 +986,7 @@ class ModelProviderManager {
     }
 
     if (provider == "aimlapi") {
-      return _fetchAimlapiModels(trimmedKey);
+      return _fetchAimlapiModels();
     }
 
     final String url;
@@ -1092,13 +1101,13 @@ class ModelProviderManager {
 
   /// The AI/ML API catalog is public and lists every model once per
   /// endpoint it serves (chat, image, video, speech...). Only entries
-  /// served through chat completions are usable here. Redirects are
-  /// not followed so the API key never leaves api.aimlapi.com.
-  static Future<List<ModelInfo>> _fetchAimlapiModels(String apiKey) async {
+  /// served through chat completions are usable here. The catalog is
+  /// fetched without the API key, and redirects of this catalog request
+  /// are not followed so it only ever reaches api.aimlapi.com. The
+  /// result is sorted by model ID so the list order does not depend on
+  /// the order of the catalog response.
+  static Future<List<ModelInfo>> _fetchAimlapiModels() async {
     final headers = <String, String>{"Content-Type": "application/json"};
-    if (apiKey.isNotEmpty) {
-      headers["Authorization"] = "Bearer $apiKey";
-    }
     final response = await AppHttp.dio.get(
       aimlapiModelsUrl,
       options: Options(
@@ -1121,6 +1130,7 @@ class ModelProviderManager {
       final name = (info is Map ? info["name"] as String? : null) ?? id;
       result.add(ModelInfo(id, name));
     }
+    result.sort((a, b) => a.originName.compareTo(b.originName));
     return result;
   }
 }
