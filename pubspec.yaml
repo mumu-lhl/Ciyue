@@ -38,7 +38,7 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^2.0.0
   desktop_updater: ^3.2.14
-  drift: ^2.35.3
+  drift: ^2.36.0
   drift_flutter: ^0.3.1
   dict_reader:
     git:
@@ -60,7 +60,7 @@ dependencies:
   flutter_tts: ^4.2.5
   package_info_plus: ^10.2.2
   url_launcher: ^6.3.3
-  home_widget: ^0.10.0
+  home_widget: ^0.11.0
   file_selector: ^1.1.0
   html_unescape: ^2.0.0
   flutter_local_notifications: ^23.0.4
@@ -92,15 +92,15 @@ dependencies:
   flutter_riverpod: ^3.4.3
   riverpod: ^3.4.3
   material_ui: ^1.11.1
-  cupertino_ui: ^1.1.7
+  cupertino_ui: ^1.1.8
   nativeapi: ^0.6.3
-  simple_secure_storage: ^0.4.5
+  simple_secure_storage: ^0.4.6
   dartssh2: ^4.3.0
   dbus: ^0.8.1
   s3_client: ^1.0.0
-  http: ^1.6.0
+  http: ^1.7.0
   image_picker: ^1.2.4
-  markdown: ^7.3.1
+  markdown: ^7.4.0
   yaml: ^3.1.4
 
 dependency_overrides:

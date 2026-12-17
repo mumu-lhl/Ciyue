@@ -357,10 +357,10 @@ packages:
     dependency: "direct main"
     description:
       name: cupertino_ui
-      sha256: c3eaf7f5bdfee36deb0b14a4cbf7602f1b6b8d8b8576b81f38fc08c25881c94c
+      sha256: "97e193a476a8aae209594f9378dfffe4912ab9a4fe9616a8caacdcb788a8133f"
       url: "https://pub.dev"
     source: hosted
-    version: "1.1.7"
+    version: "1.1.8"
   dart_style:
     dependency: transitive
     description:
@@ -454,18 +454,18 @@ packages:
     dependency: "direct main"
     description:
       name: drift
-      sha256: "3eafa443c385724806a8648129583b4b140b7472f3feb6d1f321bdcf0fc853d4"
+      sha256: "3b39fd2295fde089c0f7d7d5798ff53b75eea8155c808d9b37a345a1c0123f8d"
       url: "https://pub.dev"
     source: hosted
-    version: "2.35.4"
+    version: "2.36.0"
   drift_dev:
     dependency: "direct dev"
     description:
       name: drift_dev
-      sha256: "9a0fc61d9c32f4edf7d7b239a41ef00de4dc85634aaf9bbf6fbd80b924415671"
+      sha256: ebf92abb3b5eea78f9d39c7bcb69f824d70368173ec437f9b7dea69ac8a786ff
       url: "https://pub.dev"
     source: hosted
-    version: "2.35.3"
+    version: "2.36.0"
   drift_flutter:
     dependency: "direct main"
     description:
@@ -915,10 +915,10 @@ packages:
     dependency: "direct main"
     description:
       name: home_widget
-      sha256: "1dbfdfbb3b47de24639adfba352050d85d66af112b9cc3ec5bf7627a7813abcb"
+      sha256: cbebc970811b5cdd462c5195829ee7da0c77993e2659af2d2213238d0f7026c1
       url: "https://pub.dev"
     source: hosted
-    version: "0.10.0"
+    version: "0.11.0"
   hooks:
     dependency: transitive
     description:
@@ -955,10 +955,10 @@ packages:
     dependency: "direct main"
     description:
       name: http
-      sha256: "87721a4a50b19c7f1d49001e51409bddc46303966ce89a65af4f4e6004896412"
+      sha256: "79f17b885a65319586e991fd2a5adaf1cb5d42e2a5c284ed9eb214fb7fa0346c"
       url: "https://pub.dev"
     source: hosted
-    version: "1.6.0"
+    version: "1.7.0"
   http_multi_server:
     dependency: transitive
     description:
@@ -1199,10 +1199,10 @@ packages:
     dependency: "direct main"
     description:
       name: markdown
-      sha256: ee85086ad7698b42522c6ad42fe195f1b9898e4d974a1af4576c1a3a176cada9
+      sha256: da4d5fb01371422ff394014df98687f37f6c1378ee7bbee858050bd3edb222f5
       url: "https://pub.dev"
     source: hosted
-    version: "7.3.1"
+    version: "7.4.0"
   matcher:
     dependency: transitive
     description:
@@ -1687,26 +1687,26 @@ packages:
     dependency: "direct main"
     description:
       name: simple_secure_storage
-      sha256: "7420d09426597021c8041e8359ed53d76cac2f91c8e1e370e2897c8971390165"
+      sha256: "6c755f38c1490d1f95f55514783064b2cf385ad39b18d15cb89dd7c621e3e909"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.5"
+    version: "0.4.6"
   simple_secure_storage_android:
     dependency: transitive
     description:
       name: simple_secure_storage_android
-      sha256: "32ab232c7a8b772de729f1dbf8548609b3649bb929b4fecbbe3961ab2e970324"
+      sha256: "4726ba87f462ef50d35e69e943ba1118fdf1ed64c16e41dd8aef06f1dc898ab1"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.3"
+    version: "0.3.4"
   simple_secure_storage_darwin:
     dependency: transitive
     description:
       name: simple_secure_storage_darwin
-      sha256: "501f5b1862367004c2c1a2752fa23f202d90f6c423a64a58b0bbd5185665ea58"
+      sha256: b249d7a223cc7a0fae69f061ff59e15f93289f31ad9d63073fc43efd36d94ce7
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.4"
+    version: "0.2.5"
   simple_secure_storage_linux:
     dependency: "direct overridden"
     description:
@@ -1726,18 +1726,18 @@ packages:
     dependency: transitive
     description:
       name: simple_secure_storage_web
-      sha256: c6442512409374790738546cbec031e41343085d728691001f34ca380ddf87a3
+      sha256: c56ff4769098002a01ad7a19ff44ded398c1cf1cbf66de7a1054b2d7952c2c34
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.1"
+    version: "0.3.2"
   simple_secure_storage_windows:
     dependency: transitive
     description:
       name: simple_secure_storage_windows
-      sha256: "641ddc2224955bf6b0e6f4d7046a4cdfa3ff1d3bdbf391379549c2d9ba390a65"
+      sha256: "3f723d89920975c706b9eea3a3db82de12ce84f3492e30ef0e81a18f8dd87806"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.3"
+    version: "0.3.4"
   sky_engine:
     dependency: transitive
     description: flutter
@@ -1811,10 +1811,10 @@ packages:
     dependency: transitive
     description:
       name: sqlparser
-      sha256: "8121dae2c5de4a1e39153d95c55f7fd1816e32d1232fe270bc415a4a370d6e47"
+      sha256: "8ee0cb620ec837a7da200ea55ffd618b19a0090d6e007fbad20122bed6c01de2"
       url: "https://pub.dev"
     source: hosted
-    version: "0.45.1"
+    version: "0.46.0"
   stack_trace:
     dependency: transitive
     description:
