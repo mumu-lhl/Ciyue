@@ -134,6 +134,17 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines on how to contribute to 
 
 Using Ciyue means you acknowledge and agree that the maintainers and contributors of Ciyue are not responsible for any direct or indirect losses, problems, or adverse consequences arising from the use of Ciyue. This software is provided "as is," and users assume all risks associated with its use. 
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Scope**: Official Windows releases (`ciyue.exe` and `ciyue-installer.exe`) built on GitHub Actions from tagged releases in this repository. Third-party binaries (such as `flutter_windows.dll` and `WebView2Loader.dll`) are shipped unmodified and are not re-signed.
+- **Roles**:
+  - Committers and Reviewers: repository maintainers (`@mumu-lhl`)
+  - Approvers: `@mumu-lhl` (every release signing request requires manual approval; CI accounts only have submitter permissions)
+- **Privacy**: Ciyue processes local dictionary files offline and does not transmit user data to external servers unless explicitly triggered by user-configured features (such as WebView rendering, update checks, cloud sync, or AI providers).
+
+
 ## License
 
 [MIT](./LICENSE)
