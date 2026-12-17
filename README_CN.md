@@ -126,6 +126,16 @@ QQ 群：`1057888678`
 
 使用词悦意味着您承认并同意词悦的维护者和贡献者不对因使用词悦而造成的任何直接或间接的损失、问题或不良后果承担任何责任。 本软件按“原样”提供，用户承担与其使用相关的所有风险。
 
+## 代码签名政策
+
+免费代码签名由 [SignPath.io](https://signpath.io/) 提供，证书由 [SignPath Foundation](https://signpath.org/) 颁发。
+
+- **范围**：仅对本仓库通过官方 GitHub Actions 发布的 Windows 产物（主程序 `ciyue.exe` 与安装包 `ciyue-installer.exe`）进行签名。第三方二进制文件（如 `flutter_windows.dll`、`WebView2Loader.dll` 等）按原样分发，不会重新签名。
+- **角色**：
+  - 提交者与审核者：仓库维护者（`@mumu-lhl`）
+  - 批准者：`@mumu-lhl`（正式发布的每次签名请求都需要人工审批；CI 账号仅具有提交者（Submitter）权限）
+- **隐私**：词悦在本地离线处理词典文件，仅在用户主动启用需要联网的功能（如 WebView 渲染、检查更新、云同步或 AI 服务）时才会向外部服务发起请求。
+
 ## 开源许可证
 
 [MIT](./LICENSE)

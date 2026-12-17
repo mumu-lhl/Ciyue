@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  # SignPath downloads the unsigned artifacts through the Actions API.
+  actions: read
 
 jobs:
   build-android:
@@ -31,11 +33,17 @@ jobs:
 
   build-windows:
     uses: ./.github/workflows/windows-build.yml
+    secrets:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
     with:
       flutter_version: 3.50.2
       workflow_profile: release
       artifact_name: Windows
+      enable_build_cache: false
       package_release_artifacts: true
+      # Production signing is opt-in so an unready certificate cannot block
+      # releases. Test-signed artifacts are never wired into this workflow.
+      signpath_signing_policy: ${{ vars.SIGNPATH_RELEASE_ENABLED == 'true' && 'release-signing' || '' }}
 
   build-linux:
     uses: ./.github/workflows/linux-build.yml

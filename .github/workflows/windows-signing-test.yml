@@ -1,0 +1,27 @@
+name: Windows Signing Test
+
+# Manual entry point for validating the SignPath test-signing setup. It only
+# produces workflow artifacts; it never creates or updates a GitHub Release, so
+# test-signed binaries cannot leak into published releases.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # SignPath downloads the unsigned artifacts through the Actions API.
+  actions: read
+
+jobs:
+  build-windows:
+    uses: ./.github/workflows/windows-build.yml
+    secrets:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+    with:
+      flutter_version: 3.50.2
+      workflow_profile: ci
+      artifact_name: Windows-Signing-Test
+      # SignPath trusted builds must start from a clean, uncached build.
+      enable_build_cache: false
+      include_metadata_defines: true
+      package_release_artifacts: true
+      signpath_signing_policy: "test-signing"
