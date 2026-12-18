@@ -15,7 +15,7 @@ jobs:
     uses: ./.github/workflows/android-build.yml
     secrets: inherit
     with:
-      flutter_version: 3.50.2
+      flutter_version: 3.50.3
       workflow_profile: release
       build_mode: release_common
       artifact_name: APK
@@ -25,7 +25,7 @@ jobs:
     uses: ./.github/workflows/android-build.yml
     secrets: inherit
     with:
-      flutter_version: 3.50.2
+      flutter_version: 3.50.3
       workflow_profile: release
       build_mode: release_full
       artifact_name: APK-FULL
@@ -36,7 +36,7 @@ jobs:
     secrets:
       SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
     with:
-      flutter_version: 3.50.2
+      flutter_version: 3.50.3
       workflow_profile: release
       artifact_name: Windows
       enable_build_cache: false
@@ -48,7 +48,7 @@ jobs:
   build-linux:
     uses: ./.github/workflows/linux-build.yml
     with:
-      flutter_version: 3.50.2
+      flutter_version: 3.50.3
       workflow_profile: release
       artifact_name: Linux
       package_release_artifacts: true
@@ -56,7 +56,7 @@ jobs:
   build-macos:
     uses: ./.github/workflows/macos-build.yml
     with:
-      flutter_version: 3.50.2
+      flutter_version: 3.50.3
       workflow_profile: release
       artifact_name: macOS
       package_release_artifacts: true
@@ -123,7 +123,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.2
+          flutter-version: 3.50.3
           cache: true
 
       - name: Install dependencies

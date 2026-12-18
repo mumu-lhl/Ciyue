@@ -17,7 +17,7 @@ jobs:
     secrets:
       SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
     with:
-      flutter_version: 3.50.2
+      flutter_version: 3.50.3
       workflow_profile: ci
       artifact_name: Windows-Signing-Test
       # SignPath trusted builds must start from a clean, uncached build.
