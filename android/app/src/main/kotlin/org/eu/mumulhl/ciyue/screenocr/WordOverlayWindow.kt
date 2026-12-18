@@ -12,6 +12,7 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -56,6 +57,10 @@ class WordOverlayWindow(
     private var windowParams: WindowManager.LayoutParams? = null
     private var shown = false
     private var suspended = false
+    private var dragStartRawX = 0f
+    private var dragStartRawY = 0f
+    private var dragStartTranslationX = 0f
+    private var dragStartTranslationY = 0f
 
     /** Whether picking a word keeps this overlay (and its tokens) on screen. */
     var isPinned: Boolean = false
@@ -192,12 +197,24 @@ class WordOverlayWindow(
     private fun buildToolbar() {
         toolbar.orientation = LinearLayout.HORIZONTAL
         toolbar.gravity = Gravity.CENTER_VERTICAL
-        toolbar.setPadding(dp(16), dp(8), dp(8), dp(8))
+        toolbar.setPadding(dp(8), dp(8), dp(8), dp(8))
         toolbar.background = GradientDrawable().apply {
             cornerRadius = dp(20).toFloat()
             setColor(0xE6111827.toInt())
         }
         toolbar.elevation = dp(4).toFloat()
+        toolbar.setOnTouchListener { _, event -> onToolbarTouch(event) }
+
+        val dragHandle = ImageView(appContext).apply {
+            setImageResource(org.eu.mumulhl.ciyue.R.drawable.ic_drag_indicator)
+            imageTintList = ColorStateList.valueOf(0xB3FFFFFF.toInt())
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        toolbar.addView(
+            dragHandle,
+            LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(4) },
+        )
 
         val hint = TextView(appContext).apply {
             text = appContext.getString(org.eu.mumulhl.ciyue.R.string.screen_ocr_select_hint)
@@ -250,7 +267,7 @@ class WordOverlayWindow(
     }
 
     private fun iconButtonParams(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(8) }
+        LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(4) }
 
     /**
      * A round button surface: a subtle translucent disc for idle actions and
@@ -314,6 +331,46 @@ class WordOverlayWindow(
         message.text = text
     }
 
+    private fun onToolbarTouch(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                dragStartRawX = event.rawX
+                dragStartRawY = event.rawY
+                dragStartTranslationX = toolbar.translationX
+                dragStartTranslationY = toolbar.translationY
+                return true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val maxWidth = root.width
+                val maxHeight = root.height
+                if (maxWidth <= 0 || maxHeight <= 0 || toolbar.width <= 0) return true
+                val proposedX =
+                    dragStartTranslationX + (event.rawX - dragStartRawX)
+                val proposedY =
+                    dragStartTranslationY + (event.rawY - dragStartRawY)
+                toolbar.translationX = OverlayPanelPlacement.clampX(
+                    translation = proposedX,
+                    baseLeft = toolbar.left,
+                    width = toolbar.width,
+                    minLeft = 0,
+                    maxRight = maxWidth,
+                )
+                toolbar.translationY = OverlayPanelPlacement.clampY(
+                    translation = proposedY,
+                    baseTop = toolbar.top,
+                    height = toolbar.height,
+                    minTop = statusBarHeight(),
+                    maxBottom = maxHeight - navigationBarHeight(),
+                )
+                return true
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
+        }
+        return false
+    }
+
     private fun toolbarParams(): FrameLayout.LayoutParams =
         FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -348,6 +405,24 @@ class WordOverlayWindow(
             "android",
         )
         return if (id > 0) appContext.resources.getDimensionPixelSize(id) else dp(24)
+    }
+
+    @SuppressLint("InternalInsetResource", "DiscouragedApi")
+    private fun navigationBarHeight(): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val manager =
+                appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val insets = manager.maximumWindowMetrics.windowInsets
+            return insets.getInsets(
+                WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout(),
+            ).bottom
+        }
+        val id = appContext.resources.getIdentifier(
+            "navigation_bar_height",
+            "dimen",
+            "android",
+        )
+        return if (id > 0) appContext.resources.getDimensionPixelSize(id) else 0
     }
 
     private fun overlayType(): Int =
