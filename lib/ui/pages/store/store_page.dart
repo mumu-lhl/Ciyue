@@ -1063,69 +1063,75 @@ class _StoreItemCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 12),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                if (isDownloading)
-                  OutlinedButton.icon(
-                    onPressed: onCancel,
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    label: Text(l10n.storeCancelDownload),
-                  )
-                else if (!isInstalled && allowDownload)
-                  FilledButton.icon(
-                    onPressed: onDownload,
-                    icon: const Icon(Icons.download_rounded, size: 18),
-                    label: Text(l10n.storeDownload),
-                  )
-                else if (isInstalled) ...[
-                  if (item.type == StoreItemType.ocrModel) ...[
-                    if (isActiveOcrModel && onDeactivate != null)
-                      OutlinedButton.icon(
-                        onPressed: onDeactivate,
-                        icon: const Icon(
-                          Icons.remove_circle_outline_rounded,
-                          size: 18,
-                        ),
-                        label: Text(l10n.storeOcrModelDeactivate),
-                      )
-                    else if (!isActiveOcrModel && onActivate != null)
-                      FilledButton.icon(
-                        onPressed: onActivate,
-                        icon: const Icon(Icons.check_rounded, size: 18),
-                        label: Text(l10n.storeOcrUseModel),
-                      ),
-                  ],
-                  if (onUninstall != null)
-                    TextButton.icon(
-                      onPressed: onUninstall,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      label: Text(l10n.storeUninstall),
-                    ),
-                  if (hasUpdate) ...[
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  if (isDownloading)
                     OutlinedButton.icon(
-                      onPressed: onDownload,
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: Text(l10n.storeRedownload),
-                    ),
+                      onPressed: onCancel,
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      label: Text(l10n.storeCancelDownload),
+                    )
+                  else if (!isInstalled && allowDownload)
                     FilledButton.icon(
                       onPressed: onDownload,
-                      icon: const Icon(
-                        Icons.system_update_alt_rounded,
-                        size: 18,
+                      icon: const Icon(Icons.download_rounded, size: 18),
+                      label: Text(l10n.storeDownload),
+                    )
+                  else if (isInstalled) ...[
+                    if (item.type == StoreItemType.ocrModel) ...[
+                      if (isActiveOcrModel && onDeactivate != null)
+                        OutlinedButton.icon(
+                          onPressed: onDeactivate,
+                          icon: const Icon(
+                            Icons.remove_circle_outline_rounded,
+                            size: 18,
+                          ),
+                          label: Text(l10n.storeOcrModelDeactivate),
+                        )
+                      else if (!isActiveOcrModel && onActivate != null)
+                        FilledButton.icon(
+                          onPressed: onActivate,
+                          icon: const Icon(Icons.check_rounded, size: 18),
+                          label: Text(l10n.storeOcrUseModel),
+                        ),
+                    ],
+                    if (onUninstall != null)
+                      TextButton.icon(
+                        onPressed: onUninstall,
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 18,
+                        ),
+                        label: Text(l10n.storeUninstall),
                       ),
-                      label: Text(l10n.storeUpdate),
-                    ),
-                  ] else if (allowDownload)
-                    OutlinedButton.icon(
-                      onPressed: onDownload,
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: Text(l10n.storeRedownload),
-                    ),
+                    if (hasUpdate) ...[
+                      OutlinedButton.icon(
+                        onPressed: onDownload,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(l10n.storeRedownload),
+                      ),
+                      FilledButton.icon(
+                        onPressed: onDownload,
+                        icon: const Icon(
+                          Icons.system_update_alt_rounded,
+                          size: 18,
+                        ),
+                        label: Text(l10n.storeUpdate),
+                      ),
+                    ] else if (allowDownload)
+                      OutlinedButton.icon(
+                        onPressed: onDownload,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(l10n.storeRedownload),
+                      ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ],
         ),
