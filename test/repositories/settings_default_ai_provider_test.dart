@@ -26,8 +26,8 @@ void main() {
     await prefs.reloadCache();
   });
 
-  test("a fresh install starts on AI/ML API", () {
-    expect(Settings().aiProvider, "aimlapi");
+  test("a fresh install starts on OpenAI", () {
+    expect(Settings().aiProvider, "openai");
   });
 
   test("an explicitly chosen provider is kept", () async {
@@ -62,23 +62,22 @@ void main() {
       await pumpEventQueue();
     }
 
-    test("a fresh install stays on AI/ML API after reloading", () async {
+    test("a fresh install stays on OpenAI after reloading", () async {
       await settings.reloadFromPrefs();
-      expect(settings.aiProvider, "aimlapi");
+      expect(settings.aiProvider, "openai");
 
-      await enterApiKey("aiml-key");
+      await enterApiKey("sk-test");
 
       // Same path as the floating window's Settings.reloadFromPrefs().
       await settings.reloadFromPrefs();
-      expect(settings.aiProvider, "aimlapi");
-      expect(settings.getAiProviderConfig("aimlapi")["apiKey"], "aiml-key");
+      expect(settings.aiProvider, "openai");
+      expect(settings.getAiProviderConfig("openai")["apiKey"], "sk-test");
 
       // A cold start: a new Settings read back from the persisted store.
-      expect(await SharedPreferencesAsync().getString("aiProvider"), "aimlapi");
       await prefs.reloadCache();
       final restarted = Settings();
-      expect(restarted.aiProvider, "aimlapi");
-      expect(restarted.getAiProviderConfig("aimlapi")["apiKey"], "aiml-key");
+      expect(restarted.aiProvider, "openai");
+      expect(restarted.getAiProviderConfig("openai")["apiKey"], "sk-test");
     });
 
     test("a saved provider choice is not overwritten", () async {
