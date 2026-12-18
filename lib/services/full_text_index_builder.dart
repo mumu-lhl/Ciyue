@@ -390,8 +390,14 @@ Future<void> fullTextIndexBuilderEntry(List<Object?> args) async {
       "indexed": emitter.seen,
       "total": emitter.total,
     });
-  } catch (e) {
-    mainPort.send({"kind": "error", "message": "$e"});
+  } catch (e, stackTrace) {
+    // Send the isolate's stack trace too: the caller only rethrows a
+    // StateError, so this is the only way to see where a build died.
+    mainPort.send({
+      "kind": "error",
+      "message": "$e",
+      "stackTrace": "$stackTrace",
+    });
   } finally {
     commandPort.close();
   }
@@ -460,7 +466,13 @@ Future<void> runFullTextIndexBuild(
           finished = true;
           return;
         case "error":
-          throw StateError(map["message"] as String? ?? "index build failed");
+          final message = map["message"] as String? ?? "index build failed";
+          final isolateStack = map["stackTrace"] as String?;
+          throw StateError(
+            isolateStack == null || isolateStack.isEmpty
+                ? message
+                : "$message\n$isolateStack",
+          );
       }
       if (cancelToken.isCancelled) {
         commandPort?.send("cancel");
