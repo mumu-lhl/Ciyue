@@ -22,28 +22,57 @@ import kotlin.math.roundToInt
  * The models are downloaded from the Resource Store and live in a directory
  * with `det.onnx`, `rec.onnx`, and `keys.txt`, so recognition works without a
  * network at capture time and the APK stays small. Detection is shared by
- * every writing system; only the recognition model changes with the selected
- * model and [ScreenOcrSettings.Script].
+ * every writing system; the recognition sessions of all enabled models run on
+ * the same detected crops and the most confident line wins. This lets models
+ * for different scripts work together on the same screenshot instead of
+ * depending on the device language.
  *
  * [OrtSession.run] is thread-safe, but a model change closes the sessions, so
  * recognition and [close] are serialized by [lock]. The service runs
- * recognition on a background dispatcher and keeps one engine per model.
+ * recognition on a background dispatcher and keeps one engine for the active
+ * model set.
  */
 class OcrEngine(
-    private val modelDirectory: File,
-    script: ScreenOcrSettings.Script,
+    models: List<ScreenOcrSettings.ActiveModel>,
+    preferredScript: ScreenOcrSettings.Script? = null,
 ) : Closeable {
+    constructor(
+        modelDirectory: File,
+        script: ScreenOcrSettings.Script,
+    ) : this(
+        listOf(
+            ScreenOcrSettings.ActiveModel(
+                modelDirectory,
+                setOf(script.value),
+            ),
+        ),
+        script,
+    )
+
     private val lock = ReentrantLock()
     private val environment = OrtEnvironment.getEnvironment()
-    private val locale: Locale = script.locale()
+    private val preferred: String? = preferredScript
+        ?.takeIf { it != ScreenOcrSettings.Script.AUTO }
+        ?.value
     private val detSession: OrtSession
-    private val recSession: OrtSession
     private val detInputName: String
-    private val recInputName: String
-    private val characters: List<String>
+    private val recognizers: List<Recognizer>
     private var closed = false
 
+    private class Recognizer(
+        val session: OrtSession,
+        val inputName: String,
+        val characters: List<String>,
+        val scripts: Set<String>,
+    )
+
+    private data class RecognizedLine(
+        val line: OcrLine,
+        val locale: Locale,
+    )
+
     init {
+        require(models.isNotEmpty()) { "At least one OCR model is required" }
         val options = OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setIntraOpNumThreads(
@@ -51,32 +80,63 @@ class OcrEngine(
             )
         }
         var det: OrtSession? = null
-        var rec: OrtSession? = null
-        var keys: List<String>? = null
+        val loaded = mutableListOf<Recognizer>()
+        var firstError: Throwable? = null
         try {
-            det = createSession(File(modelDirectory, DETECTION_FILE), options)
-            rec = createSession(File(modelDirectory, RECOGNITION_FILE), options)
-            keys = readCharacters(File(modelDirectory, KEYS_FILE))
-        } catch (error: Throwable) {
-            runCatching { rec?.close() }
-            runCatching { det?.close() }
-            throw error
+            for (model in models) {
+                var rec: OrtSession? = null
+                try {
+                    if (det == null) {
+                        det = createSession(
+                            File(model.directory, DETECTION_FILE),
+                            options,
+                        )
+                    }
+                    rec = createSession(
+                        File(model.directory, RECOGNITION_FILE),
+                        options,
+                    )
+                    val characters = readCharacters(
+                        File(model.directory, KEYS_FILE),
+                    )
+                    loaded += Recognizer(
+                        session = rec,
+                        inputName = rec.inputNames.first(),
+                        characters = characters,
+                        scripts = model.scripts,
+                    )
+                } catch (error: Throwable) {
+                    runCatching { rec?.close() }
+                    if (firstError == null) firstError = error
+                }
+            }
         } finally {
             runCatching { options.close() }
         }
-        detSession = checkNotNull(det) { "Detection session was not created" }
-        recSession = checkNotNull(rec) { "Recognition session was not created" }
+        if (det == null || loaded.isEmpty()) {
+            runCatching { det?.close() }
+            for (recognizer in loaded) {
+                runCatching { recognizer.session.close() }
+            }
+            throw firstError ?: IllegalStateException("No OCR model was loaded")
+        }
+        detSession = det
         detInputName = detSession.inputNames.first()
-        recInputName = recSession.inputNames.first()
-        characters = checkNotNull(keys) { "The OCR character list was not read" }
+        recognizers = loaded
     }
 
     fun recognize(bitmap: Bitmap): OcrResult = lock.withLock {
         check(!closed) { "The OCR engine is closed" }
         val boxes = detect(bitmap)
-        val lines = boxes.mapNotNull { box -> recognizeLine(bitmap, box) }
+        val lines = mutableListOf<OcrLine>()
+        val locales = mutableListOf<Locale>()
+        for (box in boxes) {
+            val recognized = recognizeLine(bitmap, box) ?: continue
+            lines += recognized.line
+            locales += recognized.locale
+        }
         OcrResult(
-            tokens = OcrTokenizer.tokenize(lines, locale),
+            tokens = OcrTokenizer.tokenize(lines, locales),
             width = bitmap.width,
             height = bitmap.height,
         )
@@ -86,7 +146,9 @@ class OcrEngine(
         lock.withLock {
             if (closed) return
             closed = true
-            runCatching { recSession.close() }
+            for (recognizer in recognizers) {
+                runCatching { recognizer.session.close() }
+            }
             runCatching { detSession.close() }
         }
     }
@@ -143,7 +205,7 @@ class OcrEngine(
     private fun recognizeLine(
         bitmap: Bitmap,
         box: PaddlePostprocess.Box,
-    ): OcrLine? {
+    ): RecognizedLine? {
         val left = box.left.coerceIn(0, bitmap.width - 1)
         val top = box.top.coerceIn(0, bitmap.height - 1)
         val right = box.right.coerceIn(left + 1, bitmap.width)
@@ -188,39 +250,71 @@ class OcrEngine(
                 input[area + index] = green / 127.5f - 1f
                 input[2 * area + index] = blue / 127.5f - 1f
             }
-
-            val output = run(
-                recSession,
-                recInputName,
-                input,
-                longArrayOf(1, 3, RECOGNITION_HEIGHT.toLong(), targetWidth.toLong()),
+            val shape = longArrayOf(
+                1,
+                3,
+                RECOGNITION_HEIGHT.toLong(),
+                targetWidth.toLong(),
             )
-            if (output.shape.size < 3) return null
-            val timeSteps = output.shape[1].toInt()
-            val classes = output.shape[2].toInt()
-            if (timeSteps <= 0 || classes <= 0) return null
-
-            val decoded = PaddlePostprocess.decodeCtc(
-                output.data,
-                timeSteps,
-                classes,
-                characters,
-            )
-            val text = PaddlePostprocess.lineText(decoded)
-            if (text.isBlank()) return null
-            val confidence = decoded.map { it.confidence }.average().toFloat()
-            if (confidence < MIN_CONFIDENCE) return null
-
             val lineBox = TextBox(left, top, right, bottom)
-            val boxes = PaddlePostprocess.charBoxes(lineBox, decoded, timeSteps)
-            val elements = decoded.indices
-                .filter { decoded[it].text.isNotBlank() }
-                .map { OcrElement(decoded[it].text, boxes[it]) }
-            OcrLine(text = text, box = lineBox, elements = elements)
+
+            var best: RecognizedLine? = null
+            var bestConfidence = -1f
+            for (recognizer in recognizers) {
+                val recognized = try {
+                    decode(recognizer, input, shape, lineBox)
+                } catch (error: Exception) {
+                    null
+                } ?: continue
+                val confidence = recognized.first
+                if (confidence > bestConfidence) {
+                    bestConfidence = confidence
+                    best = recognized.second
+                }
+            }
+            best
         } finally {
             if (scaled != null && scaled !== crop) scaled.recycle()
             crop.recycle()
         }
+    }
+
+    private fun decode(
+        recognizer: Recognizer,
+        input: FloatArray,
+        shape: LongArray,
+        lineBox: TextBox,
+    ): Pair<Float, RecognizedLine>? {
+        val output = run(recognizer.session, recognizer.inputName, input, shape)
+        if (output.shape.size < 3) return null
+        val timeSteps = output.shape[1].toInt()
+        val classes = output.shape[2].toInt()
+        if (timeSteps <= 0 || classes <= 0) return null
+
+        val decoded = PaddlePostprocess.decodeCtc(
+            output.data,
+            timeSteps,
+            classes,
+            recognizer.characters,
+        )
+        val text = PaddlePostprocess.lineText(decoded)
+        if (text.isBlank()) return null
+        val confidence = decoded.map { it.confidence }.average().toFloat()
+        if (confidence < MIN_CONFIDENCE) return null
+
+        val boxes = PaddlePostprocess.charBoxes(lineBox, decoded, timeSteps)
+        val elements = decoded.indices
+            .filter { decoded[it].text.isNotBlank() }
+            .map { OcrElement(decoded[it].text, boxes[it]) }
+        val locale = OcrTextScript.localeFor(
+            supportedScripts = recognizer.scripts,
+            text = text,
+            preferredScript = preferred,
+        )
+        return confidence to RecognizedLine(
+            OcrLine(text = text, box = lineBox, elements = elements),
+            locale,
+        )
     }
 
     private fun run(

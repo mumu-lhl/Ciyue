@@ -77,6 +77,21 @@ class OcrTokenizerTest {
     }
 
     @Test
+    fun `lines can use different locales in one result`() {
+        val lines = listOf(
+            line("你好", listOf(element("你", 0, 20), element("好", 20, 40)), right = 40),
+            line("hello world", listOf(element("hello", 0, 40), element("world", 50, 90))),
+        )
+
+        val tokens = OcrTokenizer.tokenize(
+            lines,
+            listOf(Locale.CHINESE, Locale.ROOT),
+        )
+
+        assertEquals(listOf("你好", "hello", "world"), tokens.map { it.text })
+    }
+
+    @Test
     fun `missing element boxes fall back to the line box`() {
         val line = line("alpha beta", emptyList(), left = 10, right = 110)
 

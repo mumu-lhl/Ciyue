@@ -158,10 +158,7 @@ class ScreenOcrService : Service() {
     private var ocrEngine: OcrEngine? = null
 
     @Volatile
-    private var ocrScript: ScreenOcrSettings.Script? = null
-
-    @Volatile
-    private var ocrModelPath: String? = null
+    private var ocrModelSignature: String? = null
     private var foregroundStarted = false
     private var foregroundHasProjection = false
     private var capturing = false
@@ -264,7 +261,7 @@ class ScreenOcrService : Service() {
         scope.cancel()
         ocrEngine?.close()
         ocrEngine = null
-        ocrScript = null
+        ocrModelSignature = null
         if (foregroundStarted) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             foregroundStarted = false
@@ -505,16 +502,27 @@ class ScreenOcrService : Service() {
     }
 
     private fun recognize(bitmap: Bitmap) {
-        val script = ScreenOcrSettings.resolvedScript(this)
         // A rescan replaces the overlay while the previous recognition may
         // still be running; the old result must not land on the new capture.
         val target = overlay ?: return
-        val modelDirectory = ScreenOcrSettings.modelDirectory(this, script)
-        if (modelDirectory == null) {
+        val models = ScreenOcrSettings.activeModels(this)
+        if (models.isEmpty()) {
             ScreenOcrSettings.requestModelStore(this)
             target.showError()
             toast(getString(R.string.screen_ocr_model_unavailable))
             return
+        }
+        val preferredScript = ScreenOcrSettings.script(this).takeIf {
+            it != ScreenOcrSettings.Script.AUTO
+        }
+        val signature = buildString {
+            append(preferredScript?.value ?: "auto")
+            for (model in models) {
+                append('|')
+                append(model.directory.path)
+                append(':')
+                append(model.scripts.sorted().joinToString(","))
+            }
         }
 
         scope.launch {
@@ -525,14 +533,12 @@ class ScreenOcrService : Service() {
                     engineMutex.withLock {
                         val engine = if (
                             ocrEngine == null ||
-                            ocrScript != script ||
-                            ocrModelPath != modelDirectory.path
+                            ocrModelSignature != signature
                         ) {
                             ocrEngine?.close()
-                            OcrEngine(modelDirectory, script).also {
+                            OcrEngine(models, preferredScript).also {
                                 ocrEngine = it
-                                ocrScript = script
-                                ocrModelPath = modelDirectory.path
+                                ocrModelSignature = signature
                             }
                         } else {
                             checkNotNull(ocrEngine)

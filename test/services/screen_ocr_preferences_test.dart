@@ -82,6 +82,91 @@ void main() {
     expect(await store().readActiveModel(), isNull);
   });
 
+  test("keeps several active OCR models at once", () async {
+    const latin = ScreenOcrModelSelection(
+      id: "ppocr-v6-small",
+      name: "PP-OCRv6 Small",
+      directory: "/data/latin",
+      scripts: ["latin", "chinese", "japanese"],
+    );
+    const cyrillic = ScreenOcrModelSelection(
+      id: "ppocr-v5-cyrillic",
+      name: "PP-OCRv5 Cyrillic",
+      directory: "/data/cyrillic",
+      scripts: ["cyrillic"],
+    );
+
+    await store().writeActiveModel(latin);
+    await store().writeActiveModel(cyrillic);
+
+    final models = await store().readActiveModels();
+    expect(models.map((model) => model.id), [latin.id, cyrillic.id]);
+    expect(models.map((model) => model.scripts), [
+      latin.scripts,
+      cyrillic.scripts,
+    ]);
+    expect((await store().readActiveModel())?.id, cyrillic.id);
+
+    await store().deactivateModel(latin.directory);
+    expect((await store().readActiveModels()).map((model) => model.id), [
+      cyrillic.id,
+    ]);
+
+    await store().clearActiveModelIfDirectory(cyrillic.directory);
+    expect(await store().readActiveModels(), isEmpty);
+  });
+
+  test("reactivating a model replaces only that entry", () async {
+    const latin = ScreenOcrModelSelection(
+      id: "ppocr-v6-small",
+      name: "PP-OCRv6 Small",
+      directory: "/data/latin",
+      scripts: ["latin"],
+    );
+    const cyrillic = ScreenOcrModelSelection(
+      id: "ppocr-v5-cyrillic",
+      name: "PP-OCRv5 Cyrillic",
+      directory: "/data/cyrillic",
+      scripts: ["cyrillic"],
+    );
+    final updated = ScreenOcrModelSelection(
+      id: latin.id,
+      name: "PP-OCRv6 Small (updated)",
+      directory: "/data/latin-v2",
+      scripts: const ["latin", "chinese"],
+    );
+
+    await store().writeActiveModel(latin);
+    await store().writeActiveModel(cyrillic);
+    await store().writeActiveModel(updated);
+
+    final models = await store().readActiveModels();
+    expect(models.map((model) => model.id), [cyrillic.id, updated.id]);
+    expect(models.last.scripts, updated.scripts);
+  });
+
+  test("reads the legacy single-model setting", () async {
+    const legacy = ScreenOcrModelSelection(
+      id: "ppocr-v6-small",
+      name: "PP-OCRv6 Small",
+      directory: "/data/model",
+      scripts: ["latin", "chinese"],
+    );
+    await File("${directory.path}/$screenOcrModelFileName")
+        .writeAsString(legacy.directory);
+    await File("${directory.path}/$screenOcrModelScriptsFileName")
+        .writeAsString(legacy.scripts.join(","));
+    await File("${directory.path}/$screenOcrModelNameFileName")
+        .writeAsString(legacy.name);
+    await File("${directory.path}/$screenOcrModelIdFileName")
+        .writeAsString(legacy.id);
+
+    final models = await store().readActiveModels();
+    expect(models, hasLength(1));
+    expect(models.single.directory, legacy.directory);
+    expect(models.single.scripts, legacy.scripts);
+  });
+
   test("consumes the open-store request only once", () async {
     expect(await store().takeOpenStoreRequest(), isFalse);
     await File("${directory.path}/$screenOcrOpenStoreFileName")

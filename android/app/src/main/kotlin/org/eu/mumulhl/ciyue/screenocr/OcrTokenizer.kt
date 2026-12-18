@@ -16,7 +16,13 @@ import kotlin.math.roundToInt
  * highlight roughly on the text.
  */
 object OcrTokenizer {
-    fun tokenize(lines: List<OcrLine>, locale: Locale): List<OcrToken> {
+    fun tokenize(lines: List<OcrLine>, locale: Locale): List<OcrToken> =
+        tokenize(lines, List(lines.size) { locale })
+
+    fun tokenize(lines: List<OcrLine>, locales: List<Locale>): List<OcrToken> {
+        require(locales.size == lines.size) {
+            "Each OCR line needs a matching tokenizer locale"
+        }
         val tokens = mutableListOf<OcrToken>()
         var order = 0
 
@@ -25,7 +31,7 @@ object OcrTokenizer {
             if (text.isBlank()) return@forEachIndexed
 
             val spans = buildSpans(text, line.elements)
-            val iterator = BreakIterator.getWordInstance(locale)
+            val iterator = BreakIterator.getWordInstance(locales[lineIndex])
             iterator.setText(text)
 
             var start = iterator.first()

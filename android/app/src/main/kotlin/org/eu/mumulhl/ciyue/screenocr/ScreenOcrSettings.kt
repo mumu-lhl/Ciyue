@@ -4,6 +4,7 @@ import android.content.Context
 import io.flutter.util.PathUtils
 import java.io.File
 import java.util.Locale
+import org.json.JSONArray
 
 /**
  * Configuration shared with the Dart settings page.
@@ -18,6 +19,7 @@ object ScreenOcrSettings {
     const val PINNED_FILE = "screen_ocr_pinned"
     const val MODEL_DIR_FILE = "screen_ocr_model"
     const val MODEL_SCRIPTS_FILE = "screen_ocr_model_scripts"
+    const val MODELS_FILE = "screen_ocr_models"
     const val OPEN_STORE_FILE = "screen_ocr_open_store"
 
     enum class Script(val value: String) {
@@ -53,28 +55,69 @@ object ScreenOcrSettings {
         "ba", "ce", "cv", "os", "tt", "udm", "sah",
     )
 
-    /** The selected model, or null when its files are gone. */
-    fun activeModel(context: Context): ActiveModel? = runCatching {
-        val directory = read(context, MODEL_DIR_FILE)
-            ?.takeIf { it.isNotEmpty() }
-            ?.let(::File)
-            ?: return null
-        val required = listOf("det.onnx", "rec.onnx", "keys.txt")
-        if (required.any { !File(directory, it).isFile }) return null
+    private val REQUIRED_MODEL_FILES = listOf("det.onnx", "rec.onnx", "keys.txt")
+
+    /** The last activated model, or null when its files are gone. */
+    fun activeModel(context: Context): ActiveModel? = activeModels(context).lastOrNull()
+
+    /**
+     * Every enabled model. All of them are used for recognition, so models for
+     * different writing systems can run on the same screenshot independently
+     * of the device language.
+     */
+    fun activeModels(context: Context): List<ActiveModel> {
+        val raw = read(context, MODELS_FILE)
+        if (raw != null) {
+            val parsed = parseActiveModels(raw)
+            if (parsed != null) return parsed
+        }
+        return listOfNotNull(legacyActiveModel(context))
+    }
+
+    fun hasActiveModel(context: Context): Boolean = activeModels(context).isNotEmpty()
+
+    /** Model that can recognize [script], or null when none is enabled for it. */
+    fun modelDirectory(context: Context, script: Script): File? =
+        activeModels(context)
+            .firstOrNull { script.value in it.scripts }
+            ?.directory
+
+    private fun parseActiveModels(raw: String): List<ActiveModel>? = runCatching {
+        val array = JSONArray(raw)
+        val models = mutableListOf<ActiveModel>()
+        val seen = mutableSetOf<String>()
+        for (index in 0 until array.length()) {
+            val entry = array.optJSONObject(index) ?: continue
+            val scripts = mutableSetOf<String>()
+            entry.optJSONArray("scripts")?.let { values ->
+                for (scriptIndex in 0 until values.length()) {
+                    values.optString(scriptIndex)
+                        .trim()
+                        .takeIf { it.isNotEmpty() }
+                        ?.let(scripts::add)
+                }
+            }
+            val model = validModel(entry.optString("directory").trim(), scripts) ?: continue
+            if (seen.add(model.directory.path)) models += model
+        }
+        models
+    }.getOrNull()
+
+    private fun legacyActiveModel(context: Context): ActiveModel? = runCatching {
         val scripts = read(context, MODEL_SCRIPTS_FILE)
             ?.split(",")
             ?.map { it.trim() }
             ?.filter { it.isNotEmpty() }
             ?.toSet()
             .orEmpty()
-        if (scripts.isEmpty()) return null
-        ActiveModel(directory, scripts)
+        validModel(read(context, MODEL_DIR_FILE), scripts)
     }.getOrNull()
 
-    /** Model that can recognize [script], or null when none is installed. */
-    fun modelDirectory(context: Context, script: Script): File? {
-        val model = activeModel(context) ?: return null
-        return model.directory.takeIf { script.value in model.scripts }
+    private fun validModel(directoryPath: String?, scripts: Set<String>): ActiveModel? {
+        if (directoryPath.isNullOrBlank() || scripts.isEmpty()) return null
+        val directory = File(directoryPath)
+        if (REQUIRED_MODEL_FILES.any { !File(directory, it).isFile }) return null
+        return ActiveModel(directory, scripts)
     }
 
     /** Asks the Flutter app to open the OCR model section of the store. */

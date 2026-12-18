@@ -52,7 +52,7 @@ class _StorePageState extends ConsumerState<StorePage> {
   Map<String, int> _installedSizes = const {};
   final Map<String, bool> _updatesAvailable = {};
   final Map<String, _DownloadProgress> _activeDownloads = {};
-  ScreenOcrModelSelection? _activeOcrModel;
+  List<ScreenOcrModelSelection> _activeOcrModels = const [];
   ScreenOcrScript _script = ScreenOcrScript.auto;
 
   final TextEditingController _searchController = TextEditingController();
@@ -117,13 +117,13 @@ class _StorePageState extends ConsumerState<StorePage> {
         forceRefresh: forceRefresh,
       );
       final installedFuture = storeInstalledItemDao.all();
-      final activeModelFuture = ScreenOcrPreferences().readActiveModel();
+      final activeModelsFuture = ScreenOcrPreferences().readActiveModels();
       final scriptFuture = ScreenOcrPreferences().readScript();
       final localEntriesFuture = StoreService.instance.localOcrModelEntries();
 
       final result = await resultFuture;
       final installed = await installedFuture;
-      final activeModel = await activeModelFuture;
+      final activeModels = await activeModelsFuture;
       final script = await scriptFuture;
       final localEntries = await localEntriesFuture;
 
@@ -153,7 +153,7 @@ class _StorePageState extends ConsumerState<StorePage> {
         _enabledSourceCount = result.enabledSourceCount;
         _installedById = installedMap;
         _installedSizes = sizes;
-        _activeOcrModel = activeModel;
+        _activeOcrModels = activeModels;
         _script = script;
         _loadError = result.allFailed && result.entries.isEmpty
             ? result.failures
@@ -247,8 +247,9 @@ class _StorePageState extends ConsumerState<StorePage> {
           scripts: item.scripts,
         );
         await ScreenOcrPreferences().writeActiveModel(selection);
+        final activeModels = await ScreenOcrPreferences().readActiveModels();
         if (!mounted) return;
-        setState(() => _activeOcrModel = selection);
+        setState(() => _activeOcrModels = activeModels);
       }
 
       if (!mounted) return;
@@ -316,12 +317,30 @@ class _StorePageState extends ConsumerState<StorePage> {
       scripts: entry.item.scripts,
     );
     await ScreenOcrPreferences().writeActiveModel(selection);
+    final activeModels = await ScreenOcrPreferences().readActiveModels();
     if (!mounted) return;
-    setState(() => _activeOcrModel = selection);
+    setState(() => _activeOcrModels = activeModels);
     await ToastService.show(
       l10n.storeOcrModelActivated(selection.name),
       context,
       type: ToastType.success,
+    );
+  }
+
+  Future<void> _deactivateModel(
+    StoreItemEntry entry,
+    StoreInstalledItem installed,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
+    await ScreenOcrPreferences().deactivateModel(installed.installDir);
+    final activeModels = await ScreenOcrPreferences().readActiveModels();
+    if (!mounted) return;
+    setState(() => _activeOcrModels = activeModels);
+    await ToastService.show(
+      l10n.storeOcrModelDisabled(entry.item.localizedName(localeTag)),
+      context,
+      type: ToastType.info,
     );
   }
 
@@ -385,7 +404,7 @@ class _StorePageState extends ConsumerState<StorePage> {
       if (item.type == StoreItemType.dictionary) {
         ref.read(dictManagerModelProvider).update();
       }
-      final activeModel = await ScreenOcrPreferences().readActiveModel();
+      final activeModels = await ScreenOcrPreferences().readActiveModels();
       if (!mounted) return;
       setState(() {
         final next = Map<String, StoreInstalledItem>.of(_installedById);
@@ -395,7 +414,7 @@ class _StorePageState extends ConsumerState<StorePage> {
         sizes.remove(key);
         _installedSizes = sizes;
         _updatesAvailable.remove(key);
-        _activeOcrModel = activeModel;
+        _activeOcrModels = activeModels;
         if (entry.isLocal) {
           _entries = _entries
               .where((existing) => existing.storageKey != key)
@@ -707,13 +726,8 @@ class _StorePageState extends ConsumerState<StorePage> {
           );
 
     StoreItemEntry? recommendedModel;
-    if (_selectedType == StoreItemType.ocrModel) {
-      final script = _effectiveScript();
-      final activeSupportsScript =
-          _activeOcrModel?.scripts.contains(script.value) ?? false;
-      if (!activeSupportsScript) {
-        recommendedModel = _pickOcrPromptModel(script);
-      }
+    if (_selectedType == StoreItemType.ocrModel && _activeOcrModels.isEmpty) {
+      recommendedModel = _pickOcrPromptModel(_effectiveScript());
     }
     final ocrPromptBanner = recommendedModel == null
         ? null
@@ -805,12 +819,17 @@ class _StorePageState extends ConsumerState<StorePage> {
           isActiveOcrModel:
               entry.item.type == StoreItemType.ocrModel &&
               installed != null &&
-              _activeOcrModel?.directory == installed.installDir,
+              _activeOcrModels.any(
+                (model) => model.directory == installed.installDir,
+              ),
           onDownload: () => _downloadItem(entry),
           onCancel: () => _cancelDownload(key),
           onActivate: installed == null
               ? null
               : () => _activateModel(entry, installed),
+          onDeactivate: installed == null
+              ? null
+              : () => _deactivateModel(entry, installed),
           onUninstall: installed == null
               ? null
               : () => _uninstallItem(entry, installed),
@@ -872,6 +891,7 @@ class _StoreItemCard extends StatelessWidget {
   final VoidCallback onDownload;
   final VoidCallback onCancel;
   final VoidCallback? onActivate;
+  final VoidCallback? onDeactivate;
   final VoidCallback? onUninstall;
 
   const _StoreItemCard({
@@ -887,6 +907,7 @@ class _StoreItemCard extends StatelessWidget {
     required this.onDownload,
     required this.onCancel,
     required this.onActivate,
+    required this.onDeactivate,
     required this.onUninstall,
   });
 
@@ -1078,14 +1099,23 @@ class _StoreItemCard extends StatelessWidget {
                     label: Text(l10n.storeDownload),
                   )
                 else if (isInstalled) ...[
-                  if (item.type == StoreItemType.ocrModel &&
-                      !isActiveOcrModel &&
-                      onActivate != null)
-                    FilledButton.icon(
-                      onPressed: onActivate,
-                      icon: const Icon(Icons.check_rounded, size: 18),
-                      label: Text(l10n.storeOcrUseModel),
-                    ),
+                  if (item.type == StoreItemType.ocrModel) ...[
+                    if (isActiveOcrModel && onDeactivate != null)
+                      OutlinedButton.icon(
+                        onPressed: onDeactivate,
+                        icon: const Icon(
+                          Icons.remove_circle_outline_rounded,
+                          size: 18,
+                        ),
+                        label: Text(l10n.storeOcrModelDeactivate),
+                      )
+                    else if (!isActiveOcrModel && onActivate != null)
+                      FilledButton.icon(
+                        onPressed: onActivate,
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: Text(l10n.storeOcrUseModel),
+                      ),
+                  ],
                   if (onUninstall != null)
                     TextButton.icon(
                       onPressed: onUninstall,

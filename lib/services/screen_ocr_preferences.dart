@@ -1,3 +1,4 @@
+import "dart:convert";
 import "dart:io";
 
 import "package:path_provider/path_provider.dart";
@@ -65,6 +66,7 @@ const screenOcrModelFileName = "screen_ocr_model";
 const screenOcrModelScriptsFileName = "screen_ocr_model_scripts";
 const screenOcrModelNameFileName = "screen_ocr_model_name";
 const screenOcrModelIdFileName = "screen_ocr_model_id";
+const screenOcrModelsFileName = "screen_ocr_models";
 const screenOcrOpenStoreFileName = "screen_ocr_open_store";
 
 /// An OCR model the user installed from the Resource Store.
@@ -121,7 +123,52 @@ class ScreenOcrPreferences {
     await (await _file(screenOcrScriptFileName)).writeAsString(script.value);
   }
 
-  Future<ScreenOcrModelSelection?> readActiveModel() async {
+  /// All OCR models currently enabled for screen scanning.
+  ///
+  /// The native service reads the same JSON list from
+  /// [screenOcrModelsFileName], so recognition can use models for different
+  /// writing systems together instead of depending on the device language.
+  Future<List<ScreenOcrModelSelection>> readActiveModels() async {
+    final raw = await _read(screenOcrModelsFileName);
+    if (raw != null) {
+      final parsed = _parseModels(raw);
+      if (parsed != null) return parsed;
+    }
+    final legacy = await _readLegacyActiveModel();
+    return legacy == null ? const [] : [legacy];
+  }
+
+  List<ScreenOcrModelSelection>? _parseModels(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return null;
+      final models = <ScreenOcrModelSelection>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final directory = item["directory"]?.toString().trim() ?? "";
+        if (directory.isEmpty) continue;
+        final scripts = item["scripts"] is List
+            ? (item["scripts"] as List)
+                  .map((value) => value.toString().trim())
+                  .where((value) => value.isNotEmpty)
+                  .toList(growable: false)
+            : const <String>[];
+        models.add(
+          ScreenOcrModelSelection(
+            id: item["id"]?.toString() ?? "",
+            name: item["name"]?.toString() ?? "",
+            directory: directory,
+            scripts: scripts,
+          ),
+        );
+      }
+      return models;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ScreenOcrModelSelection?> _readLegacyActiveModel() async {
     final directory = await _read(screenOcrModelFileName);
     if (directory == null || directory.isEmpty) return null;
     final scripts = (await _read(screenOcrModelScriptsFileName) ?? "")
@@ -137,19 +184,17 @@ class ScreenOcrPreferences {
     );
   }
 
-  Future<void> writeActiveModel(ScreenOcrModelSelection model) async {
-    await (await _file(screenOcrModelFileName)).writeAsString(model.directory);
-    await (await _file(screenOcrModelScriptsFileName))
-        .writeAsString(model.scripts.join(","));
-    await (await _file(screenOcrModelNameFileName)).writeAsString(model.name);
-    await (await _file(screenOcrModelIdFileName)).writeAsString(model.id);
-  }
-
-  /// Clears the selection when its files are removed, so the scanner asks for
-  /// another model instead of failing against a missing directory.
-  Future<void> clearActiveModelIfDirectory(String directory) async {
-    final active = await readActiveModel();
-    if (active == null || active.directory != directory) return;
+  Future<void> _writeActiveModels(List<ScreenOcrModelSelection> models) async {
+    final payload = jsonEncode([
+      for (final model in models)
+        {
+          "id": model.id,
+          "name": model.name,
+          "directory": model.directory,
+          "scripts": model.scripts,
+        },
+    ]);
+    await (await _file(screenOcrModelsFileName)).writeAsString(payload);
     for (final name in [
       screenOcrModelFileName,
       screenOcrModelScriptsFileName,
@@ -159,6 +204,46 @@ class ScreenOcrPreferences {
       final file = await _file(name);
       if (await file.exists()) await file.delete();
     }
+  }
+
+  /// Returns the last activated model, if any. Multi-model callers should use
+  /// [readActiveModels] instead.
+  Future<ScreenOcrModelSelection?> readActiveModel() async {
+    final models = await readActiveModels();
+    return models.isEmpty ? null : models.last;
+  }
+
+  /// Adds [model] to the enabled models, replacing an earlier entry for the
+  /// same model without disabling the other writing systems.
+  Future<void> writeActiveModel(ScreenOcrModelSelection model) async {
+    final models = await readActiveModels();
+    final next = [
+      for (final existing in models)
+        if (existing.directory != model.directory &&
+            (model.id.isEmpty || existing.id != model.id))
+          existing,
+      model,
+    ];
+    await _writeActiveModels(next);
+  }
+
+  Future<void> deactivateModel(String directory) =>
+      clearActiveModelIfDirectory(directory);
+
+  /// Removes the model when its files are deleted, so the scanner asks for
+  /// another one instead of failing against a missing directory.
+  Future<void> clearActiveModelIfDirectory(String directory) async {
+    final models = await readActiveModels();
+    final next = models
+        .where((model) => model.directory != directory)
+        .toList(growable: false);
+    if (next.length == models.length) {
+      // The legacy files may still be around when nothing matched the new
+      // list; make sure a stale legacy entry cannot come back.
+      final legacy = await _readLegacyActiveModel();
+      if (legacy != null && legacy.directory != directory) return;
+    }
+    await _writeActiveModels(next);
   }
 
   /// True when the native scanner asked for the OCR model store because no

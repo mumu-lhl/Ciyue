@@ -34,11 +34,7 @@ class ScreenCaptureRequestActivity : Activity() {
             requestOverlayPermission()
             return
         }
-        if (ScreenOcrSettings.modelDirectory(
-                this,
-                ScreenOcrSettings.resolvedScript(this),
-            ) == null
-        ) {
+        if (!ScreenOcrSettings.hasActiveModel(this)) {
             promptForModel()
             return
         }

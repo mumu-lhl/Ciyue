@@ -13,8 +13,8 @@ void main() {
 
   final settings = File("$kotlin/FloatingWindowSettings.kt").readAsStringSync();
   final activity = File("$kotlin/FloatingWindowActivity.kt").readAsStringSync();
-  final screenOcrSettings =
-      File("$kotlin/screenocr/ScreenOcrSettings.kt").readAsStringSync();
+  final screenOcrSettings = File("$kotlin/screenocr/ScreenOcrSettings.kt")
+      .readAsStringSync();
 
   test("both sides read the same position file", () {
     expect(
@@ -78,17 +78,19 @@ void main() {
       screenOcrSettings,
       contains('SCRIPT_FILE = "$screenOcrScriptFileName"'),
     );
+    expect(
+      screenOcrSettings,
+      contains('MODELS_FILE = "$screenOcrModelsFileName"'),
+    );
+    expect(screenOcrSettings, contains('optString("directory")'));
+    expect(screenOcrSettings, contains('optJSONArray("scripts")'));
   });
 
   test("the native OCR script enum covers every value Dart can write", () {
     final body = RegExp(r"enum class Script\([^)]*\)\s*\{([\s\S]*?)\n    \}")
         .firstMatch(screenOcrSettings)
         ?.group(1);
-    expect(
-      body,
-      isNotNull,
-      reason: "ScreenOcrSettings.Script not found",
-    );
+    expect(body, isNotNull, reason: "ScreenOcrSettings.Script not found");
 
     final nativeValues = RegExp(r'"([a-z]+)"')
         .allMatches(body!)
