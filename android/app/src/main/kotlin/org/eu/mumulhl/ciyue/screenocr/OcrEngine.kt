@@ -316,14 +316,24 @@ class OcrEngine(
         val confidence = decoded.map { it.confidence }.average().toFloat()
         if (confidence < MIN_CONFIDENCE) return null
 
-        val boxes = PaddlePostprocess.charBoxes(quad, decoded, timeSteps)
+        val cells = PaddlePostprocess.charQuads(quad, decoded, timeSteps)
         val elements = decoded.indices
             .filter { decoded[it].text.isNotBlank() }
-            .map {
-                val box = boxes.getOrElse(it) { lineBox }
+            .map { index ->
+                val cell = cells.getOrNull(index)
+                val box = cell?.let(PaddlePostprocess::bounds) ?: lineBox
+                val polygon = cell?.let {
+                    listOf(
+                        it.topLeft,
+                        it.topRight,
+                        it.bottomRight,
+                        it.bottomLeft,
+                    ).map { point -> clampPoint(point, imageWidth, imageHeight) }
+                }.orEmpty()
                 OcrElement(
-                    decoded[it].text,
+                    decoded[index].text,
                     clampToImage(box, imageWidth, imageHeight),
+                    polygon,
                 )
             }
         val locale = OcrTextScript.localeFor(
@@ -348,6 +358,15 @@ class OcrEngine(
         val bottom = box.bottom.coerceIn(top + 1, max(top + 1, imageHeight))
         return TextBox(left, top, right, bottom)
     }
+
+    private fun clampPoint(
+        point: PaddlePostprocess.Point,
+        imageWidth: Int,
+        imageHeight: Int,
+    ): OcrPoint = OcrPoint(
+        x = point.x.coerceIn(0f, imageWidth.toFloat()),
+        y = point.y.coerceIn(0f, imageHeight.toFloat()),
+    )
 
     private fun run(
         session: OrtSession,

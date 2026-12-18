@@ -219,6 +219,32 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `character cells keep the line orientation`() {
+        val quad = rotatedQuad(
+            centerX = 100f,
+            centerY = 100f,
+            angle = Math.toRadians(30.0),
+            halfWidth = 60f,
+            halfHeight = 10f,
+        )
+        val decoded = listOf(
+            PaddlePostprocess.Char("A", startStep = 0, endStep = 0, confidence = 1f),
+            PaddlePostprocess.Char("B", startStep = 8, endStep = 8, confidence = 1f),
+        )
+
+        val cells = PaddlePostprocess.charQuads(quad, decoded, timeSteps = 10)
+
+        assertEquals(2, cells.size)
+        val angle = atan2(
+            (cells[0].topRight.y - cells[0].topLeft.y).toDouble(),
+            (cells[0].topRight.x - cells[0].topLeft.x).toDouble(),
+        )
+        assertEquals(Math.toRadians(30.0), angle, Math.toRadians(1.0))
+        assertEquals(cells[0].topRight.x, cells[1].topLeft.x, 0.01f)
+        assertEquals(cells[0].topRight.y, cells[1].topLeft.y, 0.01f)
+    }
+
+    @Test
     fun `rectifies a rotated quad into an upright strip`() {
         val size = 80
         val source = IntArray(size * size) { 0xFFFFFFFF.toInt() }

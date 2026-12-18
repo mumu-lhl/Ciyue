@@ -26,12 +26,20 @@ data class TextBox(
         x >= left && x <= right && y >= top && y <= bottom
 }
 
+/** A point in the coordinate space of the captured screenshot. */
+data class OcrPoint(
+    val x: Float,
+    val y: Float,
+)
+
 /** One word the user can tap, in reading order. */
 data class OcrToken(
     val text: String,
     val box: TextBox,
     val lineIndex: Int,
     val order: Int,
+    /** Oriented outline in screenshot pixels, or empty when only [box] is known. */
+    val polygon: List<OcrPoint> = emptyList(),
 )
 
 data class OcrResult(
@@ -44,6 +52,8 @@ data class OcrResult(
 data class OcrElement(
     val text: String,
     val box: TextBox,
+    /** Oriented character cell in screenshot pixels when the line is slanted. */
+    val polygon: List<OcrPoint> = emptyList(),
 )
 
 data class OcrLine(

@@ -519,15 +519,15 @@ internal object PaddlePostprocess {
     }
 
     /**
-     * Maps decoded characters onto an oriented line quad. Each character cell
-     * is projected through the quad and returned as its axis-aligned bounding
-     * box, matching the screenshot coordinate space used by the overlay.
+     * Maps decoded characters onto an oriented line quad. Every cell keeps the
+     * line's orientation, which lets the overlay highlight slanted words along
+     * their baseline instead of using overlapping axis-aligned rectangles.
      */
-    fun charBoxes(
+    fun charQuads(
         quad: Quad,
         decoded: List<Char>,
         timeSteps: Int,
-    ): List<TextBox> {
+    ): List<Quad> {
         if (decoded.isEmpty() || timeSteps <= 0) return emptyList()
         if (quad.width <= 0f || quad.height <= 0f) return emptyList()
 
@@ -536,21 +536,33 @@ internal object PaddlePostprocess {
         return decoded.indices.map { index ->
             val u0 = (boundaries[index] / timeSteps).toFloat()
             val u1 = (boundaries[index + 1] / timeSteps).toFloat()
-            val topLeft = quadPoint(quad, u0, 0f)
-            val topRight = quadPoint(quad, u1, 0f)
-            val bottomRight = quadPoint(quad, u1, 1f)
-            val bottomLeft = quadPoint(quad, u0, 1f)
-            val minX = minOf(topLeft.x, topRight.x, bottomRight.x, bottomLeft.x)
-            val maxX = maxOf(topLeft.x, topRight.x, bottomRight.x, bottomLeft.x)
-            val minY = minOf(topLeft.y, topRight.y, bottomRight.y, bottomLeft.y)
-            val maxY = maxOf(topLeft.y, topRight.y, bottomRight.y, bottomLeft.y)
-            val left = floor(minX.toDouble()).toInt()
-            val top = floor(minY.toDouble()).toInt()
-            val right = ceil(maxX.toDouble()).toInt().coerceAtLeast(left + 1)
-            val bottom = ceil(maxY.toDouble()).toInt().coerceAtLeast(top + 1)
-            TextBox(left, top, right, bottom)
+            Quad(
+                topLeft = quadPoint(quad, u0, 0f),
+                topRight = quadPoint(quad, u1, 0f),
+                bottomRight = quadPoint(quad, u1, 1f),
+                bottomLeft = quadPoint(quad, u0, 1f),
+            )
         }
     }
+
+    fun bounds(quad: Quad): TextBox {
+        val left = floor(quad.minX.toDouble()).toInt()
+        val top = floor(quad.minY.toDouble()).toInt()
+        val right = ceil(quad.maxX.toDouble()).toInt().coerceAtLeast(left + 1)
+        val bottom = ceil(quad.maxY.toDouble()).toInt().coerceAtLeast(top + 1)
+        return TextBox(left, top, right, bottom)
+    }
+
+    /**
+     * Maps decoded characters onto an oriented line quad as axis-aligned
+     * bounds. Kept for callers that only need a tappable rectangle.
+     */
+    fun charBoxes(
+        quad: Quad,
+        decoded: List<Char>,
+        timeSteps: Int,
+    ): List<TextBox> =
+        charQuads(quad, decoded, timeSteps).map(::bounds)
 
     /**
      * Rectifies the quadrilateral into a `destWidth x destHeight` image using

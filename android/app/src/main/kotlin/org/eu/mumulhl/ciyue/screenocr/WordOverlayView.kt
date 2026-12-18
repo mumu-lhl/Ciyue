@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -45,6 +46,8 @@ class WordOverlayView(context: Context) : View(context) {
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1.2f)
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
         color = ContextCompat.getColor(
             context,
             org.eu.mumulhl.ciyue.R.color.screen_ocr_word_stroke,
@@ -59,6 +62,8 @@ class WordOverlayView(context: Context) : View(context) {
     private val selectedStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(2f)
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
         color = ContextCompat.getColor(
             context,
             org.eu.mumulhl.ciyue.R.color.screen_ocr_word_selected_stroke,
@@ -66,6 +71,7 @@ class WordOverlayView(context: Context) : View(context) {
     }
     private val rect = RectF()
     private val dst = RectF()
+    private val path = Path()
 
     fun setScreenshot(bitmap: Bitmap) {
         screenshot = bitmap
@@ -87,27 +93,39 @@ class WordOverlayView(context: Context) : View(context) {
 
         val scaleX = width / bitmap.width.toFloat()
         val scaleY = height / bitmap.height.toFloat()
-        tokens.forEachIndexed { index, token ->
-            val box = token.box
-            rect.set(
-                box.left * scaleX - dp(1.5f),
-                box.top * scaleY - dp(1.5f),
-                box.right * scaleX + dp(1.5f),
-                box.bottom * scaleY + dp(1.5f),
-            )
+        fun drawToken(index: Int) {
+            val token = tokens[index]
             val isSelected = index in selected
-            canvas.drawRoundRect(
-                rect,
-                dp(3f),
-                dp(3f),
-                if (isSelected) selectedFillPaint else fillPaint,
-            )
-            canvas.drawRoundRect(
-                rect,
-                dp(3f),
-                dp(3f),
-                if (isSelected) selectedStrokePaint else strokePaint,
-            )
+            val fill = if (isSelected) selectedFillPaint else fillPaint
+            val stroke = if (isSelected) selectedStrokePaint else strokePaint
+            if (token.polygon.size >= 3) {
+                path.reset()
+                token.polygon.forEachIndexed { pointIndex, point ->
+                    val x = point.x * scaleX
+                    val y = point.y * scaleY
+                    if (pointIndex == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                canvas.drawPath(path, fill)
+                canvas.drawPath(path, stroke)
+            } else {
+                val box = token.box
+                rect.set(
+                    box.left * scaleX - dp(1.5f),
+                    box.top * scaleY - dp(1.5f),
+                    box.right * scaleX + dp(1.5f),
+                    box.bottom * scaleY + dp(1.5f),
+                )
+                canvas.drawRoundRect(rect, dp(3f), dp(3f), fill)
+                canvas.drawRoundRect(rect, dp(3f), dp(3f), stroke)
+            }
+        }
+        // Draw selected words last so their stronger outline stays visible.
+        for (index in tokens.indices) {
+            if (index !in selected) drawToken(index)
+        }
+        for (index in tokens.indices) {
+            if (index in selected) drawToken(index)
         }
     }
 
@@ -192,16 +210,94 @@ class WordOverlayView(context: Context) : View(context) {
         val padding = dp(2f) * scaleX
 
         for (index in tokens.indices.reversed()) {
-            val box = tokens[index].box
-            if (bitmapX >= box.left - padding &&
-                bitmapX <= box.right + padding &&
-                bitmapY >= box.top - padding &&
-                bitmapY <= box.bottom + padding
-            ) {
-                return index
+            val token = tokens[index]
+            if (token.polygon.size >= 3) {
+                if (pointInPolygon(token.polygon, bitmapX, bitmapY) ||
+                    distanceToPolygon(token.polygon, bitmapX, bitmapY) <= padding
+                ) {
+                    return index
+                }
+            } else {
+                val box = token.box
+                if (bitmapX >= box.left - padding &&
+                    bitmapX <= box.right + padding &&
+                    bitmapY >= box.top - padding &&
+                    bitmapY <= box.bottom + padding
+                ) {
+                    return index
+                }
             }
         }
         return -1
+    }
+
+    private fun pointInPolygon(
+        polygon: List<OcrPoint>,
+        x: Float,
+        y: Float,
+    ): Boolean {
+        var inside = false
+        var previous = polygon.lastIndex
+        for (index in polygon.indices) {
+            val current = polygon[index]
+            val other = polygon[previous]
+            if ((current.y > y) != (other.y > y) &&
+                x < (other.x - current.x) * (y - current.y) /
+                (other.y - current.y) + current.x
+            ) {
+                inside = !inside
+            }
+            previous = index
+        }
+        return inside
+    }
+
+    private fun distanceToPolygon(
+        polygon: List<OcrPoint>,
+        x: Float,
+        y: Float,
+    ): Float {
+        var bestSquared = Float.MAX_VALUE
+        var previous = polygon.lastIndex
+        for (index in polygon.indices) {
+            val current = polygon[index]
+            val other = polygon[previous]
+            val squared = distanceSquaredToSegment(
+                x,
+                y,
+                current.x,
+                current.y,
+                other.x,
+                other.y,
+            )
+            if (squared < bestSquared) bestSquared = squared
+            previous = index
+        }
+        return kotlin.math.sqrt(bestSquared)
+    }
+
+    private fun distanceSquaredToSegment(
+        px: Float,
+        py: Float,
+        ax: Float,
+        ay: Float,
+        bx: Float,
+        by: Float,
+    ): Float {
+        val dx = bx - ax
+        val dy = by - ay
+        val lengthSquared = dx * dx + dy * dy
+        val t = if (lengthSquared == 0f) {
+            0f
+        } else {
+            (((px - ax) * dx + (py - ay) * dy) / lengthSquared)
+                .coerceIn(0f, 1f)
+        }
+        val nearestX = ax + dx * t
+        val nearestY = ay + dy * t
+        val offsetX = px - nearestX
+        val offsetY = py - nearestY
+        return offsetX * offsetX + offsetY * offsetY
     }
 
     private fun dp(value: Float): Float = value * density

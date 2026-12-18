@@ -40,13 +40,15 @@ object OcrTokenizer {
                 val tokenStart = firstWordChar(text, start, end)
                 val tokenEnd = lastWordChar(text, start, end) + 1
                 if (tokenStart < tokenEnd) {
-                    val box = union(spans, tokenStart, tokenEnd)
+                    val geometry = union(spans, tokenStart, tokenEnd)
+                    val box = geometry?.box
                         ?: proportional(line.box, text.length, tokenStart, tokenEnd)
                     tokens += OcrToken(
                         text = text.substring(tokenStart, tokenEnd),
                         box = box,
                         lineIndex = lineIndex,
                         order = order++,
+                        polygon = geometry?.polygon.orEmpty(),
                     )
                 }
                 start = end
@@ -109,7 +111,17 @@ object OcrTokenizer {
         return start - 1
     }
 
-    private data class Span(val start: Int, val end: Int, val box: TextBox)
+    private data class Span(
+        val start: Int,
+        val end: Int,
+        val box: TextBox,
+        val polygon: List<OcrPoint>,
+    )
+
+    private data class Geometry(
+        val box: TextBox,
+        val polygon: List<OcrPoint>,
+    )
 
     private fun buildSpans(text: String, elements: List<OcrElement>): List<Span> {
         val spans = mutableListOf<Span>()
@@ -120,19 +132,75 @@ object OcrTokenizer {
             var index = text.indexOf(value, cursor)
             if (index < 0) index = text.indexOf(value)
             if (index < 0) continue
-            spans += Span(index, index + value.length, element.box)
+            spans += Span(index, index + value.length, element.box, element.polygon)
             cursor = index + value.length
         }
         return spans
     }
 
-    private fun union(spans: List<Span>, start: Int, end: Int): TextBox? {
+    private fun union(spans: List<Span>, start: Int, end: Int): Geometry? {
         var result: TextBox? = null
+        val corners = mutableListOf<OcrPoint>()
+        var missingPolygon = false
+        var matched = false
         for (span in spans) {
             if (span.start >= end || span.end <= start) continue
+            matched = true
             result = result?.union(span.box) ?: span.box
+            if (span.polygon.size >= 3) {
+                corners += span.polygon
+            } else {
+                missingPolygon = true
+            }
         }
-        return result
+        val box = result ?: return null
+        val polygon = if (!missingPolygon && corners.isNotEmpty()) {
+            convexHull(corners)
+        } else {
+            emptyList()
+        }
+        return Geometry(box, polygon)
+    }
+
+    private fun convexHull(points: List<OcrPoint>): List<OcrPoint> {
+        if (points.size < 3) return emptyList()
+        val sorted = points.sortedWith(compareBy({ it.x }, { it.y }))
+        val unique = mutableListOf<OcrPoint>()
+        for (point in sorted) {
+            val last = unique.lastOrNull()
+            if (last == null || last.x != point.x || last.y != point.y) {
+                unique.add(point)
+            }
+        }
+        if (unique.size < 3) return emptyList()
+
+        fun cross(origin: OcrPoint, a: OcrPoint, b: OcrPoint): Double =
+            (a.x - origin.x).toDouble() * (b.y - origin.y) -
+                (a.y - origin.y).toDouble() * (b.x - origin.x)
+
+        val hull = mutableListOf<OcrPoint>()
+        for (point in unique) {
+            while (
+                hull.size >= 2 &&
+                cross(hull[hull.size - 2], hull[hull.size - 1], point) <= 1e-3
+            ) {
+                hull.removeAt(hull.size - 1)
+            }
+            hull.add(point)
+        }
+        val lowerSize = hull.size + 1
+        for (index in unique.size - 2 downTo 0) {
+            val point = unique[index]
+            while (
+                hull.size >= lowerSize &&
+                cross(hull[hull.size - 2], hull[hull.size - 1], point) <= 1e-3
+            ) {
+                hull.removeAt(hull.size - 1)
+            }
+            hull.add(point)
+        }
+        if (hull.isNotEmpty()) hull.removeAt(hull.size - 1)
+        return if (hull.size >= 3) hull else emptyList()
     }
 
     private fun proportional(

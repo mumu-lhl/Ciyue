@@ -1,6 +1,8 @@
 package org.eu.mumulhl.ciyue.screenocr
 
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,6 +91,71 @@ class OcrTokenizerTest {
         )
 
         assertEquals(listOf("你好", "hello", "world"), tokens.map { it.text })
+    }
+
+    @Test
+    fun `slanted word polygon follows its character cells`() {
+        val angle = Math.toRadians(25.0)
+        val axisX = cos(angle).toFloat()
+        val axisY = sin(angle).toFloat()
+        val downX = -axisY
+        val downY = axisX
+        fun point(u: Float, v: Float): OcrPoint = OcrPoint(
+            x = 100f + (u * 2f - 1f) * 60f * axisX + (v * 2f - 1f) * 10f * downX,
+            y = 100f + (u * 2f - 1f) * 60f * axisY + (v * 2f - 1f) * 10f * downY,
+        )
+        fun cell(u0: Float, u1: Float): List<OcrPoint> = listOf(
+            point(u0, 0f),
+            point(u1, 0f),
+            point(u1, 1f),
+            point(u0, 1f),
+        )
+        fun bounds(points: List<OcrPoint>): TextBox = TextBox(
+            left = points.minOf { it.x }.toInt(),
+            top = points.minOf { it.y }.toInt(),
+            right = kotlin.math.ceil(points.maxOf { it.x }).toInt(),
+            bottom = kotlin.math.ceil(points.maxOf { it.y }).toInt(),
+        )
+        val first = cell(0f, 0.1f)
+        val second = cell(0.1f, 0.2f)
+        val line = OcrLine(
+            text = "Hi",
+            box = bounds(first + second),
+            elements = listOf(
+                OcrElement("H", bounds(first), first),
+                OcrElement("i", bounds(second), second),
+            ),
+        )
+
+        val tokens = OcrTokenizer.tokenize(listOf(line), Locale.ROOT)
+
+        assertEquals(listOf("Hi"), tokens.map { it.text })
+        val polygon = tokens.single().polygon
+        assertEquals(4, polygon.size)
+        val expected = cell(0f, 0.2f)
+        for (corner in expected) {
+            assertTrue(
+                polygon.any { candidate ->
+                    kotlin.math.hypot(
+                        (candidate.x - corner.x).toDouble(),
+                        (candidate.y - corner.y).toDouble(),
+                    ) < 0.01
+                },
+            )
+        }
+        val topLeft = polygon.minBy {
+            kotlin.math.hypot(
+                (it.x - expected[0].x).toDouble(),
+                (it.y - expected[0].y).toDouble(),
+            )
+        }
+        val topRight = polygon.minBy {
+            kotlin.math.hypot(
+                (it.x - expected[1].x).toDouble(),
+                (it.y - expected[1].y).toDouble(),
+            )
+        }
+        assertTrue(topRight.y > topLeft.y)
     }
 
     @Test
