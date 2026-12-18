@@ -1,5 +1,9 @@
 package org.eu.mumulhl.ciyue.screenocr
 
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -145,5 +149,140 @@ class PaddlePostprocessTest {
 
         assertEquals(30, boxes[0].right)
         assertEquals(60, boxes[2].left)
+    }
+
+    @Test
+    fun `detects a slanted text component with an oriented quad`() {
+        val width = 80
+        val height = 80
+        val probabilities = FloatArray(width * height) { 0.05f }
+        val centerX = 40.0
+        val centerY = 40.0
+        val angle = Math.toRadians(25.0)
+        val alongX = cos(angle)
+        val alongY = sin(angle)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val dx = x + 0.5 - centerX
+                val dy = y + 0.5 - centerY
+                val along = dx * alongX + dy * alongY
+                val across = -dx * alongY + dy * alongX
+                if (abs(along) <= 24.0 && abs(across) <= 4.0) {
+                    probabilities[y * width + x] = 0.9f
+                }
+            }
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(1, boxes.size)
+        val quad = boxes.single().quad
+        val detectedAngle = atan2(
+            (quad.topRight.y - quad.topLeft.y).toDouble(),
+            (quad.topRight.x - quad.topLeft.x).toDouble(),
+        )
+        assertEquals(angle, detectedAngle, Math.toRadians(3.0))
+        assertTrue(quad.width > 40f)
+        assertTrue(quad.height in 6f..24f)
+    }
+
+    @Test
+    fun `character cells follow a rotated line quad`() {
+        val quad = rotatedQuad(
+            centerX = 100f,
+            centerY = 100f,
+            angle = Math.toRadians(30.0),
+            halfWidth = 60f,
+            halfHeight = 10f,
+        )
+        val decoded = listOf(
+            PaddlePostprocess.Char("A", startStep = 0, endStep = 0, confidence = 1f),
+            PaddlePostprocess.Char("B", startStep = 8, endStep = 8, confidence = 1f),
+        )
+
+        val boxes = PaddlePostprocess.charBoxes(quad, decoded, timeSteps = 10)
+
+        assertEquals(2, boxes.size)
+        val firstX = (boxes[0].left + boxes[0].right) / 2f
+        val firstY = (boxes[0].top + boxes[0].bottom) / 2f
+        val secondX = (boxes[1].left + boxes[1].right) / 2f
+        val secondY = (boxes[1].top + boxes[1].bottom) / 2f
+        assertTrue(secondX > firstX)
+        assertTrue(secondY > firstY)
+        assertTrue(boxes.all { it.width > 0 && it.height > 0 })
+    }
+
+    @Test
+    fun `rectifies a rotated quad into an upright strip`() {
+        val size = 80
+        val source = IntArray(size * size) { 0xFFFFFFFF.toInt() }
+        val quad = rotatedQuad(
+            centerX = 40f,
+            centerY = 40f,
+            angle = Math.toRadians(25.0),
+            halfWidth = 30f,
+            halfHeight = 5f,
+        )
+        val angle = Math.toRadians(25.0)
+        val alongX = cos(angle)
+        val alongY = sin(angle)
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val dx = x + 0.5 - 40.0
+                val dy = y + 0.5 - 40.0
+                val along = dx * alongX + dy * alongY
+                val across = -dx * alongY + dy * alongX
+                if (abs(along) <= 30.0 && abs(across) <= 5.0) {
+                    source[y * size + x] = if (along < 0) {
+                        0xFFFF0000.toInt()
+                    } else {
+                        0xFF0000FF.toInt()
+                    }
+                }
+            }
+        }
+
+        val warped = PaddlePostprocess.warpQuad(
+            source = source,
+            sourceWidth = size,
+            sourceHeight = size,
+            quad = quad,
+            destWidth = 60,
+            destHeight = 10,
+        )
+
+        val left = warped[5 * 60 + 5]
+        val right = warped[5 * 60 + 54]
+        assertTrue((left shr 16 and 0xFF) > 200 && (left and 0xFF) < 50)
+        assertTrue((right and 0xFF) > 200 && (right shr 16 and 0xFF) < 50)
+    }
+
+    private fun rotatedQuad(
+        centerX: Float,
+        centerY: Float,
+        angle: Double,
+        halfWidth: Float,
+        halfHeight: Float,
+    ): PaddlePostprocess.Quad {
+        val axisX = cos(angle).toFloat()
+        val axisY = sin(angle).toFloat()
+        val downX = -axisY
+        val downY = axisX
+        fun point(signWidth: Float, signHeight: Float) = PaddlePostprocess.Point(
+            centerX + axisX * signWidth * halfWidth + downX * signHeight * halfHeight,
+            centerY + axisY * signWidth * halfWidth + downY * signHeight * halfHeight,
+        )
+        return PaddlePostprocess.Quad(
+            topLeft = point(-1f, -1f),
+            topRight = point(1f, -1f),
+            bottomRight = point(1f, 1f),
+            bottomLeft = point(-1f, 1f),
+        )
     }
 }

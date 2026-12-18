@@ -11,6 +11,7 @@ import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -206,77 +207,87 @@ class OcrEngine(
         bitmap: Bitmap,
         box: PaddlePostprocess.Box,
     ): RecognizedLine? {
-        val left = box.left.coerceIn(0, bitmap.width - 1)
-        val top = box.top.coerceIn(0, bitmap.height - 1)
-        val right = box.right.coerceIn(left + 1, bitmap.width)
-        val bottom = box.bottom.coerceIn(top + 1, bitmap.height)
+        val quad = box.quad
+        val lineWidth = quad.width
+        val lineHeight = quad.height
+        if (lineWidth < 1f || lineHeight < 1f) return null
+
+        val left = floor(quad.minX.toDouble()).toInt().coerceIn(0, bitmap.width)
+        val top = floor(quad.minY.toDouble()).toInt().coerceIn(0, bitmap.height)
+        val right = ceil(quad.maxX.toDouble()).toInt().coerceIn(0, bitmap.width)
+        val bottom = ceil(quad.maxY.toDouble()).toInt().coerceIn(0, bitmap.height)
         val cropWidth = right - left
         val cropHeight = bottom - top
         if (cropWidth < 2 || cropHeight < 2) return null
 
-        val crop = Bitmap.createBitmap(bitmap, left, top, cropWidth, cropHeight)
-        var scaled: Bitmap? = null
-        return try {
-            val targetWidth = max(
-                1,
-                ceil(RECOGNITION_HEIGHT * cropWidth.toDouble() / cropHeight).toInt(),
-            ).coerceAtMost(RECOGNITION_MAX_WIDTH)
-            val scaledBitmap = if (targetWidth == cropWidth && cropHeight == RECOGNITION_HEIGHT) {
-                crop
-            } else {
-                Bitmap.createScaledBitmap(crop, targetWidth, RECOGNITION_HEIGHT, true)
-            }
-            scaled = scaledBitmap
+        val cropPixels = IntArray(cropWidth * cropHeight)
+        bitmap.getPixels(
+            cropPixels,
+            0,
+            cropWidth,
+            left,
+            top,
+            cropWidth,
+            cropHeight,
+        )
+        val localQuad = quad.translated(-left.toFloat(), -top.toFloat())
+        val targetWidth = max(
+            1,
+            ceil(RECOGNITION_HEIGHT * lineWidth.toDouble() / lineHeight).toInt(),
+        ).coerceAtMost(RECOGNITION_MAX_WIDTH)
+        val pixels = PaddlePostprocess.warpQuad(
+            source = cropPixels,
+            sourceWidth = cropWidth,
+            sourceHeight = cropHeight,
+            quad = localQuad,
+            destWidth = targetWidth,
+            destHeight = RECOGNITION_HEIGHT,
+        )
+        val area = targetWidth * RECOGNITION_HEIGHT
+        if (pixels.size < area) return null
 
-            val area = targetWidth * RECOGNITION_HEIGHT
-            val pixels = IntArray(area)
-            scaledBitmap.getPixels(
-                pixels,
-                0,
-                targetWidth,
-                0,
-                0,
-                targetWidth,
-                RECOGNITION_HEIGHT,
-            )
-            val input = FloatArray(3 * area)
-            for (index in 0 until area) {
-                val pixel = pixels[index]
-                val red = (pixel shr 16) and 0xFF
-                val green = (pixel shr 8) and 0xFF
-                val blue = pixel and 0xFF
-                // The recognizer takes RGB in [-1, 1].
-                input[index] = red / 127.5f - 1f
-                input[area + index] = green / 127.5f - 1f
-                input[2 * area + index] = blue / 127.5f - 1f
-            }
-            val shape = longArrayOf(
-                1,
-                3,
-                RECOGNITION_HEIGHT.toLong(),
-                targetWidth.toLong(),
-            )
-            val lineBox = TextBox(left, top, right, bottom)
-
-            var best: RecognizedLine? = null
-            var bestConfidence = -1f
-            for (recognizer in recognizers) {
-                val recognized = try {
-                    decode(recognizer, input, shape, lineBox)
-                } catch (error: Exception) {
-                    null
-                } ?: continue
-                val confidence = recognized.first
-                if (confidence > bestConfidence) {
-                    bestConfidence = confidence
-                    best = recognized.second
-                }
-            }
-            best
-        } finally {
-            if (scaled != null && scaled !== crop) scaled.recycle()
-            crop.recycle()
+        val input = FloatArray(3 * area)
+        for (index in 0 until area) {
+            val pixel = pixels[index]
+            val red = (pixel shr 16) and 0xFF
+            val green = (pixel shr 8) and 0xFF
+            val blue = pixel and 0xFF
+            // The recognizer takes RGB in [-1, 1].
+            input[index] = red / 127.5f - 1f
+            input[area + index] = green / 127.5f - 1f
+            input[2 * area + index] = blue / 127.5f - 1f
         }
+        val shape = longArrayOf(
+            1,
+            3,
+            RECOGNITION_HEIGHT.toLong(),
+            targetWidth.toLong(),
+        )
+        val lineBox = TextBox(box.left, box.top, box.right, box.bottom)
+
+        var best: RecognizedLine? = null
+        var bestConfidence = -1f
+        for (recognizer in recognizers) {
+            val recognized = try {
+                decode(
+                    recognizer = recognizer,
+                    input = input,
+                    shape = shape,
+                    lineBox = lineBox,
+                    quad = quad,
+                    imageWidth = bitmap.width,
+                    imageHeight = bitmap.height,
+                )
+            } catch (error: Exception) {
+                null
+            } ?: continue
+            val confidence = recognized.first
+            if (confidence > bestConfidence) {
+                bestConfidence = confidence
+                best = recognized.second
+            }
+        }
+        return best
     }
 
     private fun decode(
@@ -284,6 +295,9 @@ class OcrEngine(
         input: FloatArray,
         shape: LongArray,
         lineBox: TextBox,
+        quad: PaddlePostprocess.Quad,
+        imageWidth: Int,
+        imageHeight: Int,
     ): Pair<Float, RecognizedLine>? {
         val output = run(recognizer.session, recognizer.inputName, input, shape)
         if (output.shape.size < 3) return null
@@ -302,10 +316,16 @@ class OcrEngine(
         val confidence = decoded.map { it.confidence }.average().toFloat()
         if (confidence < MIN_CONFIDENCE) return null
 
-        val boxes = PaddlePostprocess.charBoxes(lineBox, decoded, timeSteps)
+        val boxes = PaddlePostprocess.charBoxes(quad, decoded, timeSteps)
         val elements = decoded.indices
             .filter { decoded[it].text.isNotBlank() }
-            .map { OcrElement(decoded[it].text, boxes[it]) }
+            .map {
+                val box = boxes.getOrElse(it) { lineBox }
+                OcrElement(
+                    decoded[it].text,
+                    clampToImage(box, imageWidth, imageHeight),
+                )
+            }
         val locale = OcrTextScript.localeFor(
             supportedScripts = recognizer.scripts,
             text = text,
@@ -315,6 +335,18 @@ class OcrEngine(
             OcrLine(text = text, box = lineBox, elements = elements),
             locale,
         )
+    }
+
+    private fun clampToImage(
+        box: TextBox,
+        imageWidth: Int,
+        imageHeight: Int,
+    ): TextBox {
+        val left = box.left.coerceIn(0, max(0, imageWidth - 1))
+        val top = box.top.coerceIn(0, max(0, imageHeight - 1))
+        val right = box.right.coerceIn(left + 1, max(left + 1, imageWidth))
+        val bottom = box.bottom.coerceIn(top + 1, max(top + 1, imageHeight))
+        return TextBox(left, top, right, bottom)
     }
 
     private fun run(

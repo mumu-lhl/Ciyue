@@ -1,7 +1,10 @@
 package org.eu.mumulhl.ciyue.screenocr
 
+import java.util.Arrays
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -11,18 +14,80 @@ import kotlin.math.roundToInt
  * so they can be exercised by JVM tests.
  *
  * PaddleOCR's reference post-processing finds polygons in the detection map,
- * scores them, and expands ("unclips") them before perspective-cropping. Screen
- * text is axis-aligned, so connected components and their bounding boxes give
- * the same line regions without OpenCV, and the crop stays a plain bitmap
- * rectangle.
+ * scores them, and expands ("unclips") them before perspective-cropping. This
+ * implementation derives an oriented minimum-area rectangle for every
+ * connected component, expands it along its own axes and rectifies the crop
+ * before recognition, so slanted text is not flattened into an axis-aligned
+ * bounding box.
  */
 internal object PaddlePostprocess {
+    data class Point(
+        val x: Float,
+        val y: Float,
+    )
+
+    /**
+     * The four corners of a text line in screenshot coordinates, ordered
+     * top-left, top-right, bottom-right, bottom-left in the line's own reading
+     * orientation.
+     */
+    data class Quad(
+        val topLeft: Point,
+        val topRight: Point,
+        val bottomRight: Point,
+        val bottomLeft: Point,
+    ) {
+        val minX: Float
+            get() = minOf(topLeft.x, topRight.x, bottomRight.x, bottomLeft.x)
+
+        val maxX: Float
+            get() = maxOf(topLeft.x, topRight.x, bottomRight.x, bottomLeft.x)
+
+        val minY: Float
+            get() = minOf(topLeft.y, topRight.y, bottomRight.y, bottomLeft.y)
+
+        val maxY: Float
+            get() = maxOf(topLeft.y, topRight.y, bottomRight.y, bottomLeft.y)
+
+        val width: Float
+            get() = max(
+                hypot(topRight.x - topLeft.x, topRight.y - topLeft.y),
+                hypot(bottomRight.x - bottomLeft.x, bottomRight.y - bottomLeft.y),
+            )
+
+        val height: Float
+            get() = max(
+                hypot(bottomLeft.x - topLeft.x, bottomLeft.y - topLeft.y),
+                hypot(bottomRight.x - topRight.x, bottomRight.y - topRight.y),
+            )
+
+        fun translated(dx: Float, dy: Float): Quad = Quad(
+            topLeft = Point(topLeft.x + dx, topLeft.y + dy),
+            topRight = Point(topRight.x + dx, topRight.y + dy),
+            bottomRight = Point(bottomRight.x + dx, bottomRight.y + dy),
+            bottomLeft = Point(bottomLeft.x + dx, bottomLeft.y + dy),
+        )
+
+        companion object {
+            fun fromRect(left: Int, top: Int, right: Int, bottom: Int): Quad =
+                fromRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+
+            fun fromRect(left: Float, top: Float, right: Float, bottom: Float): Quad = Quad(
+                topLeft = Point(left, top),
+                topRight = Point(right, top),
+                bottomRight = Point(right, bottom),
+                bottomLeft = Point(left, bottom),
+            )
+        }
+    }
+
     data class Box(
         val left: Int,
         val top: Int,
         val right: Int,
         val bottom: Int,
         val score: Float,
+        val quad: Quad = Quad.fromRect(left, top, right, bottom),
     )
 
     /** One decoded character together with its CTC alignment. */
@@ -38,10 +103,10 @@ internal object PaddlePostprocess {
      * coordinates.
      *
      * A component must be large enough to be text and its mean probability must
-     * clear [boxThreshold]. The box is then expanded by the same distance
-     * PaddleOCR's `unclip` uses, approximated for an axis-aligned rectangle:
-     * `area * ratio / perimeter`. Expansion restores the margins that the DB
-     * detector shrinks away, which the recognizer needs to see whole glyphs.
+     * clear [boxThreshold]. Its minimum-area rectangle is then expanded by the
+     * same distance PaddleOCR's `unclip` uses (`area * ratio / perimeter`).
+     * Expansion restores the margins that the DB detector shrinks away, which
+     * the recognizer needs to see whole glyphs.
      */
     fun detectBoxes(
         probabilities: FloatArray,
@@ -63,6 +128,7 @@ internal object PaddlePostprocess {
 
         val visited = BooleanArray(width * height)
         val stack = IntArray(width * height)
+        val componentPixels = IntArray(width * height)
         val boxes = mutableListOf<Box>()
         val scaleX = originalWidth.toFloat() / width
         val scaleY = originalHeight.toFloat() / height
@@ -74,10 +140,6 @@ internal object PaddlePostprocess {
             stack[stackSize++] = start
             visited[start] = true
 
-            var minX = width
-            var maxX = -1
-            var minY = height
-            var maxY = -1
             var count = 0
             var probabilitySum = 0f
 
@@ -85,12 +147,8 @@ internal object PaddlePostprocess {
                 val index = stack[--stackSize]
                 val x = index % width
                 val y = index / width
-                count++
+                componentPixels[count++] = index
                 probabilitySum += probabilities[index]
-                if (x < minX) minX = x
-                if (x > maxX) maxX = x
-                if (y < minY) minY = y
-                if (y > maxY) maxY = y
 
                 for (dy in -1..1) {
                     val ny = y + dy
@@ -107,29 +165,232 @@ internal object PaddlePostprocess {
                 }
             }
 
-            val componentWidth = maxX - minX + 1
-            val componentHeight = maxY - minY + 1
-            if (count < 6 || min(componentWidth, componentHeight) < 3) continue
+            if (count < 6) continue
             val score = probabilitySum / count
             if (score < boxThreshold) continue
 
-            val distance = componentWidth * componentHeight * unclipRatio /
-                (2f * (componentWidth + componentHeight))
-            val left = floor((minX - distance) * scaleX).toInt()
-            val top = floor((minY - distance) * scaleY).toInt()
-            val right = ceil((maxX + 1 + distance) * scaleX).toInt()
-            val bottom = ceil((maxY + 1 + distance) * scaleY).toInt()
-            val clippedLeft = left.coerceIn(0, originalWidth)
-            val clippedTop = top.coerceIn(0, originalHeight)
-            val clippedRight = right.coerceIn(0, originalWidth)
-            val clippedBottom = bottom.coerceIn(0, originalHeight)
-            if (clippedRight - clippedLeft < 2 || clippedBottom - clippedTop < 2) continue
+            val rect = orientedRect(componentPixels, count, width) ?: continue
+            if (min(rect.width, rect.height) < 3.0) continue
 
-            boxes += Box(clippedLeft, clippedTop, clippedRight, clippedBottom, score)
+            val distance = rect.width * rect.height * unclipRatio /
+                (2.0 * (rect.width + rect.height))
+            val halfWidth = rect.width / 2.0 + distance
+            val halfHeight = rect.height / 2.0 + distance
+
+            fun corner(signWidth: Double, signHeight: Double): Point {
+                val x = rect.centerX +
+                    rect.axisX * signWidth * halfWidth +
+                    rect.downX * signHeight * halfHeight
+                val y = rect.centerY +
+                    rect.axisY * signWidth * halfWidth +
+                    rect.downY * signHeight * halfHeight
+                return Point((x * scaleX).toFloat(), (y * scaleY).toFloat())
+            }
+
+            val quad = Quad(
+                topLeft = corner(-1.0, -1.0),
+                topRight = corner(1.0, -1.0),
+                bottomRight = corner(1.0, 1.0),
+                bottomLeft = corner(-1.0, 1.0),
+            )
+            val left = floor(quad.minX.toDouble()).toInt().coerceIn(0, originalWidth)
+            val top = floor(quad.minY.toDouble()).toInt().coerceIn(0, originalHeight)
+            val right = ceil(quad.maxX.toDouble()).toInt().coerceIn(0, originalWidth)
+            val bottom = ceil(quad.maxY.toDouble()).toInt().coerceIn(0, originalHeight)
+            if (right - left < 2 || bottom - top < 2) continue
+
+            boxes += Box(left, top, right, bottom, score, quad)
         }
 
         return sortInReadingOrder(boxes)
     }
+
+    private data class HullPoint(val x: Double, val y: Double)
+
+    private data class OrientedRect(
+        val centerX: Double,
+        val centerY: Double,
+        val axisX: Double,
+        val axisY: Double,
+        val downX: Double,
+        val downY: Double,
+        val width: Double,
+        val height: Double,
+    )
+
+    private fun cross(origin: HullPoint, a: HullPoint, b: HullPoint): Double =
+        (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x)
+
+    /**
+     * Fits the minimum-area rectangle around the component's pixel centres and
+     * grows it by half a pixel on every side so it covers whole pixels. The
+     * long axis becomes the reading direction, oriented so the text is not
+     * mirrored or read right-to-left when it was merely tilted.
+     */
+    private fun orientedRect(
+        componentPixels: IntArray,
+        count: Int,
+        mapWidth: Int,
+    ): OrientedRect? {
+        val packed = LongArray(count)
+        for (index in 0 until count) {
+            val pixel = componentPixels[index]
+            val x = pixel % mapWidth
+            val y = pixel / mapWidth
+            packed[index] = (x.toLong() shl 32) or (y.toLong() and 0xFFFFFFFFL)
+        }
+        Arrays.sort(packed)
+
+        val points = ArrayList<HullPoint>(count)
+        for (value in packed) {
+            val x = (value ushr 32).toInt()
+            val y = (value and 0xFFFFFFFFL).toInt()
+            points.add(HullPoint(x + 0.5, y + 0.5))
+        }
+        if (points.isEmpty()) return null
+
+        val hull = ArrayList<HullPoint>(count * 2)
+        for (point in points) {
+            while (
+                hull.size >= 2 &&
+                cross(hull[hull.size - 2], hull[hull.size - 1], point) <= 0.0
+            ) {
+                hull.removeAt(hull.size - 1)
+            }
+            hull.add(point)
+        }
+        val lowerSize = hull.size + 1
+        for (index in points.size - 2 downTo 0) {
+            val point = points[index]
+            while (
+                hull.size >= lowerSize &&
+                cross(hull[hull.size - 2], hull[hull.size - 1], point) <= 0.0
+            ) {
+                hull.removeAt(hull.size - 1)
+            }
+            hull.add(point)
+        }
+        if (hull.isNotEmpty()) hull.removeAt(hull.size - 1)
+
+        if (hull.size < 3) {
+            var minX = Double.POSITIVE_INFINITY
+            var maxX = Double.NEGATIVE_INFINITY
+            var minY = Double.POSITIVE_INFINITY
+            var maxY = Double.NEGATIVE_INFINITY
+            for (point in points) {
+                if (point.x < minX) minX = point.x
+                if (point.x > maxX) maxX = point.x
+                if (point.y < minY) minY = point.y
+                if (point.y > maxY) maxY = point.y
+            }
+            return orientedRect(
+                centerX = (minX + maxX) / 2.0,
+                centerY = (minY + maxY) / 2.0,
+                axisX = 1.0,
+                axisY = 0.0,
+                downX = 0.0,
+                downY = 1.0,
+                width = maxX - minX + 1.0,
+                height = maxY - minY + 1.0,
+            )
+        }
+
+        var bestArea = Double.POSITIVE_INFINITY
+        var bestUx = 1.0
+        var bestUy = 0.0
+        var bestVx = 0.0
+        var bestVy = 1.0
+        var bestMinU = 0.0
+        var bestMaxU = 0.0
+        var bestMinV = 0.0
+        var bestMaxV = 0.0
+
+        for (index in hull.indices) {
+            val first = hull[index]
+            val second = hull[(index + 1) % hull.size]
+            val dx = second.x - first.x
+            val dy = second.y - first.y
+            val length = hypot(dx, dy)
+            if (length < 1e-9) continue
+            val ux = dx / length
+            val uy = dy / length
+            val vx = -uy
+            val vy = ux
+
+            var minU = Double.POSITIVE_INFINITY
+            var maxU = Double.NEGATIVE_INFINITY
+            var minV = Double.POSITIVE_INFINITY
+            var maxV = Double.NEGATIVE_INFINITY
+            for (point in hull) {
+                val u = point.x * ux + point.y * uy
+                val v = point.x * vx + point.y * vy
+                if (u < minU) minU = u
+                if (u > maxU) maxU = u
+                if (v < minV) minV = v
+                if (v > maxV) maxV = v
+            }
+            val area = (maxU - minU) * (maxV - minV)
+            if (area < bestArea - 1e-9) {
+                bestArea = area
+                bestUx = ux
+                bestUy = uy
+                bestVx = vx
+                bestVy = vy
+                bestMinU = minU
+                bestMaxU = maxU
+                bestMinV = minV
+                bestMaxV = maxV
+            }
+        }
+        if (!bestArea.isFinite()) return null
+
+        val midU = (bestMinU + bestMaxU) / 2.0
+        val midV = (bestMinV + bestMaxV) / 2.0
+        val centerX = bestUx * midU + bestVx * midV
+        val centerY = bestUy * midU + bestVy * midV
+        var width = bestMaxU - bestMinU + 1.0
+        var height = bestMaxV - bestMinV + 1.0
+        var axisX = bestUx
+        var axisY = bestUy
+        if (height > width) {
+            val tempWidth = width
+            width = height
+            height = tempWidth
+            axisX = bestVx
+            axisY = bestVy
+        }
+        if (axisX < -1e-6 || (abs(axisX) <= 1e-6 && axisY < 0.0)) {
+            axisX = -axisX
+            axisY = -axisY
+        }
+        var downX = -axisY
+        var downY = axisX
+        if (downY < 0.0) {
+            downX = -downX
+            downY = -downY
+        }
+        return orientedRect(centerX, centerY, axisX, axisY, downX, downY, width, height)
+    }
+
+    private fun orientedRect(
+        centerX: Double,
+        centerY: Double,
+        axisX: Double,
+        axisY: Double,
+        downX: Double,
+        downY: Double,
+        width: Double,
+        height: Double,
+    ): OrientedRect = OrientedRect(
+        centerX = centerX,
+        centerY = centerY,
+        axisX = axisX,
+        axisY = axisY,
+        downX = downX,
+        downY = downY,
+        width = width,
+        height = height,
+    )
 
     /**
      * Sorts top-to-bottom, then left-to-right inside a row. The second pass
@@ -209,6 +470,17 @@ internal object PaddlePostprocess {
     fun lineText(decoded: List<Char>): String =
         buildString { decoded.forEach { append(it.text) } }
 
+    private fun boundaries(decoded: List<Char>, timeSteps: Int): DoubleArray {
+        val centers = decoded.map { (it.startStep + it.endStep + 1) / 2.0 }
+        val boundaries = DoubleArray(decoded.size + 1)
+        boundaries[0] = 0.0
+        boundaries[decoded.size] = timeSteps.toDouble()
+        for (index in 1 until decoded.size) {
+            boundaries[index] = (centers[index - 1] + centers[index]) / 2.0
+        }
+        return boundaries
+    }
+
     /**
      * Maps every decoded character onto the line box in screenshot pixels.
      *
@@ -229,13 +501,7 @@ internal object PaddlePostprocess {
             return emptyList()
         }
 
-        val centers = decoded.map { (it.startStep + it.endStep + 1) / 2.0 }
-        val boundaries = DoubleArray(decoded.size + 1)
-        boundaries[0] = 0.0
-        boundaries[decoded.size] = timeSteps.toDouble()
-        for (index in 1 until decoded.size) {
-            boundaries[index] = (centers[index - 1] + centers[index]) / 2.0
-        }
+        val boundaries = boundaries(decoded, timeSteps)
 
         fun x(step: Double): Int =
             line.left + (line.width * step / timeSteps).roundToInt()
@@ -250,6 +516,121 @@ internal object PaddlePostprocess {
                 bottom = line.bottom,
             )
         }
+    }
+
+    /**
+     * Maps decoded characters onto an oriented line quad. Each character cell
+     * is projected through the quad and returned as its axis-aligned bounding
+     * box, matching the screenshot coordinate space used by the overlay.
+     */
+    fun charBoxes(
+        quad: Quad,
+        decoded: List<Char>,
+        timeSteps: Int,
+    ): List<TextBox> {
+        if (decoded.isEmpty() || timeSteps <= 0) return emptyList()
+        if (quad.width <= 0f || quad.height <= 0f) return emptyList()
+
+        val boundaries = boundaries(decoded, timeSteps)
+
+        return decoded.indices.map { index ->
+            val u0 = (boundaries[index] / timeSteps).toFloat()
+            val u1 = (boundaries[index + 1] / timeSteps).toFloat()
+            val topLeft = quadPoint(quad, u0, 0f)
+            val topRight = quadPoint(quad, u1, 0f)
+            val bottomRight = quadPoint(quad, u1, 1f)
+            val bottomLeft = quadPoint(quad, u0, 1f)
+            val minX = minOf(topLeft.x, topRight.x, bottomRight.x, bottomLeft.x)
+            val maxX = maxOf(topLeft.x, topRight.x, bottomRight.x, bottomLeft.x)
+            val minY = minOf(topLeft.y, topRight.y, bottomRight.y, bottomLeft.y)
+            val maxY = maxOf(topLeft.y, topRight.y, bottomRight.y, bottomLeft.y)
+            val left = floor(minX.toDouble()).toInt()
+            val top = floor(minY.toDouble()).toInt()
+            val right = ceil(maxX.toDouble()).toInt().coerceAtLeast(left + 1)
+            val bottom = ceil(maxY.toDouble()).toInt().coerceAtLeast(top + 1)
+            TextBox(left, top, right, bottom)
+        }
+    }
+
+    /**
+     * Rectifies the quadrilateral into a `destWidth x destHeight` image using
+     * bilinear sampling. Output pixels are packed Android ARGB, matching
+     * `Bitmap.getPixels`.
+     */
+    fun warpQuad(
+        source: IntArray,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        quad: Quad,
+        destWidth: Int,
+        destHeight: Int,
+    ): IntArray {
+        if (
+            sourceWidth <= 0 || sourceHeight <= 0 ||
+            destWidth <= 0 || destHeight <= 0 ||
+            source.size < sourceWidth * sourceHeight
+        ) {
+            return IntArray(0)
+        }
+
+        fun pixelAt(x: Int, y: Int): Int {
+            val cx = x.coerceIn(0, sourceWidth - 1)
+            val cy = y.coerceIn(0, sourceHeight - 1)
+            return source[cy * sourceWidth + cx]
+        }
+
+        val result = IntArray(destWidth * destHeight)
+        for (y in 0 until destHeight) {
+            val v = (y + 0.5f) / destHeight
+            for (x in 0 until destWidth) {
+                val u = (x + 0.5f) / destWidth
+                val point = quadPoint(quad, u, v)
+                val sx = point.x - 0.5f
+                val sy = point.y - 0.5f
+                val x0 = floor(sx.toDouble()).toInt()
+                val y0 = floor(sy.toDouble()).toInt()
+                val fx = sx - x0
+                val fy = sy - y0
+                val p00 = pixelAt(x0, y0)
+                val p10 = pixelAt(x0 + 1, y0)
+                val p01 = pixelAt(x0, y0 + 1)
+                val p11 = pixelAt(x0 + 1, y0 + 1)
+                val w00 = (1f - fx) * (1f - fy)
+                val w10 = fx * (1f - fy)
+                val w01 = (1f - fx) * fy
+                val w11 = fx * fy
+
+                val red = ((p00 shr 16 and 0xFF) * w00 +
+                    (p10 shr 16 and 0xFF) * w10 +
+                    (p01 shr 16 and 0xFF) * w01 +
+                    (p11 shr 16 and 0xFF) * w11)
+                    .roundToInt().coerceIn(0, 255)
+                val green = ((p00 shr 8 and 0xFF) * w00 +
+                    (p10 shr 8 and 0xFF) * w10 +
+                    (p01 shr 8 and 0xFF) * w01 +
+                    (p11 shr 8 and 0xFF) * w11)
+                    .roundToInt().coerceIn(0, 255)
+                val blue = ((p00 and 0xFF) * w00 +
+                    (p10 and 0xFF) * w10 +
+                    (p01 and 0xFF) * w01 +
+                    (p11 and 0xFF) * w11)
+                    .roundToInt().coerceIn(0, 255)
+                result[y * destWidth + x] =
+                    (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
+            }
+        }
+        return result
+    }
+
+    private fun quadPoint(quad: Quad, u: Float, v: Float): Point {
+        val topX = quad.topLeft.x + (quad.topRight.x - quad.topLeft.x) * u
+        val topY = quad.topLeft.y + (quad.topRight.y - quad.topLeft.y) * u
+        val bottomX = quad.bottomLeft.x + (quad.bottomRight.x - quad.bottomLeft.x) * u
+        val bottomY = quad.bottomLeft.y + (quad.bottomRight.y - quad.bottomLeft.y) * u
+        return Point(
+            x = topX + (bottomX - topX) * v,
+            y = topY + (bottomY - topY) * v,
+        )
     }
 
     private const val ROW_TOLERANCE = 10
