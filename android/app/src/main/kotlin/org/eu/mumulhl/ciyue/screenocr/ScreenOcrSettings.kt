@@ -3,7 +3,6 @@ package org.eu.mumulhl.ciyue.screenocr
 import android.content.Context
 import io.flutter.util.PathUtils
 import java.io.File
-import java.util.Locale
 import org.json.JSONArray
 
 /**
@@ -22,6 +21,7 @@ object ScreenOcrSettings {
     const val MODELS_FILE = "screen_ocr_models"
     const val OPEN_STORE_FILE = "screen_ocr_open_store"
 
+    /** Preferred writing system for word splitting; AUTO follows the text. */
     enum class Script(val value: String) {
         AUTO("auto"),
         LATIN("latin"),
@@ -31,16 +31,6 @@ object ScreenOcrSettings {
         KOREAN("korean"),
         DEVANAGARI("devanagari");
 
-        /** Locale used to split recognized lines into dictionary words. */
-        fun locale(): Locale = when (this) {
-            CYRILLIC -> Locale.forLanguageTag("ru-RU")
-            CHINESE -> Locale.CHINESE
-            JAPANESE -> Locale.JAPANESE
-            KOREAN -> Locale.KOREAN
-            DEVANAGARI -> Locale.forLanguageTag("hi-IN")
-            AUTO, LATIN -> Locale.ROOT
-        }
-
         companion object {
             fun parse(value: String?): Script =
                 values().firstOrNull { it.value == value } ?: AUTO
@@ -49,11 +39,6 @@ object ScreenOcrSettings {
 
     /** A downloaded OCR model directory and the scripts it recognizes. */
     data class ActiveModel(val directory: File, val scripts: Set<String>)
-
-    private val CYRILLIC_LANGUAGES = setOf(
-        "ru", "uk", "be", "bg", "sr", "mk", "kk", "ky", "tg", "mn",
-        "ba", "ce", "cv", "os", "tt", "udm", "sah",
-    )
 
     private val REQUIRED_MODEL_FILES = listOf("det.onnx", "rec.onnx", "keys.txt")
 
@@ -75,12 +60,6 @@ object ScreenOcrSettings {
     }
 
     fun hasActiveModel(context: Context): Boolean = activeModels(context).isNotEmpty()
-
-    /** Model that can recognize [script], or null when none is enabled for it. */
-    fun modelDirectory(context: Context, script: Script): File? =
-        activeModels(context)
-            .firstOrNull { script.value in it.scripts }
-            ?.directory
 
     private fun parseActiveModels(raw: String): List<ActiveModel>? = runCatching {
         val array = JSONArray(raw)
@@ -143,6 +122,7 @@ object ScreenOcrSettings {
         }
     }
 
+    /** Preferred word-splitting script; AUTO lets the recognized text decide. */
     fun script(context: Context): Script =
         Script.parse(read(context, SCRIPT_FILE))
 
@@ -161,26 +141,6 @@ object ScreenOcrSettings {
                 PathUtils.getDataDirectory(context.applicationContext),
                 PINNED_FILE,
             ).writeText(if (pinned) "true" else "false")
-        }
-    }
-
-    /**
-     * Resolves [Script.AUTO] against the device language. The app has its own
-     * language setting, but the service can start from the boot receiver
-     * before Flutter reads that preference; the device language is the best
-     * available default, and the settings page lets the user override it.
-     */
-    fun resolvedScript(context: Context): Script {
-        val configured = script(context)
-        if (configured != Script.AUTO) return configured
-        val language = Locale.getDefault().language
-        return when {
-            language == "zh" -> Script.CHINESE
-            language == "ja" -> Script.JAPANESE
-            language == "ko" -> Script.KOREAN
-            language in setOf("hi", "mr", "ne") -> Script.DEVANAGARI
-            language in CYRILLIC_LANGUAGES -> Script.CYRILLIC
-            else -> Script.LATIN
         }
     }
 

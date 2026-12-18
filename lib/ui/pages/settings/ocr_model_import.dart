@@ -26,19 +26,11 @@ class _OcrImportDetails {
 /// device, mirroring the local dictionary import. The store only downloads;
 /// importing offline files lives here so it does not depend on a catalog.
 class OcrModelImportTile extends StatefulWidget {
-  const OcrModelImportTile({
-    super.key,
-    required this.onImported,
-    this.defaultScript,
-  });
+  const OcrModelImportTile({super.key, required this.onImported});
 
   /// Called after the model is installed and its active-model preference is
   /// written, so the caller can refresh the model name shown in settings.
   final Future<void> Function(ScreenOcrModelSelection selection) onImported;
-
-  /// Writing system preselected in the details dialog, when the user has
-  /// already chosen one in the Screen OCR settings.
-  final ScreenOcrScript? defaultScript;
 
   @override
   State<OcrModelImportTile> createState() => _OcrModelImportTileState();
@@ -254,11 +246,7 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
   Future<_OcrImportDetails?> _askDetails(String defaultName) async {
     final l10n = AppLocalizations.of(context)!;
     final controller = TextEditingController(text: defaultName);
-    final selectedScripts = <String>{
-      if (widget.defaultScript != null &&
-          widget.defaultScript != ScreenOcrScript.auto)
-        widget.defaultScript!.value,
-    };
+    final selectedScripts = <String>{};
     String? error;
     final result = await showDialog<_OcrImportDetails>(
       context: context,

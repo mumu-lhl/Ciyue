@@ -3,10 +3,11 @@ import "dart:io";
 
 import "package:path_provider/path_provider.dart";
 
-/// The writing system the on-screen recognizer should expect.
+/// Preferred writing system for splitting recognized screen text into words.
 ///
 /// Mirrors `ScreenOcrSettings.Script` in
 /// `android/app/src/main/kotlin/org/eu/mumulhl/ciyue/screenocr/ScreenOcrSettings.kt`.
+/// `auto` uses the script detected in each recognized line.
 enum ScreenOcrScript {
   auto("auto"),
   latin("latin"),
@@ -24,39 +25,6 @@ enum ScreenOcrScript {
     (script) => script.value == value,
     orElse: () => ScreenOcrScript.auto,
   );
-
-  /// Mirrors the native automatic choice: the device language decides which
-  /// writing system the scanner expects until the user picks one.
-  static ScreenOcrScript resolveAuto(String language) {
-    return switch (language) {
-      "zh" => ScreenOcrScript.chinese,
-      "ja" => ScreenOcrScript.japanese,
-      "ko" => ScreenOcrScript.korean,
-      "hi" || "mr" || "ne" => ScreenOcrScript.devanagari,
-      _ when _cyrillicLanguages.contains(language) => ScreenOcrScript.cyrillic,
-      _ => ScreenOcrScript.latin,
-    };
-  }
-
-  static const _cyrillicLanguages = {
-    "ru",
-    "uk",
-    "be",
-    "bg",
-    "sr",
-    "mk",
-    "kk",
-    "ky",
-    "tg",
-    "mn",
-    "ba",
-    "ce",
-    "cv",
-    "os",
-    "tt",
-    "udm",
-    "sah",
-  };
 }
 
 /// File names shared with the native settings reader.

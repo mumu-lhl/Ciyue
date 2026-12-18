@@ -50,16 +50,6 @@ void main() {
     expect(ScreenOcrScript.parse(""), ScreenOcrScript.auto);
   });
 
-  test("resolves automatic scripts from the device language", () {
-    expect(ScreenOcrScript.resolveAuto("ru"), ScreenOcrScript.cyrillic);
-    expect(ScreenOcrScript.resolveAuto("uk"), ScreenOcrScript.cyrillic);
-    expect(ScreenOcrScript.resolveAuto("zh"), ScreenOcrScript.chinese);
-    expect(ScreenOcrScript.resolveAuto("ja"), ScreenOcrScript.japanese);
-    expect(ScreenOcrScript.resolveAuto("ko"), ScreenOcrScript.korean);
-    expect(ScreenOcrScript.resolveAuto("hi"), ScreenOcrScript.devanagari);
-    expect(ScreenOcrScript.resolveAuto("en"), ScreenOcrScript.latin);
-  });
-
   test("remembers and clears the active OCR model", () async {
     const model = ScreenOcrModelSelection(
       id: "ppocr-v6-small",

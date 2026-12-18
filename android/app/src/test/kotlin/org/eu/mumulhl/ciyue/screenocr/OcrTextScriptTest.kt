@@ -16,15 +16,26 @@ class OcrTextScriptTest {
     }
 
     @Test
-    fun `picks the matching locale among a model's scripts`() {
+    fun `automatic splitting follows the recognized text`() {
         val cjkModel = setOf("latin", "chinese", "japanese")
 
         assertEquals(Locale.ROOT, OcrTextScript.localeFor(cjkModel, "Hello"))
         assertEquals(Locale.CHINESE, OcrTextScript.localeFor(cjkModel, "你好"))
+        assertEquals(Locale.CHINESE, OcrTextScript.localeFor(cjkModel, "漢字"))
         assertEquals(
             Locale.JAPANESE,
             OcrTextScript.localeFor(cjkModel, "こんにちは"),
         )
+        assertEquals(
+            Locale.JAPANESE,
+            OcrTextScript.localeFor(cjkModel, "漢字とか"),
+        )
+    }
+
+    @Test
+    fun `explicit preference overrides automatic detection`() {
+        val cjkModel = setOf("latin", "chinese", "japanese")
+
         assertEquals(
             Locale.JAPANESE,
             OcrTextScript.localeFor(
@@ -33,17 +44,50 @@ class OcrTextScriptTest {
                 preferredScript = "japanese",
             ),
         )
-    }
-
-    @Test
-    fun `falls back to the model's script when text has no matching script`() {
+        assertEquals(
+            Locale.CHINESE,
+            OcrTextScript.localeFor(
+                cjkModel,
+                "こんにちは",
+                preferredScript = "chinese",
+            ),
+        )
         assertEquals(
             Locale.forLanguageTag("ru-RU"),
             OcrTextScript.localeFor(
-                setOf("cyrillic"),
+                cjkModel,
                 "Hello",
+                preferredScript = "cyrillic",
             ),
         )
+        assertEquals(
+            Locale.CHINESE,
+            OcrTextScript.localeFor(
+                cjkModel,
+                "漢字",
+                preferredScript = "auto",
+            ),
+        )
+    }
+
+    @Test
+    fun `Han-only text follows a Japanese-only model`() {
+        assertEquals(
+            Locale.JAPANESE,
+            OcrTextScript.localeFor(setOf("japanese"), "漢字"),
+        )
+    }
+
+    @Test
+    fun `maps every script to its word-splitting locale`() {
+        assertEquals(Locale.ROOT, OcrTextScript.localeForScript("latin"))
+        assertEquals(
+            Locale.forLanguageTag("ru-RU"),
+            OcrTextScript.localeForScript("cyrillic"),
+        )
+        assertEquals(Locale.CHINESE, OcrTextScript.localeForScript("chinese"))
+        assertEquals(Locale.JAPANESE, OcrTextScript.localeForScript("japanese"))
+        assertEquals(Locale.KOREAN, OcrTextScript.localeForScript("korean"))
         assertEquals(
             Locale.forLanguageTag("hi-IN"),
             OcrTextScript.localeForScript("devanagari"),

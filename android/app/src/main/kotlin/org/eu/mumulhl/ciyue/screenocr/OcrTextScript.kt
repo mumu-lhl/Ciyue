@@ -41,33 +41,34 @@ internal object OcrTextScript {
         }
     }
 
+    /**
+     * Automatic word splitting follows the recognized text: Han-only text
+     * defaults to Chinese, while the presence of kana marks it as Japanese.
+     * An explicit [preferredScript] chosen in settings overrides automatic
+     * detection for every line.
+     */
     fun localeFor(
         supportedScripts: Set<String>,
         text: String,
         preferredScript: String? = null,
     ): Locale {
+        val preferred = preferredScript
+            ?.takeIf { it.isNotEmpty() && it != "auto" }
+        if (preferred != null) return localeForScript(preferred)
+
         val detected = detect(text)
-        val candidates = when (detected) {
-            "chinese" -> if (preferredScript == "japanese") {
-                listOf("japanese", "chinese")
-            } else {
-                listOf("chinese", "japanese")
-            }
-            "latin" -> listOf(
-                "latin",
-                "cyrillic",
-                "chinese",
-                "japanese",
-                "korean",
-                "devanagari",
-            )
-            else -> listOf(detected)
+        // A model that only claims Japanese should not be split with Chinese
+        // rules just because the line happens to contain only Han glyphs.
+        val script = if (
+            detected == "chinese" &&
+            "chinese" !in supportedScripts &&
+            "japanese" in supportedScripts
+        ) {
+            "japanese"
+        } else {
+            detected
         }
-        val chosen = candidates.firstOrNull { it in supportedScripts }
-            ?: preferredScript?.takeIf { it in supportedScripts }
-            ?: supportedScripts.firstOrNull()
-            ?: detected
-        return localeForScript(chosen)
+        return localeForScript(script)
     }
 
     fun localeForScript(script: String): Locale = when (script) {

@@ -53,7 +53,6 @@ class _StorePageState extends ConsumerState<StorePage> {
   final Map<String, bool> _updatesAvailable = {};
   final Map<String, _DownloadProgress> _activeDownloads = {};
   List<ScreenOcrModelSelection> _activeOcrModels = const [];
-  ScreenOcrScript _script = ScreenOcrScript.auto;
 
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _filterScrollController = ScrollController();
@@ -118,13 +117,11 @@ class _StorePageState extends ConsumerState<StorePage> {
       );
       final installedFuture = storeInstalledItemDao.all();
       final activeModelsFuture = ScreenOcrPreferences().readActiveModels();
-      final scriptFuture = ScreenOcrPreferences().readScript();
       final localEntriesFuture = StoreService.instance.localOcrModelEntries();
 
       final result = await resultFuture;
       final installed = await installedFuture;
       final activeModels = await activeModelsFuture;
-      final script = await scriptFuture;
       final localEntries = await localEntriesFuture;
 
       final installedMap = <String, StoreInstalledItem>{
@@ -154,7 +151,6 @@ class _StorePageState extends ConsumerState<StorePage> {
         _installedById = installedMap;
         _installedSizes = sizes;
         _activeOcrModels = activeModels;
-        _script = script;
         _loadError = result.allFailed && result.entries.isEmpty
             ? result.failures
                   .map((f) => "${f.source.url}: ${f.error}")
@@ -344,30 +340,16 @@ class _StorePageState extends ConsumerState<StorePage> {
     );
   }
 
-  ScreenOcrScript _effectiveScript() {
-    if (_script != ScreenOcrScript.auto) return _script;
-    return ScreenOcrScript.resolveAuto(
-      WidgetsBinding.instance.platformDispatcher.locale.languageCode,
-    );
-  }
-
-  /// The missing-model prompt offers the recommended model when it handles
-  /// [script], otherwise the first model that does.
-  StoreItemEntry? _pickOcrPromptModel(ScreenOcrScript script) {
-    StoreItemEntry? recommended;
-    StoreItemEntry? compatible;
+  /// The missing-model prompt offers the generic recommended OCR model, or
+  /// the first OCR model when none is marked recommended.
+  StoreItemEntry? _pickOcrPromptModel() {
     StoreItemEntry? fallback;
     for (final entry in _entries) {
       if (entry.item.type != StoreItemType.ocrModel) continue;
       fallback ??= entry;
-      if (!entry.item.scripts.contains(script.value)) continue;
-      compatible ??= entry;
-      if (entry.item.recommended) {
-        recommended = entry;
-        break;
-      }
+      if (entry.item.recommended) return entry;
     }
-    return recommended ?? compatible ?? fallback;
+    return fallback;
   }
 
   Future<void> _uninstallItem(
@@ -727,7 +709,7 @@ class _StorePageState extends ConsumerState<StorePage> {
 
     StoreItemEntry? recommendedModel;
     if (_selectedType == StoreItemType.ocrModel && _activeOcrModels.isEmpty) {
-      recommendedModel = _pickOcrPromptModel(_effectiveScript());
+      recommendedModel = _pickOcrPromptModel();
     }
     final ocrPromptBanner = recommendedModel == null
         ? null
