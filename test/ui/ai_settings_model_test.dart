@@ -1,4 +1,8 @@
+import "dart:convert";
+import "dart:typed_data";
+
 import "package:ciyue/core/app_initialization.dart";
+import "package:ciyue/core/http_client.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/models/ai/ai.dart";
 import "package:ciyue/repositories/ai_prompts.dart";
@@ -8,11 +12,40 @@ import "package:ciyue/ui/pages/settings/ai_settings/model_setting.dart";
 import "package:ciyue/ui/pages/settings/ai_settings/selection_modal.dart";
 import "package:ciyue/viewModels/ai_settings_view_model.dart";
 import "package:ciyue/viewModels/home.dart";
+import "package:dio/dio.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 import "package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart";
 import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
+
+class _CatalogAdapter implements HttpClientAdapter {
+  final requests = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    return ResponseBody.fromString(
+      jsonEncode({
+        "data": [
+          {"id": "x-ai/grok-4-7", "type": "openai/chat-completions"},
+          {"id": "openai/gpt-6-luna", "type": "openai/chat-completions"},
+        ],
+      }),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 void main() {
   setUpAll(() async {
@@ -49,6 +82,54 @@ void main() {
       expect(find.byIcon(Icons.sync), findsOneWidget);
 
       expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "ModelSetting fetches the public AI/ML API catalog without an API key",
+    (tester) async {
+      settings.aiProvider = "aimlapi";
+      final originalAdapter = AppHttp.dio.httpClientAdapter;
+      final adapter = _CatalogAdapter();
+      AppHttp.dio.httpClientAdapter = adapter;
+      addTearDown(() => AppHttp.dio.httpClientAdapter = originalAdapter);
+
+      final viewModel = AISettingsViewModel(AIPrompts(), HomeModel());
+      expect(viewModel.provider, "aimlapi");
+      expect(viewModel.apiKey, isEmpty);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            aiSettingsViewModelProvider.overrideWith((ref) => viewModel),
+          ],
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: ModelSetting()),
+          ),
+        ),
+      );
+      final context = tester.element(find.byType(ModelSetting));
+      final locale = AppLocalizations.of(context)!;
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byIcon(Icons.sync));
+        for (var i = 0; i < 50 && adapter.requests.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pump();
+
+      expect(find.text(locale.apiKeyRequired), findsNothing);
+      expect(adapter.requests, hasLength(1));
+      expect(adapter.requests.single.uri.host, "api.aimlapi.com");
+      expect(
+        adapter.requests.single.headers.containsKey("Authorization"),
+        isFalse,
+      );
+      expect(find.text("${locale.fetchModelsSuccess} (2)"), findsOneWidget);
     },
   );
 

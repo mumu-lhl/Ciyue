@@ -45,8 +45,7 @@ class ModelSetting extends ConsumerWidget {
 
     Future<void> onFetchModels() async {
       if (viewModel.apiKey.trim().isEmpty &&
-          !keylessAiProviders.contains(providerName) &&
-          providerName != "openrouter") {
+          fetchModelsRequiresApiKey(providerName)) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(locale.apiKeyRequired)));
         return;

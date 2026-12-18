@@ -41,6 +41,15 @@ class AiNotConfiguredException implements Exception {
 /// API key.
 const keylessAiProviders = {"ollama", "openai_compatible"};
 
+/// Providers whose model catalog is public, so the model list can be
+/// fetched before an API key is entered.
+const publicModelCatalogProviders = {"openrouter", "aimlapi"};
+
+/// Whether fetching the model list for [provider] needs an API key.
+bool fetchModelsRequiresApiKey(String provider) =>
+    !keylessAiProviders.contains(provider) &&
+    !publicModelCatalogProviders.contains(provider);
+
 /// What is missing for [provider] to be usable, based on the config
 /// saved in AI Settings. Both flags false means fully configured.
 /// [source] allows checking a settings instance other than the app singleton.
@@ -698,6 +707,22 @@ class ModelProviderManager {
       ],
       allowCustomModel: true,
     ),
+    "aimlapi": ModelProvider(
+      name: "aimlapi",
+      displayedName: "AI/ML API",
+      apiUrl: "https://api.aimlapi.com/v1/chat/completions",
+      models: [
+        ModelInfo("openai/gpt-6-luna", "GPT-6 Luna"),
+        ModelInfo("openai/gpt-6-sol", "GPT-6 Sol"),
+        ModelInfo("anthropic/claude-sonnet-5-5", "Claude Sonnet 5.5"),
+        ModelInfo("anthropic/claude-haiku-5-5", "Claude Haiku 5.5"),
+        ModelInfo("google/gemini-3.8-flash", "Gemini 3.8 Flash"),
+        ModelInfo("x-ai/grok-4-7", "Grok 4.7"),
+        ModelInfo("deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
+        ModelInfo("alibaba/qwen3.8-flash", "Qwen3.8 Flash"),
+      ],
+      allowCustomModel: true,
+    ),
     "siliconflow": ModelProvider(
       name: "siliconflow",
       displayedName: "SiliconFlow",
@@ -960,6 +985,10 @@ class ModelProviderManager {
       return result;
     }
 
+    if (provider == "aimlapi") {
+      return _fetchAimlapiModels();
+    }
+
     final String url;
     final headers = <String, String>{"Content-Type": "application/json"};
     if (trimmedKey.isNotEmpty) {
@@ -1064,6 +1093,44 @@ class ModelProviderManager {
       });
     }
 
+    return result;
+  }
+
+  static const String aimlapiModelsUrl =
+      "https://api.aimlapi.com/v1/models?include=all";
+
+  /// The AI/ML API catalog is public and lists every model once per
+  /// endpoint it serves (chat, image, video, speech...). Only entries
+  /// served through chat completions are usable here. The catalog is
+  /// fetched without the API key, and redirects of this catalog request
+  /// are not followed so it only ever reaches api.aimlapi.com. The
+  /// result is sorted by model ID so the list order does not depend on
+  /// the order of the catalog response.
+  static Future<List<ModelInfo>> _fetchAimlapiModels() async {
+    final headers = <String, String>{"Content-Type": "application/json"};
+    final response = await AppHttp.dio.get(
+      aimlapiModelsUrl,
+      options: Options(
+        headers: headers,
+        followRedirects: false,
+        validateStatus: (status) => status == 200,
+      ),
+    );
+    final data = response.data is String
+        ? jsonDecode(response.data)
+        : response.data;
+    final rawModels = data["data"] as List? ?? [];
+    final seen = <String>{};
+    final result = <ModelInfo>[];
+    for (final m in rawModels) {
+      if (m["type"] != "openai/chat-completions") continue;
+      final id = m["id"] as String? ?? "";
+      if (id.isEmpty || !seen.add(id)) continue;
+      final info = m["info"];
+      final name = (info is Map ? info["name"] as String? : null) ?? id;
+      result.add(ModelInfo(id, name));
+    }
+    result.sort((a, b) => a.originName.compareTo(b.originName));
     return result;
   }
 }
