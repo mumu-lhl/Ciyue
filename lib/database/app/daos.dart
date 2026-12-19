@@ -98,6 +98,17 @@ class DictGroupDao extends DatabaseAccessor<AppDatabase>
     return _parseIds(group.dictIds);
   }
 
+  /// Returns the group's dictionary ids, or null when the group row is gone.
+  ///
+  /// Unlike [getDictIds], database read errors still propagate, so callers
+  /// can distinguish a deleted group from a failed read.
+  Future<List<int>?> getDictIdsOrNull(int id) async {
+    final group = await (select(
+      dictGroup,
+    )..where((t) => t.id.isValue(id))).getSingleOrNull();
+    return group == null ? null : _parseIds(group.dictIds);
+  }
+
   Future<void> removeDictIdFromAllGroups(int dictId) async {
     final groups = await getAllGroups();
     for (final group in groups) {

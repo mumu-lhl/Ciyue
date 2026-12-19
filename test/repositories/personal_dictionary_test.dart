@@ -722,5 +722,49 @@ void main() {
       expect(dictManager.dicts[secondId], isNotNull);
       expect(changedCalls, 1);
     });
+
+    test(
+      "sync clears dictionaries when the current group was deleted",
+      () async {
+        final globalService = PersonalDictionaryService(mainDatabase);
+        final groupDao = DictGroupDao(mainDatabase);
+        final firstId = await globalService.createDictionary("Deleted group");
+        final groupId = await groupDao.addGroup(
+          "deleted group probe ${DateTime.now().millisecondsSinceEpoch}",
+          [firstId],
+        );
+        final previousGroup = dictManager.groupId;
+        addTearDown(() async {
+          try {
+            await dictManager.close(firstId);
+          } catch (_) {}
+          try {
+            await dictManager.setCurrentGroup(previousGroup);
+          } catch (_) {}
+          try {
+            await groupDao.removeGroup(groupId);
+          } catch (_) {}
+          try {
+            await globalService.deleteDictionary(firstId);
+          } catch (_) {}
+        });
+
+        await dictManager.setCurrentGroup(groupId);
+        expect(dictManager.dictIds, [firstId]);
+
+        await groupDao.removeGroup(groupId);
+        var changedCalls = 0;
+        final model = DictManagerModel(
+          onDictionariesChanged: () => changedCalls++,
+        );
+        addTearDown(model.dispose);
+
+        await model.refreshCurrentGroup();
+
+        expect(dictManager.dictIds, isEmpty);
+        expect(dictManager.dicts, isEmpty);
+        expect(changedCalls, 1);
+      },
+    );
   });
 }

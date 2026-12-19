@@ -319,7 +319,10 @@ class DictManager {
 
     final List<int> storedIds;
     try {
-      storedIds = await dictGroupDao.getDictIdsOrThrow(id);
+      // A missing row means the main app deleted this group; treat it as an
+      // empty group so its old dictionaries are closed instead of kept
+      // forever. Database errors return false and preserve the loaded state.
+      storedIds = await dictGroupDao.getDictIdsOrNull(id) ?? const <int>[];
     } catch (e, stackTrace) {
       talker.error(
         "Failed to read dictionary group $id for sync: $e",
