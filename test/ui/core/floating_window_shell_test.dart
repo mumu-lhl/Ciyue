@@ -1,5 +1,7 @@
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/services/floating_window_preferences.dart";
 import "package:ciyue/ui/core/floating_window_shell.dart";
+import "package:ciyue/utils.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -306,6 +308,34 @@ void main() {
     );
 
     expect(rect, matchesRect(const Rect.fromLTWH(0, 192, 360, 496)));
+  });
+
+  testWidgets("a wide OCR floating card keeps the compact word layout", (
+    tester,
+  ) async {
+    runningInFloatingWindow = true;
+    floatingWindowMode.value = FloatingWindowMode.ocr;
+    addTearDown(() {
+      runningInFloatingWindow = false;
+      floatingWindowMode.value = FloatingWindowMode.transparent;
+    });
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FloatingWindowOcrShell(
+          child: Builder(
+            builder: (context) =>
+                Text(isLargeScreen(context) ? "desktop" : "compact"),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text("compact"), findsOneWidget);
   });
 
   testWidgets("the OCR anchor is shifted by the shell origin", (tester) async {
