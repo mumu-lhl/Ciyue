@@ -311,7 +311,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
     final isDarkTheme =
         !(settings.themeMode == ThemeMode.light ||
             settings.themeMode == ThemeMode.system &&
-                MediaQuery.of(context).platformBrightness == Brightness.light);
+                MediaQuery.platformBrightnessOf(context) == Brightness.light);
     // Switching the group reloads every dictionary. Drop the cached lookup
     // and entry HTML so every tab is queried again; otherwise the first tab
     // keeps the empty result cached while the switch was in flight.
@@ -914,7 +914,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
     final isDarkTheme =
         !(settings.themeMode == ThemeMode.light ||
             settings.themeMode == ThemeMode.system &&
-                MediaQuery.of(context).platformBrightness == Brightness.light);
+                MediaQuery.platformBrightnessOf(context) == Brightness.light);
     final children = <Widget>[
       if (isAiExplainWordEnabled(settings))
         KeepAliveWidget(
