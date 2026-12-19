@@ -1,0 +1,95 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    ignore_title_keywords:
+      - "chore(l10n)"
+      - "weblate"
+
+  path_filters:
+    # Generated files
+    - "!lib/src/generated/**"
+    - "!**/*.g.dart"
+    - "!**/*.freezed.dart"
+    - "!**/*.steps.dart"
+    - "!test/drift/*/generated/**"
+    - "!drift_schemas/**"
+    # Third-party, vendored overrides, and static/built assets
+    - "!assets/third_party/**"
+    - "!assets/web/**"
+    - "!metadata/**"
+    - "!packages/flutter_inappwebview_linux/**"
+    - "!packages/hunspell_ffi/third_party/**"
+    # Lockfiles and generated changelog
+    - "!pubspec.lock"
+    - "!frontend/bun.lock"
+    - "!CHANGELOG.md"
+    # Review only the English template ARB; other locales are managed via Weblate
+    - "!lib/l10n/app_*.arb"
+    - "lib/l10n/app_en.arb"
+
+  path_instructions:
+    - path: "lib/**/*.dart"
+      instructions: |
+        - Follow analysis_options.yaml rules: prefer_double_quotes, unawaited_futures,
+          discarded_futures, cancel_subscriptions, close_sinks, prefer_final_locals,
+          always_declare_return_types, and riverpod_lint.
+        - Keep user-visible strings out of widget code and access them via AppLocalizations.
+        - Ensure async resources (StreamSubscription, Sink, Controller) are properly disposed.
+
+    - path: "lib/database/**"
+      instructions: |
+        - Schema changes must increment schemaVersion and include the corresponding
+          fromNToN+1 migration step and migration tests.
+        - Never suggest manually editing Drift-generated files.
+        - Note that drift_dev make-migrations can drop index entities from hand-authored
+          schema JSONs; if indexes change, verify they are present in app.steps.dart and
+          the corresponding test fixture.
+
+    - path: "lib/l10n/app_en.arb"
+      instructions: |
+        - Focus on key naming, ICU syntax, and placeholder type consistency.
+        - Changes require running `flutter gen-l10n` and `dart tools/check_arb_keys.dart`.
+
+    - path: "{tools/bundle_linux_dependencies.py,linux/packaging/**}"
+      instructions: |
+        - Host-provided libraries (glibc, GL/DRM, Wayland, GLib, GStreamer, GTK/X11, OpenSSL)
+          must not be bundled; keep exclusions closed over the dependency graph.
+        - Keep matching Depends/Requires in sync in linux/packaging/deb/control and
+          linux/packaging/rpm/ciyue.spec.
+        - Changes should keep `python3 test/tools/wpe_runtime_test.py` and
+          `python3 test/tools/linux_bundle_dependencies_test.py` passing.
+
+    - path: "macos/Runner/Release.entitlements"
+      instructions: |
+        - macOS releases are ad-hoc signed DMGs distributed outside the Mac App Store and
+          deliberately omit App Sandbox so the app can read user-selected dictionary folders
+          and run its local web server. Do not flag missing App Sandbox as an issue.
+
+    - path: "frontend/**"
+      instructions: |
+        - This directory contains Bun-based web UI and browser extension code.
+        - Focus on type safety and interface compatibility with the Flutter app / local server.
+
+    - path: "packages/**"
+      instructions: |
+        - Focus on FFI/native memory safety, platform boundaries, and CMake/dependency
+          compatibility with the main app.
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "DEVELOPMENT.md"
