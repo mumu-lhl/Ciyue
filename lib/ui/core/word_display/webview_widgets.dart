@@ -923,9 +923,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         // still trigger an update via these observers).
         if (widget.isExpansion) {
           unawaited(
-            controller.evaluateJavascript(
-              source: _webViewHeightScript,
-            ),
+            controller.evaluateJavascript(source: _webViewHeightScript),
           );
         }
 

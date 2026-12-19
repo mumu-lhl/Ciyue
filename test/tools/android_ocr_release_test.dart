@@ -24,9 +24,6 @@ void main() {
   });
 
   test("OCR runs on ONNX Runtime", () {
-    expect(
-      gradle,
-      contains("com.microsoft.onnxruntime:onnxruntime-android"),
-    );
+    expect(gradle, contains("com.microsoft.onnxruntime:onnxruntime-android"));
   });
 }
