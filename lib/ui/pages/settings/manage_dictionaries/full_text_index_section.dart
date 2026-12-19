@@ -65,7 +65,11 @@ class _FullTextIndexSectionState extends ConsumerState<FullTextIndexSection> {
       if (DictionaryType.isPersonal(type)) {
         _isPersonal = true;
       } else {
-        _dictionary = createLoadedDictionary(path: widget.path, type: type);
+        _dictionary = createLoadedDictionary(
+          path: widget.path,
+          type: type,
+          id: widget.id,
+        );
       }
     });
   }

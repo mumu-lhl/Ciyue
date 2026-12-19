@@ -1,5 +1,7 @@
 import "dart:async";
+import "dart:io";
 import "dart:isolate";
+import "dart:typed_data";
 
 import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/services/full_text_index_store.dart";
@@ -18,6 +20,11 @@ class FullTextBuildRequest {
   final int type;
   final String basePath;
 
+  /// MDict only: the `.cidx` cache built when the dictionary was opened.
+  /// Importing it makes the reader stream records in record-offset order,
+  /// which is required for files whose key order is not record order.
+  final String? cidxPath;
+
   /// Rows already stored from an earlier (cancelled) run; iteration skips
   /// this many emitted rows so a build resumes instead of restarting.
   final int startOrdinal;
@@ -27,6 +34,7 @@ class FullTextBuildRequest {
     required this.dictionaryId,
     required this.type,
     required this.basePath,
+    this.cidxPath,
     this.startOrdinal = 0,
     this.batchSize = 500,
   });
@@ -35,6 +43,7 @@ class FullTextBuildRequest {
     "dictionaryId": dictionaryId,
     "type": type,
     "basePath": basePath,
+    "cidxPath": cidxPath,
     "startOrdinal": startOrdinal,
     "batchSize": batchSize,
   };
@@ -44,6 +53,7 @@ class FullTextBuildRequest {
       dictionaryId: message["dictionaryId"] as int,
       type: message["type"] as int,
       basePath: message["basePath"] as String,
+      cidxPath: message["cidxPath"] as String?,
       startOrdinal: message["startOrdinal"] as int? ?? 0,
       batchSize: message["batchSize"] as int? ?? 500,
     );
@@ -153,10 +163,66 @@ class _Emitter {
   }
 }
 
-Future<void> _buildMdx(String basePath, _Emitter emitter, SendPort port) async {
-  final reader = DictReader("$basePath.mdx");
+/// Opens an MDict reader whose sequential stream follows record offsets.
+///
+/// The key list read by [DictReader.initDict] follows the key block, which
+/// in most MDX files is also record order. A few dictionaries (the BKRS
+/// one, for instance) store records out of key order; the reader then
+/// throws `FormatException: Record offsets are not sorted` while streaming.
+/// Importing a `.cidx` index makes the reader rebuild the key list sorted
+/// by record start instead, which streams correctly.
+///
+/// The index normally already exists: the app writes it when it opens the
+/// dictionary. When it is missing or stale we export one from the freshly
+/// scanned reader and re-import it, and cache it at [cidxPath] for the
+/// next build.
+Future<DictReader> _openMdxReader(String basePath, String? cidxPath) async {
+  final path = "$basePath.mdx";
+
+  Future<DictReader> importIndex(Uint8List bytes) async {
+    final reader = DictReader(path);
+    try {
+      await reader.importCidx(bytes);
+      return reader;
+    } catch (_) {
+      await reader.close();
+      rethrow;
+    }
+  }
+
+  if (cidxPath != null) {
+    try {
+      return await importIndex(await File(cidxPath).readAsBytes());
+    } catch (_) {
+      // Missing, corrupt, or built for another file: rebuild it below.
+    }
+  }
+
+  final reader = DictReader(path);
   try {
     await reader.initDict();
+    final bytes = await reader.exportCidx();
+    if (cidxPath != null) {
+      try {
+        await File(cidxPath).writeAsBytes(bytes, flush: true);
+      } catch (_) {
+        // Caching is best effort; the build still uses the bytes.
+      }
+    }
+    return await importIndex(bytes);
+  } finally {
+    await reader.close();
+  }
+}
+
+Future<void> _buildMdx(
+  String basePath,
+  _Emitter emitter,
+  SendPort port, {
+  String? cidxPath,
+}) async {
+  final reader = await _openMdxReader(basePath, cidxPath);
+  try {
     emitter.total = reader.numEntries;
     port.send({"kind": "total", "total": emitter.total});
     await for (final record in reader.readWithMdxData()) {
@@ -311,7 +377,12 @@ Future<void> fullTextIndexBuilderEntry(List<Object?> args) async {
     } else if (DictionaryType.isZim(request.type)) {
       await _buildZim(request.basePath, emitter, mainPort);
     } else {
-      await _buildMdx(request.basePath, emitter, mainPort);
+      await _buildMdx(
+        request.basePath,
+        emitter,
+        mainPort,
+        cidxPath: request.cidxPath,
+      );
     }
     await emitter.flush();
     mainPort.send({
@@ -319,8 +390,14 @@ Future<void> fullTextIndexBuilderEntry(List<Object?> args) async {
       "indexed": emitter.seen,
       "total": emitter.total,
     });
-  } catch (e) {
-    mainPort.send({"kind": "error", "message": "$e"});
+  } catch (e, stackTrace) {
+    // Send the isolate's stack trace too: the caller only rethrows a
+    // StateError, so this is the only way to see where a build died.
+    mainPort.send({
+      "kind": "error",
+      "message": "$e",
+      "stackTrace": "$stackTrace",
+    });
   } finally {
     commandPort.close();
   }
@@ -389,7 +466,13 @@ Future<void> runFullTextIndexBuild(
           finished = true;
           return;
         case "error":
-          throw StateError(map["message"] as String? ?? "index build failed");
+          final message = map["message"] as String? ?? "index build failed";
+          final isolateStack = map["stackTrace"] as String?;
+          throw StateError(
+            isolateStack == null || isolateStack.isEmpty
+                ? message
+                : "$message\n$isolateStack",
+          );
       }
       if (cancelToken.isCancelled) {
         commandPort?.send("cancel");

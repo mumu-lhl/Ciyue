@@ -7,6 +7,7 @@ import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/app_router.dart";
 import "package:ciyue/database/app/app.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
+import "package:ciyue/repositories/base_dictionary.dart";
 import "package:ciyue/repositories/dictionary_import_failure.dart";
 import "package:ciyue/repositories/personal_dictionary.dart";
 import "package:ciyue/repositories/stardict.dart";
@@ -49,11 +50,34 @@ class MddResourceData {
 LoadedDictionary createLoadedDictionary({
   required String path,
   required int type,
+  int? id,
 }) {
-  if (DictionaryType.isZim(type)) return Zim(path: path);
-  if (DictionaryType.isStardict(type)) return Stardict(path: path);
-  if (DictionaryType.isPersonal(type)) return PersonalDictionary(path: path);
-  return Mdict(path: path);
+  // Callers that only touch a few properties (the full-text index section,
+  // the properties page) never run the metadata initialization that reads
+  // `id`/`type` from the database, so store what they already know here
+  // instead of leaving the late fields unset. Assign through the concrete
+  // class: the LoadedDictionary interface exposes no setters.
+  LoadedDictionary withKnownMetadata(LoadedDictionary dictionary) {
+    if (dictionary is Mdict) {
+      dictionary.type = type;
+      if (id != null) dictionary.id = id;
+    } else if (dictionary is BaseLoadedDictionary) {
+      dictionary.type = type;
+      if (id != null) dictionary.id = id;
+    }
+    return dictionary;
+  }
+
+  if (DictionaryType.isZim(type)) {
+    return withKnownMetadata(Zim(path: path));
+  }
+  if (DictionaryType.isStardict(type)) {
+    return withKnownMetadata(Stardict(path: path));
+  }
+  if (DictionaryType.isPersonal(type)) {
+    return withKnownMetadata(PersonalDictionary(path: path));
+  }
+  return withKnownMetadata(Mdict(path: path));
 }
 
 class DictManager {
@@ -322,8 +346,10 @@ class Mdict implements LoadedDictionary, BrowsableDictionary {
   @override
   late final int entriesTotal;
 
+  // Not final: createLoadedDictionary assigns it up front and
+  // initMetadata() assigns it again from the database.
   @override
-  late final int type;
+  late int type;
 
   bool hasCss = false;
   bool hasJs = false;

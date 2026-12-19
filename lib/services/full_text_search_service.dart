@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:io";
 
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/services/full_text_index_builder.dart";
 import "package:ciyue/services/full_text_index_store.dart";
@@ -289,7 +290,13 @@ class FullTextSearchService extends ChangeNotifier {
       }
       if (generation != _indexGeneration) return;
       rebuild = await store.ensureDictionary(dictionary.id, fingerprint);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      talker.error(
+        "Failed to prepare the full-text index for dictionary "
+        "${dictionary.id} (${dictionary.path}): $e",
+        e,
+        stackTrace,
+      );
       // No usable store to record the failure in; keep it in memory so
       // the page can offer a retry instead of surfacing an unhandled
       // error from the unawaited build call.
@@ -309,6 +316,22 @@ class FullTextSearchService extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    // MDict builds need the offset index to stream in record-offset order
+    // (a few MDX files are not sorted by record offset). It is the same
+    // cache file the reader writes when the dictionary is opened; when it
+    // is absent the builder rebuilds it.
+    String? cidxPath;
+    if (!DictionaryType.isStardict(dictionary.type) &&
+        !DictionaryType.isZim(dictionary.type)) {
+      try {
+        cidxPath = p.join(
+          await _databaseDirectory(),
+          "dict_reader_${dictionary.id}_mdx.cidx",
+        );
+      } catch (_) {
+        cidxPath = null;
+      }
+    }
     final resumeFrom = (await store.meta(dictionary.id))?.indexed ?? 0;
     final cancelToken = FullTextBuildCancelToken();
     _cancelTokens[dictionary.id] = cancelToken;
@@ -323,6 +346,7 @@ class FullTextSearchService extends ChangeNotifier {
           dictionaryId: dictionary.id,
           type: dictionary.type,
           basePath: dictionary.path,
+          cidxPath: cidxPath,
           startOrdinal: resumeFrom,
         ),
         onBatch: (rows, indexed, total) async {
@@ -376,7 +400,7 @@ class FullTextSearchService extends ChangeNotifier {
           total: meta?.total ?? 0,
         );
       }
-    } catch (_) {
+    } catch (e, stackTrace) {
       // A clear that landed mid-build is not a failure of this index:
       // the file is simply gone, so report not built and let the next
       // search rebuild it.
@@ -385,6 +409,14 @@ class FullTextSearchService extends ChangeNotifier {
           status: FullTextIndexStatus.notBuilt,
         );
       } else {
+        // A build that dies in the isolate only reports "failed" to the
+        // page; log the underlying error so it can be diagnosed.
+        talker.error(
+          "Failed to build full-text index for dictionary "
+          "${dictionary.id} (${dictionary.path}): $e",
+          e,
+          stackTrace,
+        );
         // markFailed itself may fail when the store is broken; the
         // in-memory state is what the page reads, so never let this throw.
         try {
