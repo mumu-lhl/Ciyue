@@ -186,10 +186,27 @@ class DictManager {
 
   Future<void> waitForGroupSwitch() => _groupSwitch ?? Future<void>.value();
 
+  /// Serializes group switches and dictionary synchronization so a sync
+  /// cannot race a switch and write a stale group's dictionary list.
+  Future<void> _groupOperation = Future<void>.value();
+
+  Future<T> _enqueueGroupOperation<T>(Future<T> Function() action) {
+    final previous = _groupOperation;
+    final gate = Completer<void>();
+    _groupOperation = gate.future;
+    return previous.then((_) async {
+      try {
+        return await action();
+      } finally {
+        gate.complete();
+      }
+    });
+  }
+
   Future<void> setCurrentGroup(int id) async {
     if (id == groupId) return;
 
-    final switching = _loadGroup(id);
+    final switching = _enqueueGroupOperation(() => _loadGroup(id));
     _groupSwitch = switching;
     try {
       await switching;
@@ -293,15 +310,39 @@ class DictManager {
   /// engine adds, removes, or disables a dictionary it updates the database,
   /// but this isolate still has the old manager state. Compare against the
   /// stored group and load/close only the difference.
-  Future<bool> syncCurrentGroup() async {
-    await waitForGroupSwitch();
+  Future<bool> syncCurrentGroup() =>
+      _enqueueGroupOperation(_syncCurrentGroupOnce);
+
+  Future<bool> _syncCurrentGroupOnce() async {
     final id = groupId;
     if (id == 0) return false;
 
-    final storedIds = await dictGroupDao.getDictIds(id);
-    final rawPaths = await Future.wait([
-      for (final dictId in storedIds) dictionaryListDao.getPath(dictId),
-    ]);
+    final List<int> storedIds;
+    try {
+      storedIds = await dictGroupDao.getDictIdsOrThrow(id);
+    } catch (e, stackTrace) {
+      talker.error(
+        "Failed to read dictionary group $id for sync: $e",
+        e,
+        stackTrace,
+      );
+      return false;
+    }
+
+    final List<String?> rawPaths;
+    try {
+      rawPaths = await Future.wait([
+        for (final dictId in storedIds) dictionaryListDao.getPath(dictId),
+      ]);
+    } catch (e, stackTrace) {
+      talker.error(
+        "Failed to read dictionary paths for group $id: $e",
+        e,
+        stackTrace,
+      );
+      return false;
+    }
+
     final desiredIds = <int>[];
     final desiredPaths = <int, String>{};
     for (var i = 0; i < storedIds.length; i++) {

@@ -673,5 +673,54 @@ void main() {
         expect(changedCalls, 2);
       },
     );
+
+    test("overlapping syncs load one dictionary instance once", () async {
+      final globalService = PersonalDictionaryService(mainDatabase);
+      final groupDao = DictGroupDao(mainDatabase);
+      final firstId = await globalService.createDictionary("Sync first");
+      final secondId = await globalService.createDictionary("Sync second");
+      final groupId = await groupDao.addGroup(
+        "sync overlap probe ${DateTime.now().millisecondsSinceEpoch}",
+        [firstId],
+      );
+      final previousGroup = dictManager.groupId;
+      addTearDown(() async {
+        try {
+          await dictManager.close(firstId);
+        } catch (_) {}
+        try {
+          await dictManager.close(secondId);
+        } catch (_) {}
+        try {
+          await dictManager.setCurrentGroup(previousGroup);
+        } catch (_) {}
+        try {
+          await groupDao.removeGroup(groupId);
+        } catch (_) {}
+        try {
+          await globalService.deleteDictionary(firstId);
+        } catch (_) {}
+        try {
+          await globalService.deleteDictionary(secondId);
+        } catch (_) {}
+      });
+
+      await dictManager.setCurrentGroup(groupId);
+      await groupDao.updateDictIds(groupId, [firstId, secondId]);
+      var changedCalls = 0;
+      final model = DictManagerModel(
+        onDictionariesChanged: () => changedCalls++,
+      );
+      addTearDown(model.dispose);
+
+      await Future.wait([
+        model.refreshCurrentGroup(),
+        model.refreshCurrentGroup(),
+      ]);
+
+      expect(dictManager.dictIds, [firstId, secondId]);
+      expect(dictManager.dicts[secondId], isNotNull);
+      expect(changedCalls, 1);
+    });
   });
 }
