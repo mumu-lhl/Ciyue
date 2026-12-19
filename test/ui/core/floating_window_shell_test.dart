@@ -1,5 +1,7 @@
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/services/floating_window_preferences.dart";
 import "package:ciyue/ui/core/floating_window_shell.dart";
+import "package:ciyue/utils.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -248,6 +250,247 @@ void main() {
       await measureCardAt(tester, window, FloatingWindowPosition.centerRight),
       matchesRect(const Rect.fromLTWH(60, 180, 340, 440)),
     );
+  });
+
+  Future<Rect> measureOcrCard(
+    WidgetTester tester,
+    Size window, {
+    Rect? anchor,
+    EdgeInsets safePadding = EdgeInsets.zero,
+  }) async {
+    floatingWindowAnchor.value = anchor;
+    addTearDown(() => floatingWindowAnchor.value = null);
+
+    tester.view.physicalSize = window;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FloatingWindowOcrShell(
+          safePadding: safePadding,
+          child: const SizedBox.expand(key: panelChildKey),
+        ),
+      ),
+    );
+    return tester.getRect(
+      find.byKey(const ValueKey("floating_window_ocr_panel")),
+    );
+  }
+
+  testWidgets("the OCR card starts centred without a word anchor", (
+    tester,
+  ) async {
+    final rect = await measureOcrCard(tester, const Size(400, 800));
+
+    expect(rect, matchesRect(const Rect.fromLTWH(20, 152, 360, 496)));
+  });
+
+  testWidgets("the OCR card sits below the selected word", (tester) async {
+    final rect = await measureOcrCard(
+      tester,
+      const Size(400, 800),
+      anchor: const Rect.fromLTRB(100, 100, 200, 120),
+    );
+
+    // The card is centred on the word but cannot leave the left edge.
+    expect(rect, matchesRect(const Rect.fromLTWH(0, 132, 360, 496)));
+  });
+
+  testWidgets("the OCR card moves above a word near the bottom", (
+    tester,
+  ) async {
+    final rect = await measureOcrCard(
+      tester,
+      const Size(400, 800),
+      anchor: const Rect.fromLTRB(100, 700, 200, 720),
+    );
+
+    expect(rect, matchesRect(const Rect.fromLTWH(0, 192, 360, 496)));
+  });
+
+  testWidgets("a wide OCR floating card keeps the compact word layout", (
+    tester,
+  ) async {
+    runningInFloatingWindow = true;
+    floatingWindowMode.value = FloatingWindowMode.ocr;
+    addTearDown(() {
+      runningInFloatingWindow = false;
+      floatingWindowMode.value = FloatingWindowMode.transparent;
+    });
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FloatingWindowOcrShell(
+          child: Builder(
+            builder: (context) =>
+                Text(isLargeScreen(context) ? "desktop" : "compact"),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text("compact"), findsOneWidget);
+  });
+
+  testWidgets("the OCR anchor is shifted by the shell origin", (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    floatingWindowAnchor.value = const Rect.fromLTRB(200, 100, 240, 120);
+    addTearDown(() => floatingWindowAnchor.value = null);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FloatingWindowOcrShell(
+          anchorOffset: const Offset(40, 0),
+          child: const SizedBox.expand(key: panelChildKey),
+        ),
+      ),
+    );
+
+    final rect = tester.getRect(
+      find.byKey(const ValueKey("floating_window_ocr_panel")),
+    );
+    // The anchor becomes (160, 100)-(200, 120) in shell coordinates, so the
+    // card is centred on x=180 instead of x=220.
+    expect(rect.left, 0.0);
+    expect(rect.top, 132.0);
+  });
+
+  testWidgets("the OCR anchor is read in physical pixels", (tester) async {
+    floatingWindowAnchor.value = const Rect.fromLTRB(200, 200, 400, 240);
+    addTearDown(() => floatingWindowAnchor.value = null);
+
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FloatingWindowOcrShell(
+          child: const SizedBox.expand(key: panelChildKey),
+        ),
+      ),
+    );
+
+    final rect = tester.getRect(
+      find.byKey(const ValueKey("floating_window_ocr_panel")),
+    );
+    // The anchor maps to (100, 100)-(200, 120) in logical pixels, so the card
+    // starts one margin below the word.
+    expect(rect.top, 132.0);
+  });
+
+  testWidgets("the OCR card keeps its header below the status bar", (
+    tester,
+  ) async {
+    final rect = await measureOcrCard(
+      tester,
+      const Size(400, 400),
+      anchor: const Rect.fromLTRB(100, 100, 200, 120),
+      safePadding: const EdgeInsets.only(top: 24, bottom: 100),
+    );
+
+    expect(rect.top, 24.0);
+  });
+
+  testWidgets("the OCR card keeps its bottom above the navigation bar", (
+    tester,
+  ) async {
+    final rect = await measureOcrCard(
+      tester,
+      const Size(400, 500),
+      safePadding: const EdgeInsets.only(bottom: 100),
+    );
+
+    expect(rect.bottom, 400.0);
+  });
+
+  testWidgets("dragging up cannot hide the header under the status bar", (
+    tester,
+  ) async {
+    await measureOcrCard(
+      tester,
+      const Size(400, 800),
+      safePadding: const EdgeInsets.only(top: 24),
+    );
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byIcon(Icons.drag_indicator)),
+    );
+    await gesture.moveBy(const Offset(0, -1000));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final rect = tester.getRect(
+      find.byKey(const ValueKey("floating_window_ocr_panel")),
+    );
+    expect(rect.top, 24.0);
+  });
+
+  testWidgets("resizing follows the pointer across coalesced events", (
+    tester,
+  ) async {
+    await measureOcrCard(tester, const Size(400, 800));
+    final panel = find.byKey(const ValueKey("floating_window_ocr_panel"));
+    final before = tester.getRect(panel);
+
+    final gesture = await tester.startGesture(
+      before.bottomRight - const Offset(6, 6),
+    );
+    // Both moves arrive before a rebuild; the second must not be applied to
+    // the rect from before the first one.
+    await gesture.moveBy(const Offset(-30, -20));
+    await gesture.moveBy(const Offset(-30, -20));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final after = tester.getRect(panel);
+    expect(after.left, closeTo(before.left, 0.001));
+    expect(after.top, closeTo(before.top, 0.001));
+    expect(after.right, closeTo(before.right - 60, 0.001));
+    expect(after.bottom, closeTo(before.bottom - 40, 0.001));
+  });
+
+  testWidgets("the bottom-right resize handle has a large touch target", (
+    tester,
+  ) async {
+    final panel = await measureOcrCard(tester, const Size(400, 800));
+    final handle = find.byKey(const ValueKey("ocr_resize_bottom_right"));
+
+    expect(tester.getSize(handle), const Size(32, 32));
+    expect(tester.getRect(handle).bottomRight, panel.bottomRight);
+  });
+
+  testWidgets("dragging the header moves the OCR card", (tester) async {
+    await measureOcrCard(tester, const Size(400, 800));
+    final before = tester.getRect(
+      find.byKey(const ValueKey("floating_window_ocr_panel")),
+    );
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byIcon(Icons.drag_indicator)),
+    );
+    await gesture.moveBy(const Offset(10, 20));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final after = tester.getRect(
+      find.byKey(const ValueKey("floating_window_ocr_panel")),
+    );
+    expect(after.left, closeTo(before.left + 10, 0.001));
+    expect(after.top, closeTo(before.top + 20, 0.001));
   });
 
   testWidgets("the popup drops the status and navigation bar insets", (

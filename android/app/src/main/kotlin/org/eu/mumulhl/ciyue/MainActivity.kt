@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.core.net.toUri
@@ -13,6 +14,9 @@ import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrPermissions
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrService
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrSettings
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -26,6 +30,7 @@ class MainActivity : FlutterActivity() {
         const val OPEN_AUDIO_DOCUMENT_TREE = 4
         const val OPEN_HUNSPELL_DOCUMENT_TREE = 5
         const val PICK_DICTIONARY_DIRECTORY_PATH = 6
+        const val OPEN_OCR_MODEL_DOCUMENT_TREE = 7
     }
 
     private lateinit var configurator: EngineConfigurator
@@ -54,6 +59,11 @@ class MainActivity : FlutterActivity() {
         startActivityForResult(intent, OPEN_HUNSPELL_DOCUMENT_TREE)
     }
 
+    private fun openOcrModelDirectory() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        startActivityForResult(intent, OPEN_OCR_MODEL_DOCUMENT_TREE)
+    }
+
     // Full flavor (#800): same picker as the copy flows above, but the
     // result is resolved to a filesystem path by the configurator instead
     // of being copied, so Dart can scan the picked tree directly.
@@ -73,6 +83,30 @@ class MainActivity : FlutterActivity() {
     private fun getDirectory() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         startActivityForResult(intent, GET_DIRECTORY)
+    }
+
+    private fun openOverlaySettings() {
+        try {
+            startActivityForResult(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    "package:$packageName".toUri(),
+                ),
+                REQUEST_OVERLAY_PERMISSION,
+            )
+        } catch (error: Exception) {
+            // Some devices do not expose the screen; the settings page
+            // re-checks the permission when the app resumes.
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } catch (error: Exception) {
+            // The list screen is missing on a few OEM builds; the settings
+            // page re-checks the service state when the app resumes.
+        }
     }
 
     private fun setSecureFlag(secure: Boolean) {
@@ -98,14 +132,26 @@ class MainActivity : FlutterActivity() {
             return
         }
 
+        // The overlay settings screen reports RESULT_CANCELED even when the
+        // user granted the permission, so the result code is ignored and the
+        // permission is checked directly.
+        if (requestCode == REQUEST_OVERLAY_PERMISSION) {
+            if (ScreenOcrSettings.isEnabled(this) && ScreenOcrPermissions.canDrawOverlays(this)) {
+                ScreenOcrService.start(this)
+            }
+            return
+        }
+
         if (resultCode == RESULT_OK) {
             when (requestCode) {
                 OPEN_DICTIONARY_DOCUMENT_TREE -> openDocumentTree(data, "dictionaries")
                 OPEN_AUDIO_DOCUMENT_TREE -> openDocumentTree(data, "audios")
                 OPEN_HUNSPELL_DOCUMENT_TREE -> openDocumentTree(data, "hunspell")
+                OPEN_OCR_MODEL_DOCUMENT_TREE -> data?.data?.also {
+                    configurator.copyOcrModelDirectory(it)
+                }
                 CREATE_FILE -> createFileHandler(data)
                 GET_DIRECTORY -> getDirectoryHandler(data)
-                REQUEST_OVERLAY_PERMISSION -> {}
             }
         }
     }
@@ -148,11 +194,15 @@ class MainActivity : FlutterActivity() {
                 override fun onOpenDirectory() = openDirectory()
                 override fun onOpenAudioDirectory() = openAudioDirectory()
                 override fun onOpenHunspellDirectory() = openHunspellDirectory()
+                override fun onOpenOcrModelDirectory() = openOcrModelDirectory()
                 override fun onPickDictionaryDirectoryPath() =
                     pickDictionaryDirectoryPath()
                 override fun onCreateFile() = createFile()
                 override fun onGetDirectory() = getDirectory()
                 override fun onSetSecureFlag(secure: Boolean) = setSecureFlag(secure)
+                override fun onOpenOverlaySettings() = openOverlaySettings()
+                override fun onOpenAccessibilitySettings() =
+                    openAccessibilitySettings()
             }
         }
     }
@@ -201,6 +251,9 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         ensureConfigurator()
+        // If the user enabled the floating lookup and the service was killed
+        // (for example by a low-memory kill), opening the app brings it back.
+        ScreenOcrService.startIfEnabled(this)
         handleProcessTextIntent(intent)
     }
 

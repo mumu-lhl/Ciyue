@@ -1,3 +1,5 @@
+import "dart:io";
+
 import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/database/app/app.dart";
 import "package:ciyue/database/app/daos.dart";
@@ -8,8 +10,10 @@ import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/pages/store/store_page.dart";
 import "package:drift/drift.dart" hide isNotNull, isNull;
 import "package:drift/native.dart";
+import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
+import "package:path/path.dart" as p;
 import "package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart";
 import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
 
@@ -101,6 +105,68 @@ items:
       expect(audio.extract, isFalse);
       expect(audio.source.type, StoreSourceType.direct);
       expect(audio.source.directFiles.single.filename, "en_us.zips");
+    });
+
+    test("parses persisted item type names", () {
+      for (final type in StoreItemType.values) {
+        expect(StoreItemType.tryParse(type.name), type);
+      }
+    });
+
+    test("parses OCR model metadata", () {
+      const yaml = """
+schemaVersion: 1
+items:
+  - id: ppocr-v6-small
+    type: ocr_model
+    name: PP-OCRv6 Small
+    author: PaddleOCR
+    license: Apache-2.0
+    sourceUrl: https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx
+    format: ppocr
+    recommended: true
+    scripts:
+      - latin
+      - chinese
+    source:
+      type: direct
+      url: https://example.com/model.onnx
+""";
+
+      final warnings = <String>[];
+      final catalog = StoreCatalogParser.parse(yaml, onWarning: warnings.add);
+
+      expect(warnings, isEmpty);
+      final model = catalog.items.single;
+      expect(model.type, StoreItemType.ocrModel);
+      expect(model.format, StoreItemFormat.ppocr);
+      expect(model.recommended, isTrue);
+      expect(model.scripts, ["latin", "chinese"]);
+      expect(model.extract, isFalse);
+    });
+
+    test("skips OCR model items without writing systems", () {
+      const yaml = """
+schemaVersion: 1
+items:
+  - id: ppocr-no-scripts
+    type: ocr_model
+    name: PP-OCR without scripts
+    author: PaddleOCR
+    license: Apache-2.0
+    sourceUrl: https://example.com/model
+    format: ppocr
+    source:
+      type: direct
+      url: https://example.com/model.onnx
+""";
+
+      final warnings = <String>[];
+      final catalog = StoreCatalogParser.parse(yaml, onWarning: warnings.add);
+
+      expect(catalog.items, isEmpty);
+      expect(warnings, hasLength(1));
+      expect(warnings.single, contains("writing system"));
     });
 
     test(
@@ -551,14 +617,17 @@ items:
         expect(result.enabledSourceCount, 2);
         expect(result.failures, isEmpty);
         expect(result.allFailed, isFalse);
-        expect(result.entries, hasLength(2));
-        expect(result.entries[0].item.name, "Dict From Official");
-        expect(result.entries[0].storageKey, "shared-item");
-        expect(result.entries[0].displaySourceName("Official"), "Official");
-        expect(result.entries[1].item.name, "Dict From Custom");
-        expect(result.entries[1].storageKey, "custom_1::shared-item");
-        expect(result.entries[1].catalogName, "Community Repo");
-        expect(result.entries[1].displaySourceName("Official"), "Custom");
+        final remoteEntries = result.entries
+            .where((entry) => entry.item.type != StoreItemType.ocrModel)
+            .toList();
+        expect(remoteEntries, hasLength(2));
+        expect(remoteEntries[0].item.name, "Dict From Official");
+        expect(remoteEntries[0].storageKey, "shared-item");
+        expect(remoteEntries[0].displaySourceName("Official"), "Official");
+        expect(remoteEntries[1].item.name, "Dict From Custom");
+        expect(remoteEntries[1].storageKey, "custom_1::shared-item");
+        expect(remoteEntries[1].catalogName, "Community Repo");
+        expect(remoteEntries[1].displaySourceName("Official"), "Custom");
 
         const unnamedCustom = StoreCatalogSource(
           id: "custom_2",
@@ -572,7 +641,9 @@ items:
           fetcher: (_) async => yamlB,
         );
         expect(
-          unnamedResult.entries.single.displaySourceName("Official"),
+          unnamedResult.entries
+              .singleWhere((entry) => entry.item.type != StoreItemType.ocrModel)
+              .displaySourceName("Official"),
           "Community Repo",
         );
       },
@@ -600,7 +671,12 @@ items:
       );
 
       expect(partial.enabledSourceCount, 2);
-      expect(partial.entries, hasLength(1));
+      expect(
+        partial.entries.where(
+          (entry) => entry.item.type != StoreItemType.ocrModel,
+        ),
+        hasLength(1),
+      );
       expect(partial.failures, hasLength(1));
       expect(partial.failures.single.source.id, "custom_bad");
       expect(partial.allFailed, isFalse);
@@ -611,7 +687,7 @@ items:
         fetcher: (url) async => throw Exception("Offline"),
       );
 
-      expect(allFailed.entries, isEmpty);
+      expect(allFailed.remoteEntryCount, 0);
       expect(allFailed.failures, hasLength(2));
       expect(allFailed.allFailed, isTrue);
 
@@ -619,8 +695,14 @@ items:
         sources: [StoreCatalogSource.official(enabled: false)],
         forceRefresh: true,
       );
-      expect(noneEnabled.enabledSourceCount, 0);
-      expect(noneEnabled.entries, isEmpty);
+      expect(noneEnabled.enabledSourceCount, 1);
+      expect(noneEnabled.remoteEntryCount, 0);
+      expect(
+        noneEnabled.entries.every(
+          (entry) => entry.item.type == StoreItemType.ocrModel,
+        ),
+        isTrue,
+      );
       expect(noneEnabled.allFailed, isFalse);
     });
   });
@@ -683,5 +765,59 @@ items:
         expect(settings.storeCustomCatalogSources.single.enabled, isTrue);
       },
     );
+  });
+
+  group("StoreService local OCR import", () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+
+    test("skips a malformed YAML and installs a valid package", () async {
+      final tempRoot = await Directory.systemTemp.createTemp(
+        "ciyue-store-ocr-",
+      );
+      addTearDown(() async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel("plugins.flutter.io/path_provider"),
+              null,
+            );
+        if (await tempRoot.exists()) {
+          await tempRoot.delete(recursive: true);
+        }
+      });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel("plugins.flutter.io/path_provider"),
+            (call) async => tempRoot.path,
+          );
+
+      final source = Directory(p.join(tempRoot.path, "source"));
+      await source.create(recursive: true);
+      await File(p.join(source.path, "det.onnx")).writeAsBytes([1, 2, 3]);
+      await File(p.join(source.path, "inference.onnx")).writeAsBytes([4, 5]);
+      await File(p.join(source.path, "a_bad.yml"))
+          .writeAsString("PostProcess: [unclosed");
+      await File(p.join(source.path, "z_good.yml")).writeAsString("""
+PostProcess:
+  character_dict:
+    - a
+    - b
+""");
+
+      final installed = await StoreService.instance
+          .importLocalOcrModelDirectory(
+            source,
+            name: "Test OCR",
+            scripts: const ["latin"],
+          );
+
+      final installDir = Directory(installed.installDir);
+      expect(await File(p.join(installDir.path, "det.onnx")).exists(), isTrue);
+      expect(await File(p.join(installDir.path, "rec.onnx")).exists(), isTrue);
+      expect(await File(p.join(installDir.path, "keys.txt")).exists(), isTrue);
+      final manifest = await File(
+        p.join(installDir.path, ocrModelManifestFileName),
+      ).readAsString();
+      expect(manifest, contains('"scripts":["latin"]'));
+    });
   });
 }

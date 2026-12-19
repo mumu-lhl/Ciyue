@@ -33,6 +33,7 @@ object FloatingWindowEngine {
         context: Context,
         text: String,
         mode: String = FloatingWindowSettings.Mode.TRANSPARENT.value,
+        anchor: List<Int>? = null,
     ): FlutterEngine {
         registerTrimMemoryRelease(context)
 
@@ -44,7 +45,7 @@ object FloatingWindowEngine {
                 configurator = it
             }
             currentConfigurator.configure(cachedEngine)
-            currentConfigurator.handleProcessText(text, mode)
+            currentConfigurator.handleProcessText(text, mode, anchor)
             return cachedEngine
         }
 
@@ -52,7 +53,7 @@ object FloatingWindowEngine {
         val newConfigurator = createConfigurator(context)
         try {
             newConfigurator.configure(newEngine)
-            newConfigurator.handleProcessText(text, mode)
+            newConfigurator.handleProcessText(text, mode, anchor)
             newEngine.dartExecutor.executeDartEntrypoint(
                 DartExecutor.DartEntrypoint(
                     FlutterInjector.instance().flutterLoader().findAppBundlePath(),
@@ -123,6 +124,7 @@ object FloatingWindowEngine {
                 override fun onDismissFloatingWindow() {
                     FloatingWindowActivity.dismissCurrent()
                 }
+
             }
         }
     }

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <bool name="floating_window_is_light_theme">true</bool>
+    <!-- Accessibility screenshots exist from Android 11 (API 30). Below that
+         the capture-only service would be listed but could not work, so it is
+         hidden and the MediaProjection fallback is used. -->
+    <bool name="screen_ocr_accessibility_service_enabled">false</bool>
 </resources>

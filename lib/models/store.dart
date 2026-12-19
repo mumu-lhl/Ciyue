@@ -6,16 +6,26 @@ const defaultStoreCatalogUrl =
     "https://raw.githubusercontent.com/mumu-lhl/Ciyue-Store/main/catalog.yaml";
 const officialStoreSourceId = "official";
 
+/// Synthetic catalog source for models the user imported from local storage.
+const localStoreSourceId = "local";
+
+/// Manifest written next to every installed OCR model. It keeps the display
+/// name, writing systems and the "imported locally" flag that are not part of
+/// the installed-item database row.
+const ocrModelManifestFileName = "model.json";
+
 enum StoreItemType {
   dictionary,
   hunspell,
-  audio;
+  audio,
+  ocrModel;
 
   static StoreItemType? tryParse(String? value) {
     return switch (value?.trim().toLowerCase()) {
       "dictionary" => StoreItemType.dictionary,
       "hunspell" => StoreItemType.hunspell,
       "audio" => StoreItemType.audio,
+      "ocr_model" || "ocrmodel" => StoreItemType.ocrModel,
       _ => null,
     };
   }
@@ -57,7 +67,8 @@ enum StoreItemFormat {
   hunspell,
   audioMdd,
   audioZip,
-  audioZips;
+  audioZips,
+  ppocr;
 
   static StoreItemFormat? tryParse(String? value) {
     return switch (value?.trim().toLowerCase()) {
@@ -68,6 +79,7 @@ enum StoreItemFormat {
       "audio_mdd" => StoreItemFormat.audioMdd,
       "audio_zip" => StoreItemFormat.audioZip,
       "audio_zips" => StoreItemFormat.audioZips,
+      "ppocr" => StoreItemFormat.ppocr,
       _ => null,
     };
   }
@@ -129,6 +141,13 @@ class StoreItem {
   final StoreSourceConfig source;
   final Map<String, StoreTranslation> translations;
 
+  /// Marks the catalog's suggested choice (shown as a "Recommended" badge).
+  final bool recommended;
+
+  /// Writing systems an OCR model can recognize, using the values of
+  /// `ScreenOcrScript` (`latin`, `cyrillic`, …).
+  final List<String> scripts;
+
   const StoreItem({
     required this.id,
     required this.type,
@@ -142,6 +161,8 @@ class StoreItem {
     required this.extract,
     required this.source,
     this.translations = const {},
+    this.recommended = false,
+    this.scripts = const [],
   });
 
   /// Returns the translation for [localeTag], falling back from a
@@ -186,6 +207,8 @@ class StoreItem {
       extract: extract,
       source: source,
       translations: translations,
+      recommended: recommended,
+      scripts: scripts,
     );
   }
 }
@@ -304,6 +327,10 @@ class StoreItemEntry {
     }
     return source.displayName(officialLabel);
   }
+
+  /// True for a model the user imported from local storage. Such an entry has
+  /// no remote to download from or check for updates.
+  bool get isLocal => source.id == localStoreSourceId;
 }
 
 class StoreCatalog {
@@ -421,9 +448,21 @@ class StoreCatalogParser {
       StoreItemFormat.zim => false,
       StoreItemFormat.mdx ||
       StoreItemFormat.stardict ||
-      StoreItemFormat.hunspell => false,
+      StoreItemFormat.hunspell ||
+      StoreItemFormat.ppocr => false,
     };
     final extract = _asBool(raw["extract"]) ?? defaultExtract;
+    final recommended = _asBool(raw["recommended"]) ?? false;
+    final scripts = _parseStringList(raw["scripts"])
+        .map((e) => e.toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
+    if (type == StoreItemType.ocrModel && scripts.isEmpty) {
+      onWarning?.call(
+        "Skipping item '$id': OCR model needs at least one writing system",
+      );
+      return null;
+    }
 
     return StoreItem(
       id: id,
@@ -438,6 +477,8 @@ class StoreCatalogParser {
       extract: extract,
       source: source,
       translations: translations,
+      recommended: recommended,
+      scripts: scripts,
     );
   }
 

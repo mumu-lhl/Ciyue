@@ -69,6 +69,10 @@ void main() {
       FloatingWindowMode.halfScreen,
     );
     expect(
+      FloatingWindowMode.parse(FloatingWindowMode.ocr.value),
+      FloatingWindowMode.ocr,
+    );
+    expect(
       FloatingWindowMode.parse(FloatingWindowMode.off.value),
       FloatingWindowMode.off,
     );

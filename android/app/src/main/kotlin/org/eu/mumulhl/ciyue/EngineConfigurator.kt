@@ -14,6 +14,8 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrPermissions
+import org.eu.mumulhl.ciyue.screenocr.ScreenOcrService
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -52,20 +54,24 @@ class EngineConfigurator(context: Context) {
         val id: Long,
         val text: String,
         val mode: String,
+        val anchor: List<Int>? = null,
     ) {
-        fun toMap(): Map<String, Any> =
-            mapOf("id" to id, "text" to text, "mode" to mode)
+        fun toMap(): Map<String, Any?> =
+            mapOf("id" to id, "text" to text, "mode" to mode, "anchor" to anchor)
     }
 
     interface Callback {
         fun onOpenDirectory() {}
         fun onOpenAudioDirectory() {}
         fun onOpenHunspellDirectory() {}
+        fun onOpenOcrModelDirectory() {}
         fun onPickDictionaryDirectoryPath() {}
         fun onCreateFile() {}
         fun onGetDirectory() {}
         fun onSetSecureFlag(secure: Boolean) {}
         fun onDismissFloatingWindow() {}
+        fun onOpenOverlaySettings() {}
+        fun onOpenAccessibilitySettings() {}
     }
 
     var callback: Callback? = null
@@ -117,6 +123,11 @@ class EngineConfigurator(context: Context) {
                         result.success(0)
                     }
 
+                    "openOcrModelDirectory" -> {
+                        callback?.onOpenOcrModelDirectory()
+                        result.success(0)
+                    }
+
                     "createFile" -> {
                         exportContent = call.arguments as String
                         callback?.onCreateFile()
@@ -145,6 +156,43 @@ class EngineConfigurator(context: Context) {
 
                     "dismissFloatingWindow" -> {
                         callback?.onDismissFloatingWindow()
+                        result.success(0)
+                    }
+
+                    "screenOcrStart" -> {
+                        result.success(ScreenOcrService.start(context))
+                    }
+
+                    "screenOcrStop" -> {
+                        ScreenOcrService.stop(context)
+                        result.success(0)
+                    }
+
+                    "screenOcrIsRunning" -> {
+                        result.success(ScreenOcrService.isRunning)
+                    }
+
+                    "screenOcrCanDrawOverlays" -> {
+                        result.success(ScreenOcrPermissions.canDrawOverlays(context))
+                    }
+
+                    "screenOcrOpenOverlaySettings" -> {
+                        callback?.onOpenOverlaySettings()
+                        result.success(0)
+                    }
+
+                    "screenOcrAccessibilitySupported" -> {
+                        result.success(ScreenOcrPermissions.canUseAccessibilityCapture())
+                    }
+
+                    "screenOcrAccessibilityEnabled" -> {
+                        result.success(
+                            ScreenOcrPermissions.isAccessibilityCaptureEnabled(context)
+                        )
+                    }
+
+                    "screenOcrOpenAccessibilitySettings" -> {
+                        callback?.onOpenAccessibilitySettings()
                         result.success(0)
                     }
 
@@ -379,6 +427,40 @@ class EngineConfigurator(context: Context) {
         }
     }
 
+    fun copyOcrModelDirectory(uri: Uri) {
+        val channel = methodChannel ?: return
+        channel.invokeMethod("showLoadingDialog", null)
+
+        ioExecutor.execute {
+            var importRoot: File? = null
+            try {
+                val documents = DocumentFile.fromTreeUri(context, uri)
+                    ?: throw IOException("Unable to access selected directory")
+                val rawName = documents.name?.takeIf { it.isNotBlank() } ?: "ocr_model"
+                val safeName = rawName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    .takeUnless { it == "." || it == ".." }
+                    ?: "ocr_model"
+                val root = File(context.filesDir, "ocr_model_import")
+                importRoot = root
+                if (root.exists()) root.deleteRecursively()
+                val target = File(root, safeName)
+                copy(documents, target)
+
+                mainHandler.post {
+                    channel.invokeMethod("inputOcrModelDirectory", target.absolutePath)
+                }
+            } catch (error: Exception) {
+                runCatching { importRoot?.deleteRecursively() }
+                mainHandler.post {
+                    channel.invokeMethod(
+                        "copyDirectoryError",
+                        error.message ?: error.javaClass.simpleName,
+                    )
+                }
+            }
+        }
+    }
+
     fun copyDirectory(uri: Uri, destination: String) {
         val channel = methodChannel ?: return
         channel.invokeMethod("showLoadingDialog", null)
@@ -445,6 +527,7 @@ class EngineConfigurator(context: Context) {
     fun handleProcessText(
         text: String,
         mode: String = FloatingWindowSettings.Mode.TRANSPARENT.value,
+        anchor: List<Int>? = null,
     ) {
         if (text.isBlank()) {
             return
@@ -452,7 +535,7 @@ class EngineConfigurator(context: Context) {
 
         // Keep the latest request until Dart acknowledges it. The method call
         // may arrive before the Dart entrypoint has installed its handler.
-        val request = ProcessTextRequest(++nextProcessTextId, text, mode)
+        val request = ProcessTextRequest(++nextProcessTextId, text, mode, anchor)
         pendingProcessText = request
         methodChannel?.invokeMethod("processText", request.toMap())
     }

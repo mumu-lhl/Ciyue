@@ -1,6 +1,7 @@
 import "dart:io";
 
 import "package:ciyue/services/floating_window_preferences.dart";
+import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:flutter_test/flutter_test.dart";
 
 /// Pins the parts of the native placement that the Dart side cannot test.
@@ -12,6 +13,8 @@ void main() {
 
   final settings = File("$kotlin/FloatingWindowSettings.kt").readAsStringSync();
   final activity = File("$kotlin/FloatingWindowActivity.kt").readAsStringSync();
+  final screenOcrSettings = File("$kotlin/screenocr/ScreenOcrSettings.kt")
+      .readAsStringSync();
 
   test("both sides read the same position file", () {
     expect(
@@ -64,5 +67,47 @@ void main() {
     // the Flutter view is clipped there and nothing paints it (issue #905).
     expect(activity, contains("WindowInsets.Type.systemBars()"));
     expect(activity, contains("r.inset(i.left, i.top, i.right, i.bottom)"));
+  });
+
+  test("both sides use the same OCR setting files", () {
+    expect(
+      screenOcrSettings,
+      contains('ENABLED_FILE = "$screenOcrEnabledFileName"'),
+    );
+    expect(
+      screenOcrSettings,
+      contains('SCRIPT_FILE = "$screenOcrScriptFileName"'),
+    );
+    expect(
+      screenOcrSettings,
+      contains('MODELS_FILE = "$screenOcrModelsFileName"'),
+    );
+    expect(screenOcrSettings, contains('optString("directory")'));
+    expect(screenOcrSettings, contains('optJSONArray("scripts")'));
+  });
+
+  test("the native OCR script enum covers every value Dart can write", () {
+    final body = RegExp(r"enum class Script\([^)]*\)\s*\{([\s\S]*?)\n    \}")
+        .firstMatch(screenOcrSettings)
+        ?.group(1);
+    expect(body, isNotNull, reason: "ScreenOcrSettings.Script not found");
+
+    final nativeValues = RegExp(r'"([a-z]+)"')
+        .allMatches(body!)
+        .map((match) => match.group(1))
+        .toSet();
+
+    for (final script in ScreenOcrScript.values) {
+      expect(
+        nativeValues,
+        contains(script.value),
+        reason: "ScreenOcrSettings.Script is missing ${script.value}",
+      );
+    }
+  });
+
+  test("the OCR mode value is shared", () {
+    expect(settings, contains('OCR("ocr")'));
+    expect(FloatingWindowMode.parse("ocr"), FloatingWindowMode.ocr);
   });
 }

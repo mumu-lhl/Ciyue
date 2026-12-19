@@ -1,6 +1,8 @@
 import "dart:async";
 import "dart:io";
 
+import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/services/floating_window_preferences.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:device_info_plus/device_info_plus.dart";
 import "package:material_ui/material_ui.dart";
@@ -22,6 +24,14 @@ Future<Directory> databaseDirectory() {
 }
 
 bool isLargeScreen(BuildContext context) {
+  // The OCR lookup card is a resizable floating card. When the user stretches
+  // it past the tablet breakpoint it must keep the compact word browser
+  // (bottom navigation bar and floating entry actions) instead of switching
+  // to the desktop layout and dropping those controls.
+  if (runningInFloatingWindow &&
+      floatingWindowMode.value == FloatingWindowMode.ocr) {
+    return false;
+  }
   return MediaQuery.of(context).size.width >= 600.0;
 }
 

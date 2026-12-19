@@ -1,0 +1,16 @@
+PaddleOCR
+Copyright (c) 2020-2026 PaddlePaddle Authors
+Licensed under the Apache License, Version 2.0 (see LICENSE in this directory).
+
+PP-OCR ONNX models (all Apache-2.0) are downloaded from the Resource Store
+instead of being packaged in the APK:
+  det.onnx            PP-OCRv6_tiny_det
+  rec.onnx            PP-OCRv6_small_rec, PP-OCRv6_tiny_rec,
+                      cyrillic_PP-OCRv5_mobile_rec, korean_PP-OCRv5_mobile_rec,
+                      devanagari_PP-OCRv5_mobile_rec, latin_PP-OCRv5_mobile_rec
+
+Sources:
+  https://github.com/PaddlePaddle/PaddleOCR
+  https://huggingface.co/PaddlePaddle
+
+The models run on ONNX Runtime (MIT), https://github.com/microsoft/onnxruntime.

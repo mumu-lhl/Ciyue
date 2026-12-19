@@ -9,6 +9,8 @@ import "package:ciyue/services/desktop_selection_atspi.dart";
 import "package:ciyue/services/global_hotkey.dart";
 import "package:ciyue/services/lookup_hotkey.dart";
 import "package:ciyue/services/platform.dart";
+import "package:ciyue/services/screen_ocr.dart";
+import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:ciyue/services/startup.dart";
 import "package:ciyue/services/toast.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -17,11 +19,13 @@ import "package:ciyue/ui/core/app_dropdown.dart";
 import "package:ciyue/ui/core/badges.dart";
 import "package:ciyue/ui/core/settings_group.dart";
 import "package:ciyue/ui/pages/settings/mouse_gesture_selectors.dart";
+import "package:ciyue/ui/pages/settings/ocr_model_import.dart";
 import "package:ciyue/ui/pages/settings/reading_mode_switches.dart";
 import "package:ciyue/utils.dart";
 import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 import "package:flutter_local_notifications/flutter_local_notifications.dart";
+import "package:go_router/go_router.dart";
 import "package:hotkey_manager/hotkey_manager.dart";
 
 /// Whether the selection watcher the lookup bubble needs is available in
@@ -157,6 +161,318 @@ class _FloatingWindowState extends State<FloatingWindow> {
             color: Theme.of(context).colorScheme.outlineVariant,
           ),
           _PopupPositionTile(position: _position, onSelected: _setPosition),
+        ],
+      ],
+    );
+  }
+}
+
+/// Android on-screen OCR: the floating button, its permissions and the
+/// recognition script.
+class ScreenOcrSection extends StatefulWidget {
+  const ScreenOcrSection({super.key});
+
+  @override
+  State<ScreenOcrSection> createState() => _ScreenOcrSectionState();
+}
+
+class _ScreenOcrSectionState extends State<ScreenOcrSection>
+    with WidgetsBindingObserver {
+  final ScreenOcrPreferences _preferences = ScreenOcrPreferences();
+
+  bool _loading = true;
+  bool _enabled = false;
+  bool _overlayGranted = false;
+  bool _accessibilitySupported = false;
+  bool _accessibilityEnabled = false;
+  bool _running = false;
+  ScreenOcrScript _script = ScreenOcrScript.auto;
+  List<ScreenOcrModelSelection> _activeModels = const [];
+  int _operation = 0;
+  Future<void> _enabledWrites = Future.value();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The overlay permission and the accessibility toggle are granted in
+    // system screens outside the app, and their result codes are unreliable,
+    // so both are re-checked whenever the app comes back.
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshPermission());
+    }
+  }
+
+  Future<void> _writeEnabled(bool enabled) {
+    final next = _enabledWrites.then((_) => _preferences.writeEnabled(enabled));
+    _enabledWrites = next.catchError((_) {});
+    return next;
+  }
+
+  Future<void> _load() async {
+    final operation = _operation;
+    final enabled = await _preferences.readEnabled();
+    final script = await _preferences.readScript();
+    final activeModels = await _preferences.readActiveModels();
+    final granted = await ScreenOcr.canDrawOverlays();
+    final accessibilitySupported = await ScreenOcr.isAccessibilitySupported();
+    final accessibilityEnabled = await ScreenOcr.isAccessibilityEnabled();
+    final running = await ScreenOcr.isRunning();
+    if (!mounted || operation != _operation) return;
+    setState(() {
+      _enabled = enabled;
+      _script = script;
+      _activeModels = activeModels;
+      _overlayGranted = granted;
+      _accessibilitySupported = accessibilitySupported;
+      _accessibilityEnabled = accessibilityEnabled;
+      _running = running;
+      _loading = false;
+    });
+    if (enabled && granted && !running) {
+      if (operation != _operation) return;
+      final started = await ScreenOcr.start();
+      if (mounted && operation == _operation && started) {
+        setState(() => _running = true);
+      }
+    }
+  }
+
+  Future<void> _refreshPermission() async {
+    if (_loading) return;
+    final operation = _operation;
+    // The notification can turn the feature off, so re-read the switch as
+    // well as the live state instead of trusting the state kept here.
+    final enabled = await _preferences.readEnabled();
+    final granted = await ScreenOcr.canDrawOverlays();
+    final accessibilityEnabled = await ScreenOcr.isAccessibilityEnabled();
+    final running = await ScreenOcr.isRunning();
+    if (!mounted || operation != _operation) return;
+    setState(() {
+      _enabled = enabled;
+      _overlayGranted = granted;
+      _accessibilityEnabled = accessibilityEnabled;
+      _running = running;
+    });
+    if (enabled && granted && !running) {
+      if (operation != _operation) return;
+      final started = await ScreenOcr.start();
+      if (mounted && operation == _operation && started) {
+        setState(() => _running = true);
+      }
+    }
+  }
+
+  Future<void> _setEnabled(bool enabled) async {
+    final operation = ++_operation;
+    setState(() => _enabled = enabled);
+    await _writeEnabled(enabled);
+    if (!mounted || operation != _operation) return;
+
+    if (!enabled) {
+      await ScreenOcr.stop();
+      if (mounted && operation == _operation) {
+        setState(() => _running = false);
+      }
+      return;
+    }
+
+    // The persistent button is a foreground service, so its notification is
+    // the user's way back to it. Ask once, at the moment the feature is
+    // turned on.
+    await PlatformMethod.flutterLocalNotificationsPlugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.requestNotificationsPermission();
+    if (!mounted || operation != _operation) return;
+
+    final granted = await ScreenOcr.canDrawOverlays();
+    if (!mounted || operation != _operation) return;
+    setState(() => _overlayGranted = granted);
+    if (!granted) {
+      // The service cannot show its button without this permission, so ask
+      // for it immediately instead of failing silently.
+      await ScreenOcr.openOverlaySettings();
+      return;
+    }
+
+    final started = await ScreenOcr.start();
+    if (mounted && operation == _operation) {
+      setState(() => _running = started);
+    }
+  }
+
+  Future<void> _setScript(ScreenOcrScript? script) async {
+    if (script == null) return;
+    setState(() => _script = script);
+    await _preferences.writeScript(script);
+  }
+
+  Future<void> _openModels() async {
+    await context.push("/store?type=ocr_model");
+    final activeModels = await _preferences.readActiveModels();
+    if (!mounted) return;
+    setState(() => _activeModels = activeModels);
+  }
+
+  String _scriptLabel(AppLocalizations locale, ScreenOcrScript script) =>
+      switch (script) {
+        ScreenOcrScript.auto => locale.screenOcrScriptAuto,
+        ScreenOcrScript.latin => locale.screenOcrScriptLatin,
+        ScreenOcrScript.cyrillic => locale.screenOcrScriptCyrillic,
+        ScreenOcrScript.chinese => locale.screenOcrScriptChinese,
+        ScreenOcrScript.japanese => locale.screenOcrScriptJapanese,
+        ScreenOcrScript.korean => locale.screenOcrScriptKorean,
+        ScreenOcrScript.devanagari => locale.screenOcrScriptDevanagari,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.document_scanner_outlined),
+          title: Text(locale.screenOcrSwitchTitle),
+          subtitle: Text(locale.screenOcrSwitchDescription),
+          value: _enabled,
+          onChanged: _loading ? null : _setEnabled,
+        ),
+        if (_enabled) ...[
+          ListTile(
+            leading: Icon(
+              _overlayGranted ? Icons.check_circle : Icons.layers_outlined,
+              color: _overlayGranted ? colors.primary : null,
+            ),
+            title: Text(locale.screenOcrOverlayPermission),
+            subtitle: Text(
+              _overlayGranted
+                  ? locale.screenOcrOverlayGranted
+                  : locale.screenOcrOverlayPermissionDescription,
+            ),
+            trailing: _overlayGranted
+                ? null
+                : TextButton(
+                    onPressed: () => unawaited(ScreenOcr.openOverlaySettings()),
+                    child: Text(locale.screenOcrGrant),
+                  ),
+          ),
+          if (_accessibilitySupported)
+            ListTile(
+              leading: Icon(
+                _accessibilityEnabled
+                    ? Icons.check_circle
+                    : Icons.screen_lock_portrait_outlined,
+                color: _accessibilityEnabled ? colors.primary : null,
+              ),
+              title: Text(locale.screenOcrCaptureAccess),
+              subtitle: Text(
+                _accessibilityEnabled
+                    ? locale.screenOcrCaptureAccessEnabled
+                    : locale.screenOcrCaptureAccessDescription,
+              ),
+              trailing: _accessibilityEnabled
+                  ? null
+                  : TextButton(
+                      onPressed: () =>
+                          unawaited(ScreenOcr.openAccessibilitySettings()),
+                      child: Text(locale.screenOcrCaptureAccessGrant),
+                    ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.translate),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            locale.screenOcrScript,
+                            style: Theme.of(context).textTheme.bodyLarge,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            locale.screenOcrScriptDescription,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                AppDropdown<ScreenOcrScript>(
+                  value: _script,
+                  items: [
+                    for (final script in ScreenOcrScript.values)
+                      DropdownMenuItem(
+                        value: script,
+                        child: Text(_scriptLabel(locale, script)),
+                      ),
+                  ],
+                  onChanged: _setScript,
+                ),
+                if (_enabled && !_running) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _overlayGranted
+                        ? locale.screenOcrStartFailed
+                        : locale.screenOcrPermissionMissing,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.error),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.memory_rounded),
+            title: Text(locale.screenOcrModels),
+            subtitle: Text(
+              _activeModels.isEmpty
+                  ? locale.screenOcrModelMissing
+                  : _activeModels
+                        .map(
+                          (model) =>
+                              model.name.isNotEmpty ? model.name : model.id,
+                        )
+                        .where((name) => name.isNotEmpty)
+                        .join(", "),
+            ),
+            trailing: TextButton(
+              onPressed: () => unawaited(_openModels()),
+              child: Text(locale.screenOcrModelsManage),
+            ),
+            onTap: () => unawaited(_openModels()),
+          ),
+          OcrModelImportTile(
+            onImported: (selection) async {
+              final activeModels = await _preferences.readActiveModels();
+              if (!mounted) return;
+              setState(() => _activeModels = activeModels);
+            },
+          ),
         ],
       ],
     );
@@ -324,6 +640,10 @@ class OtherSettingsPage extends StatelessWidget {
                   ],
                 ],
               ),
+              if (Platform.isAndroid) ...[
+                const SizedBox(height: 16),
+                const SettingsGroupCard(children: [ScreenOcrSection()]),
+              ],
               if (isDesktop()) ...[
                 const SizedBox(height: 16),
                 SettingsSectionLabel(locale.lookupPopupSection),

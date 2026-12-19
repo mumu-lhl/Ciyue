@@ -40,4 +40,19 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">false</item>
     </style>
+
+    <!-- The capture request activity inherits the transparent Holo dialog
+         window, so its AlertDialog would use the Android 4 styling. Point the
+         dialog at the platform Material theme instead: the dialog is the only
+         visible part of this activity, and it should match the system's current
+         palette and typography. -->
+    <style name="Theme.ScreenOcrRequest" parent="@style/Theme.Transparent">
+        <item name="android:alertDialogTheme">@style/Theme.ScreenOcrDialog</item>
+        <!-- The helper only hosts a dialog, so let the system bars show the
+             app behind instead of the window's background. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/floating_window_is_light_theme</item>
+    </style>
+
+    <style name="Theme.ScreenOcrDialog" parent="@android:style/Theme.DeviceDefault.Light.Dialog.Alert" />
 </resources>

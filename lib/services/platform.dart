@@ -14,6 +14,7 @@ import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/utils.dart";
 import "package:ciyue/ui/core/loading_dialog.dart";
 import "package:flutter/services.dart";
+import "package:path/path.dart" as p;
 import "package:flutter_local_notifications/flutter_local_notifications.dart";
 import "package:ciyue/core/providers.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -24,11 +25,13 @@ class _ProcessTextRequest {
   final int id;
   final String text;
   final FloatingWindowMode mode;
+  final Rect? anchor;
 
   const _ProcessTextRequest({
     required this.id,
     required this.text,
     required this.mode,
+    this.anchor,
   });
 
   factory _ProcessTextRequest.fromPlatform(Object? arguments) {
@@ -48,7 +51,18 @@ class _ProcessTextRequest {
       text: text,
       // Older payloads and requests from the main engine have no mode.
       mode: FloatingWindowMode.parse(modeValue is String ? modeValue : null),
+      anchor: _parseAnchor(arguments["anchor"]),
     );
+  }
+
+  /// Android sends the OCR word box as `[left, top, right, bottom]` in
+  /// screenshot pixels. Anything else is ignored rather than failing a lookup.
+  static Rect? _parseAnchor(Object? value) {
+    if (value is! List || value.length != 4) return null;
+    final numbers = value.whereType<num>().map((number) => number.toDouble());
+    if (numbers.length != 4) return null;
+    final box = numbers.toList(growable: false);
+    return Rect.fromLTRB(box[0], box[1], box[2], box[3]);
   }
 }
 
@@ -125,17 +139,11 @@ void navigateToProcessText(
   String text, {
   int? requestId,
   FloatingWindowMode? mode,
+  Rect? anchor,
 }) {
   final normalizedText = text.trim();
   if (normalizedText.isEmpty) {
     return;
-  }
-
-  // Android sends the current mode with every lookup, including the pending
-  // one consumed during a cold start. The settings page lives in the main
-  // engine, so this is how the floating engine learns about a mode change.
-  if (mode != null) {
-    floatingWindowMode.value = mode;
   }
 
   if (requestId != null) {
@@ -144,6 +152,20 @@ void navigateToProcessText(
       return;
     }
     _lastNavigatedProcessTextRequestId = requestId;
+  }
+
+  // Android sends the current mode with every lookup, including the pending
+  // one consumed during a cold start. The settings page lives in the main
+  // engine, so this is how the floating engine learns about a mode change.
+  if (mode != null) {
+    floatingWindowMode.value = mode;
+  }
+  // A normal lookup has no OCR word to anchor to, so a stale box must not
+  // place the next card.
+  if (mode == FloatingWindowMode.ocr) {
+    floatingWindowAnchor.value = anchor;
+  } else if (mode != null) {
+    floatingWindowAnchor.value = null;
   }
 
   searchWordFromProcessText = normalizedText;
@@ -162,6 +184,7 @@ void navigateToProcessText(
 
 class PlatformMethod {
   static void Function()? onHunspellDirectoryImported;
+  static void Function(String path)? onOcrModelDirectoryImported;
 
   static Future<void> createFile(String content) async {
     await _platform.invokeMethod("createFile", content);
@@ -169,6 +192,12 @@ class PlatformMethod {
 
   static Future<void> getDirectory() async {
     await _platform.invokeMethod("getDirectory");
+  }
+
+  /// Android: picks a folder and copies it into the app's storage before
+  /// returning, so Dart can import the model files directly.
+  static Future<void> openOcrModelDirectory() async {
+    await _platform.invokeMethod("openOcrModelDirectory");
   }
 
   static void initHandler() {
@@ -188,6 +217,7 @@ class PlatformMethod {
               request.text,
               requestId: request.id,
               mode: request.mode,
+              anchor: request.anchor,
             );
             await _acknowledgeProcessText(request);
           } catch (error, stackTrace) {
@@ -245,6 +275,22 @@ class PlatformMethod {
             }
           }
           onHunspellDirectoryImported?.call();
+          break;
+
+        case "inputOcrModelDirectory":
+          final path = call.arguments as String;
+          final ocrContext = navigatorKey.currentContext;
+          if (ocrContext != null && ocrContext.mounted) {
+            closeLoadingDialog(ocrContext);
+          }
+          final ocrHandler = onOcrModelDirectoryImported;
+          if (ocrHandler != null) {
+            ocrHandler(path);
+          } else {
+            // The import tile may already be disposed; do not leave the
+            // native copy behind in ocr_model_import.
+            unawaited(_deleteOcrModelImportStaging(path));
+          }
           break;
 
         case "inputAudioDirectory":
@@ -322,6 +368,16 @@ class PlatformMethod {
     unawaited(_consumePendingProcessText());
   }
 
+  static Future<void> _deleteOcrModelImportStaging(String path) async {
+    final directory = Directory(path);
+    if (p.basename(directory.parent.path) != "ocr_model_import") return;
+    try {
+      if (await directory.parent.exists()) {
+        await directory.parent.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
+
   static Future<void> _consumePendingProcessText() async {
     try {
       final pending = await _platform.invokeMethod<Object?>(
@@ -340,6 +396,7 @@ class PlatformMethod {
         request.text,
         requestId: request.id,
         mode: request.mode,
+        anchor: request.anchor,
       );
       await _acknowledgeProcessText(request);
     } catch (error, stackTrace) {

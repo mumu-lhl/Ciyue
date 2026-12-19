@@ -1,5 +1,7 @@
+import "dart:convert";
 import "dart:io";
 
+import "package:ciyue/models/store.dart";
 import "package:ciyue/services/personal_dictionary_service.dart";
 import "package:ciyue/services/storage_usage.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -19,6 +21,7 @@ void main() {
   late Directory documentsDir;
   late Directory databaseDir;
   late Directory dictionariesDir;
+  late int ocrModelsBytes;
 
   StorageUsageService service({
     String? dictionariesPath,
@@ -64,6 +67,23 @@ void main() {
     await _writeFile(p.join(cacheDir.path, "some_other.bin"), 40);
     await _writeFile(p.join(cacheDir.path, "webview_data", "x"), 60);
     await _writeFile(p.join(supportDir.path, "audios", "pack.mp3"), 500);
+    await _writeFile(
+      p.join(supportDir.path, "store", "ocr_models", "model_a", "det.onnx"),
+      400,
+    );
+    final manifest = File(
+      p.join(
+        supportDir.path,
+        "store",
+        "ocr_models",
+        "model_a",
+        ocrModelManifestFileName,
+      ),
+    );
+    await manifest.writeAsString(
+      jsonEncode({"local": true, "id": "a", "name": "Local OCR"}),
+    );
+    ocrModelsBytes = 400 + await manifest.length();
     await _writeFile(p.join(documentsDir.path, "chat_images", "img.jpg"), 80);
     // Main database: sqlite + wal (no shm file on disk).
     await _writeFile(p.join(databaseDir.path, "dictionary_list.sqlite"), 700);
@@ -97,6 +117,7 @@ void main() {
       final usages = await service().measure();
       expect(usages.map((u) => u.kind), [
         StorageCategoryKind.dictionaries,
+        StorageCategoryKind.ocrModels,
         StorageCategoryKind.fullTextIndex,
         StorageCategoryKind.dictionaryIndexCache,
         StorageCategoryKind.pronunciationCache,
@@ -106,6 +127,7 @@ void main() {
         StorageCategoryKind.chatImages,
       ]);
       expect(bytesOf(usages, StorageCategoryKind.dictionaries), 300);
+      expect(bytesOf(usages, StorageCategoryKind.ocrModels), ocrModelsBytes);
       expect(bytesOf(usages, StorageCategoryKind.fullTextIndex), 115);
       expect(bytesOf(usages, StorageCategoryKind.dictionaryIndexCache), 250);
       expect(bytesOf(usages, StorageCategoryKind.pronunciationCache), 1000);
@@ -178,6 +200,50 @@ void main() {
       for (final usage in usages) {
         expect(usage.bytes, 0, reason: "${usage.kind} should be 0");
       }
+    });
+  });
+
+  group("measureOcrModels", () {
+    test(
+      "reports each installed model with its manifest name and size",
+      () async {
+        final estimates = await service().measureOcrModels();
+        expect(estimates, hasLength(1));
+        expect(estimates.single.name, "Local OCR");
+        expect(estimates.single.bytes, ocrModelsBytes);
+        expect(estimates.single.bytes, greaterThan(0));
+      },
+    );
+
+    test("returns empty when the OCR model directory is missing", () async {
+      final empty = StorageUsageService(
+        cacheDirectory: () async => cacheDir,
+        supportDirectory: () async =>
+            Directory(p.join(tempRoot.path, "no-support")),
+        documentsDirectory: () async => documentsDir,
+        databaseDir: () async => databaseDir,
+        dictionariesDirectoryPath: () async => dictionariesDir.path,
+      );
+      expect(await empty.measureOcrModels(), isEmpty);
+    });
+
+    test("uses the catalog name when an old model has no manifest", () async {
+      await _writeFile(
+        p.join(
+          supportDir.path,
+          "store",
+          "ocr_models",
+          "ppocr-v6-small",
+          "rec.onnx",
+        ),
+        10,
+      );
+      final estimates = await service().measureOcrModels();
+      final catalogNamed = estimates.where(
+        (estimate) => estimate.name == "PP-OCRv6 Small",
+      );
+      expect(catalogNamed, hasLength(1));
+      expect(catalogNamed.single.bytes, 10);
     });
   });
 

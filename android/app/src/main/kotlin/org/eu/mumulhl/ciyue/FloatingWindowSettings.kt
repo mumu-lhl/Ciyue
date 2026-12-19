@@ -31,6 +31,13 @@ object FloatingWindowSettings {
     enum class Mode(val value: String) {
         TRANSPARENT("transparent"),
         HALF("half"),
+
+        /**
+         * The on-screen OCR lookup: a full-screen transparent window whose
+         * Dart shell makes the card draggable and resizable. Never persisted;
+         * it only travels with a lookup intent.
+         */
+        OCR("ocr"),
         OFF("off");
 
         companion object {

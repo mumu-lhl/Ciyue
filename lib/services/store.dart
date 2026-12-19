@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:convert";
 import "dart:io";
 
 import "package:archive/archive_io.dart";
@@ -13,12 +14,15 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/audio.dart";
 import "package:ciyue/services/hunspell.dart";
 import "package:ciyue/services/mdd_reader_pool.dart";
+import "package:ciyue/services/ocr_model_catalog.dart";
+import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:ciyue/viewModels/audio.dart";
 import "package:dict_reader/dict_reader.dart";
 import "package:dio/dio.dart";
 import "package:drift/drift.dart";
 import "package:path/path.dart" as p;
 import "package:path_provider/path_provider.dart";
+import "package:yaml/yaml.dart";
 
 typedef StoreDownloadProgressCallback = void Function(
   int receivedBytes,
@@ -128,6 +132,62 @@ class StoreResolvedDownload {
   });
 }
 
+/// Why a locally picked OCR model package could not be imported. The UI maps
+/// each case to its own localized explanation.
+enum OcrModelImportFailure {
+  noRecognitionModel,
+  noInferenceYaml,
+  noCharacters,
+  noDetector,
+}
+
+class OcrModelImportException implements Exception {
+  const OcrModelImportException(this.failure);
+
+  final OcrModelImportFailure failure;
+
+  @override
+  String toString() => "OcrModelImportException(${failure.name})";
+}
+
+class _OcrModelPackage {
+  const _OcrModelPackage({
+    required this.detection,
+    required this.recognition,
+    required this.inferenceYaml,
+    required this.characters,
+  });
+
+  final File detection;
+  final File recognition;
+  final File inferenceYaml;
+  final List<String> characters;
+}
+
+class _OcrModelManifest {
+  const _OcrModelManifest({
+    required this.local,
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.author,
+    required this.license,
+    required this.sourceUrl,
+    required this.languages,
+    required this.scripts,
+  });
+
+  final bool local;
+  final String id;
+  final String name;
+  final String description;
+  final String author;
+  final String license;
+  final String sourceUrl;
+  final List<String> languages;
+  final List<String> scripts;
+}
+
 class _CachedResponse {
   final dynamic data;
   final String? etag;
@@ -151,16 +211,18 @@ class StoreCatalogFetchResult {
   final List<StoreItemEntry> entries;
   final List<StoreCatalogFailure> failures;
   final int enabledSourceCount;
+  final int remoteEntryCount;
 
   const StoreCatalogFetchResult({
     required this.entries,
     required this.failures,
     required this.enabledSourceCount,
+    required this.remoteEntryCount,
   });
 
   bool get allFailed =>
       enabledSourceCount > 0 &&
-      entries.isEmpty &&
+      remoteEntryCount == 0 &&
       failures.length == enabledSourceCount;
 }
 
@@ -212,11 +274,20 @@ class StoreService {
     final enabledSources = (sources ?? settings.storeCatalogSources)
         .where((s) => s.enabled)
         .toList(growable: false);
+
+    // OCR models are app-provided so the category exists before (and without)
+    // a network round-trip to a catalog. Remote entries with the same id are
+    // ignored below, which lets the official catalog adopt them later.
+    final builtInEntries = [
+      for (final item in builtInOcrModels())
+        StoreItemEntry(source: StoreCatalogSource.official(), item: item),
+    ];
     if (enabledSources.isEmpty) {
-      return const StoreCatalogFetchResult(
-        entries: [],
-        failures: [],
-        enabledSourceCount: 0,
+      return StoreCatalogFetchResult(
+        entries: builtInEntries,
+        failures: const [],
+        enabledSourceCount: builtInEntries.isEmpty ? 0 : 1,
+        remoteEntryCount: 0,
       );
     }
 
@@ -236,18 +307,21 @@ class StoreService {
       }),
     );
 
-    final entries = <StoreItemEntry>[];
+    final entries = <StoreItemEntry>[...builtInEntries];
+    final seenKeys = builtInEntries.map((entry) => entry.storageKey).toSet();
     final failures = <StoreCatalogFailure>[];
+    var remoteEntryCount = 0;
     for (final result in perSourceResults) {
       if (result.catalog != null) {
         for (final item in result.catalog!.items) {
-          entries.add(
-            StoreItemEntry(
-              source: result.source,
-              item: item,
-              catalogName: result.catalog!.name,
-            ),
+          final entry = StoreItemEntry(
+            source: result.source,
+            item: item,
+            catalogName: result.catalog!.name,
           );
+          if (!seenKeys.add(entry.storageKey)) continue;
+          entries.add(entry);
+          remoteEntryCount++;
         }
       } else if (result.error != null) {
         failures.add(
@@ -260,6 +334,7 @@ class StoreService {
       entries: entries,
       failures: failures,
       enabledSourceCount: enabledSources.length,
+      remoteEntryCount: remoteEntryCount,
     );
   }
 
@@ -504,9 +579,22 @@ class StoreService {
       StoreItemType.dictionary => "dictionaries",
       StoreItemType.hunspell => "hunspell",
       StoreItemType.audio => "audio",
+      StoreItemType.ocrModel => "ocr_models",
     };
     final dirName = _safeStorageDirName(storageKey ?? item.id);
     return Directory(p.join(supportDir.path, "store", category, dirName));
+  }
+
+  Future<Directory> _ocrModelDirectory(String storageKey) async {
+    final supportDir = await getApplicationSupportDirectory();
+    return Directory(
+      p.join(
+        supportDir.path,
+        "store",
+        "ocr_models",
+        _safeStorageDirName(storageKey),
+      ),
+    );
   }
 
   Future<StoreInstalledItem> downloadAndInstall(
@@ -532,6 +620,25 @@ class StoreService {
     try {
       final downloadedFiles = <File>[];
       final totalFiles = resolved.files.length;
+      // Multi-file packages have no size in the catalog. Ask for each file's
+      // size first so progress reflects the whole package instead of an
+      // arbitrary per-file slice.
+      final fileTotals = List<int>.filled(totalFiles, 0);
+      if (totalFiles > 1) {
+        await Future.wait([
+          for (var i = 0; i < totalFiles; i++)
+            _fetchDownloadSize(
+              applyStoreMirror(resolved.files[i].url),
+              cancelToken,
+            ).then((size) {
+              if (size != null) fileTotals[i] = size;
+            }),
+        ]);
+      }
+      final hasPackageSize =
+          totalFiles > 1 && fileTotals.every((size) => size > 0);
+      final packageTotal = fileTotals.fold<int>(0, (sum, size) => sum + size);
+      var completedBytes = 0;
 
       for (var i = 0; i < totalFiles; i++) {
         final spec = resolved.files[i];
@@ -548,13 +655,11 @@ class StoreService {
             if (onProgress == null) return;
             if (totalFiles == 1) {
               onProgress(received, total);
-            } else if (total > 0) {
-              final perFileSlice = 100000;
-              final overallReceived =
-                  (i * perFileSlice) + ((received * perFileSlice) ~/ total);
-              onProgress(overallReceived, totalFiles * perFileSlice);
             } else {
-              onProgress(i, totalFiles);
+              onProgress(
+                completedBytes + received,
+                hasPackageSize ? packageTotal : 0,
+              );
             }
           },
         );
@@ -580,6 +685,7 @@ class StoreService {
           }
         }
         downloadedFiles.add(destFile);
+        completedBytes += await destFile.length();
       }
 
       // Close active readers before replacing files on disk when updating.
@@ -591,27 +697,28 @@ class StoreService {
         item,
         storageKey: effectiveId,
       );
-      if (await targetDir.exists()) {
-        await targetDir.delete(recursive: true);
-      }
-      await targetDir.create(recursive: true);
-
-      if (item.extract) {
-        for (final file in downloadedFiles) {
-          await _extractZipSafely(file, targetDir);
-        }
+      final List<int> newTargetIds;
+      if (item.type == StoreItemType.ocrModel) {
+        // Validate and prepare the replacement in staging before touching the
+        // working installation, so a bad package cannot delete a good model.
+        final prepared = Directory(p.join(tmpDir.path, "prepared"));
+        await prepared.create(recursive: true);
+        await _populateInstallDirectory(item, downloadedFiles, prepared);
+        await _registerOcrModel(item, prepared, existingTargetIds);
+        await _replaceInstallDirectory(prepared, targetDir);
+        newTargetIds = const [];
       } else {
-        for (final file in downloadedFiles) {
-          final dest = File(p.join(targetDir.path, p.basename(file.path)));
-          await file.copy(dest.path);
+        if (await targetDir.exists()) {
+          await targetDir.delete(recursive: true);
         }
+        await targetDir.create(recursive: true);
+        await _populateInstallDirectory(item, downloadedFiles, targetDir);
+        newTargetIds = await _registerInstalledFiles(
+          item,
+          targetDir,
+          existingTargetIds,
+        );
       }
-
-      final newTargetIds = await _registerInstalledFiles(
-        item,
-        targetDir,
-        existingTargetIds,
-      );
 
       final now = DateTime.now();
       await storeInstalledItemDao.upsert(
@@ -633,6 +740,91 @@ class StoreService {
           await tmpDir.delete(recursive: true);
         } catch (_) {}
       }
+    }
+  }
+
+  Future<void> _populateInstallDirectory(
+    StoreItem item,
+    List<File> downloadedFiles,
+    Directory targetDir,
+  ) async {
+    if (item.extract) {
+      for (final file in downloadedFiles) {
+        await _extractZipSafely(file, targetDir);
+      }
+    } else {
+      for (final file in downloadedFiles) {
+        final dest = File(p.join(targetDir.path, p.basename(file.path)));
+        await file.copy(dest.path);
+      }
+    }
+  }
+
+  Future<void> _replaceInstallDirectory(
+    Directory prepared,
+    Directory target,
+  ) async {
+    await target.parent.create(recursive: true);
+    Directory? backup;
+    if (await target.exists()) {
+      backup = Directory(
+        "${target.path}.old_${DateTime.now().microsecondsSinceEpoch}",
+      );
+      await target.rename(backup.path);
+    }
+    try {
+      await prepared.rename(target.path);
+    } catch (_) {
+      if (backup != null && await backup.exists()) {
+        try {
+          if (await target.exists()) {
+            await target.delete(recursive: true);
+          }
+          await backup.rename(target.path);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+    if (backup != null && await backup.exists()) {
+      try {
+        await backup.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  /// Returns the size of [url] when the server reports it, so multi-file
+  /// downloads can show a real package total. Missing or failed HEAD requests
+  /// are ignored and progress falls back to received bytes only; a user
+  /// cancellation still propagates.
+  Future<int?> _fetchDownloadSize(String url, CancelToken cancelToken) async {
+    try {
+      final response = await AppHttp.dio.head(
+        url,
+        cancelToken: cancelToken,
+        options: Options(
+          headers: {
+            "accept-encoding": "identity",
+            // Some hosts (Hugging Face's YAML files among them) answer HEAD
+            // without a length unless a range is requested; the total then
+            // arrives in Content-Range.
+            "range": "bytes=0-0",
+          },
+        ),
+      );
+      final contentRange = response.headers.value("content-range");
+      if (contentRange != null) {
+        final total = int.tryParse(contentRange.split("/").last);
+        if (total != null && total > 0) return total;
+      }
+      final length = int.tryParse(
+        response.headers.value(Headers.contentLengthHeader) ?? "",
+      );
+      return length != null && length > 0 ? length : null;
+    } on DioException catch (error) {
+      if (CancelToken.isCancel(error)) rethrow;
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -679,6 +871,8 @@ class StoreService {
             await closeMddReader(existingAudio.path);
           }
         }
+      case StoreItemType.ocrModel:
+        break;
     }
   }
 
@@ -694,6 +888,8 @@ class StoreService {
         return _registerHunspell(targetDir, existingTargetIds);
       case StoreItemType.audio:
         return _registerAudioPacks(item, targetDir, existingTargetIds);
+      case StoreItemType.ocrModel:
+        return _registerOcrModel(item, targetDir, existingTargetIds);
     }
   }
 
@@ -821,6 +1017,502 @@ class StoreService {
     return registeredIds;
   }
 
+  Future<List<int>> _registerOcrModel(
+    StoreItem item,
+    Directory targetDir,
+    List<int> existingTargetIds,
+  ) async {
+    if (item.scripts.isEmpty) {
+      throw const FormatException(
+        "OCR model package has no supported writing systems",
+      );
+    }
+    final files = await targetDir
+        .list(recursive: true)
+        .where((entity) => entity is File)
+        .cast<File>()
+        .toList();
+    files.sort((a, b) => a.path.compareTo(b.path));
+    final onnxFiles = files
+        .where((file) => p.extension(file.path).toLowerCase() == ".onnx")
+        .toList();
+    final rootDetectorPath = p.join(targetDir.path, "det.onnx");
+    final detectorCandidates = onnxFiles
+        .where((file) => p.basename(file.path).toLowerCase() == "det.onnx")
+        .toList();
+    if (detectorCandidates.isEmpty) {
+      throw FileSystemException(
+        "OCR model package must contain det.onnx and a recognition .onnx",
+        targetDir.path,
+      );
+    }
+    final detection = detectorCandidates.firstWhere(
+      (file) => p.equals(file.path, rootDetectorPath),
+      orElse: () => detectorCandidates.first,
+    );
+    final recognition = await _pickRecognitionFile(
+      onnxFiles
+          .where(
+            (file) =>
+                !p.equals(file.path, detection.path) &&
+                p.basename(file.path).toLowerCase() != "det.onnx",
+          )
+          .toList(),
+    );
+    if (recognition == null) {
+      throw FileSystemException(
+        "OCR model package must contain det.onnx and a recognition .onnx",
+        targetDir.path,
+      );
+    }
+
+    File? inferenceYaml;
+    var characters = const <String>[];
+    final yamlFiles = files.where((file) {
+      final extension = p.extension(file.path).toLowerCase();
+      return extension == ".yml" || extension == ".yaml";
+    }).toList();
+    for (final candidate in yamlFiles) {
+      try {
+        final parsed = _ocrCharactersFromInferenceYaml(
+          await candidate.readAsString(),
+        );
+        if (parsed.isEmpty) continue;
+        inferenceYaml = candidate;
+        characters = parsed;
+        break;
+      } catch (_) {
+        continue;
+      }
+    }
+    if (yamlFiles.isEmpty) {
+      throw FileSystemException(
+        "OCR model package is missing its inference YAML",
+        targetDir.path,
+      );
+    }
+    if (inferenceYaml == null) {
+      throw const FormatException(
+        "OCR model inference YAML has no character dictionary",
+      );
+    }
+
+    // The native engine opens fixed root filenames, so normalize packages
+    // whose files are nested or use a different recognition name.
+    await _moveOcrModelFileToRoot(detection, File(rootDetectorPath));
+    await _moveOcrModelFileToRoot(
+      recognition,
+      File(p.join(targetDir.path, "rec.onnx")),
+    );
+    // The native decoder indexes this list directly, and PaddleOCR appends a
+    // blank entry for the CTC blank token.
+    await File(p.join(targetDir.path, "keys.txt"))
+        .writeAsString("${characters.join("\n")}\n \n");
+    await _writeOcrModelManifest(
+      File(p.join(targetDir.path, ocrModelManifestFileName)),
+      _OcrModelManifest(
+        local: false,
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        author: item.author,
+        license: item.license,
+        sourceUrl: item.sourceUrl,
+        languages: item.languages,
+        scripts: item.scripts,
+      ),
+    );
+    return const [];
+  }
+
+  Future<void> _moveOcrModelFileToRoot(File source, File destination) async {
+    if (p.equals(p.normalize(source.path), p.normalize(destination.path))) {
+      return;
+    }
+    if (await destination.exists()) {
+      await destination.delete();
+    }
+    try {
+      await source.rename(destination.path);
+    } on FileSystemException {
+      await source.copy(destination.path);
+      await source.delete();
+    }
+  }
+
+  static List<String> _ocrCharactersFromInferenceYaml(String content) {
+    final document = loadYaml(content);
+    if (document is! Map) return const [];
+    final postProcess = document["PostProcess"];
+    if (postProcess is! Map) return const [];
+    final characters = postProcess["character_dict"];
+    if (characters is! List) return const [];
+    return characters
+        .map((character) => character?.toString() ?? "")
+        .toList(growable: false);
+  }
+
+  /// Installs an OCR model from a directory the user picked (a plain folder or
+  /// a copy made by the Android folder picker).
+  Future<StoreInstalledItem> importLocalOcrModelDirectory(
+    Directory sourceDirectory, {
+    required String name,
+    required List<String> scripts,
+  }) async {
+    final files = await sourceDirectory
+        .list(recursive: true, followLinks: false)
+        .where((entity) => entity is File)
+        .cast<File>()
+        .toList();
+    return _installLocalOcrModel(files, name: name, scripts: scripts);
+  }
+
+  /// Installs an OCR model from individual files (one ZIP package or the raw
+  /// `det.onnx` / recognition `.onnx` / inference YAML).
+  Future<StoreInstalledItem> importLocalOcrModelFiles(
+    List<File> sourceFiles, {
+    required String name,
+    required List<String> scripts,
+  }) async {
+    final supportDir = await getApplicationSupportDirectory();
+    final staging = Directory(
+      p.join(
+        supportDir.path,
+        "store",
+        ".tmp",
+        "ocr_import_${DateTime.now().microsecondsSinceEpoch}",
+      ),
+    );
+    await staging.create(recursive: true);
+    try {
+      if (sourceFiles.length == 1 &&
+          p.extension(sourceFiles.single.path).toLowerCase() == ".zip") {
+        await _extractZipSafely(sourceFiles.single, staging);
+      } else {
+        for (var i = 0; i < sourceFiles.length; i++) {
+          final file = sourceFiles[i];
+          var filename = p.basename(file.path);
+          if (filename.isEmpty) filename = "file_$i";
+          final destination = File(p.join(staging.path, filename));
+          // Files picked from different folders can share a name; keep both
+          // rather than overwriting one with the other.
+          final finalDestination = await destination.exists()
+              ? File(p.join(staging.path, "${i}_$filename"))
+              : destination;
+          await file.copy(finalDestination.path);
+        }
+      }
+      final files = await staging
+          .list(recursive: true, followLinks: false)
+          .where((entity) => entity is File)
+          .cast<File>()
+          .toList();
+      return await _installLocalOcrModel(files, name: name, scripts: scripts);
+    } finally {
+      if (await staging.exists()) {
+        try {
+          await staging.delete(recursive: true);
+        } catch (_) {}
+      }
+    }
+  }
+
+  /// Local imports that are not part of the catalog, reconstructed from the
+  /// manifest each install writes. Used to keep them visible in the Store.
+  Future<List<StoreItemEntry>> localOcrModelEntries() async {
+    final rows = await storeInstalledItemDao.all();
+    final entries = <StoreItemEntry>[];
+    for (final row in rows) {
+      if (StoreItemType.tryParse(row.type) != StoreItemType.ocrModel) continue;
+      final manifest = await _readOcrModelManifest(
+        File(p.join(row.installDir, ocrModelManifestFileName)),
+      );
+      if (manifest == null || !manifest.local) continue;
+      final item = StoreItem(
+        id: manifest.id,
+        type: StoreItemType.ocrModel,
+        name: manifest.name,
+        description: manifest.description,
+        author: manifest.author,
+        license: manifest.license,
+        sourceUrl: manifest.sourceUrl,
+        languages: manifest.languages,
+        format: StoreItemFormat.ppocr,
+        extract: false,
+        source: const StoreSourceConfig(type: StoreSourceType.direct),
+        scripts: manifest.scripts,
+      );
+      entries.add(
+        StoreItemEntry(
+          source: const StoreCatalogSource(
+            id: localStoreSourceId,
+            name: "Local",
+            url: "local",
+          ),
+          item: item,
+        ),
+      );
+    }
+    return entries;
+  }
+
+  /// Total on-disk size of an installed item. Used by the Store cards and the
+  /// storage page so both report the same number.
+  Future<int> installedItemSize(StoreInstalledItem installed) async {
+    final dir = Directory(installed.installDir);
+    if (!await dir.exists()) return 0;
+    var total = 0;
+    try {
+      await for (final entity in dir.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is File) total += await entity.length();
+      }
+    } catch (_) {
+      return total;
+    }
+    return total;
+  }
+
+  Future<StoreInstalledItem> _installLocalOcrModel(
+    List<File> sourceFiles, {
+    required String name,
+    required List<String> scripts,
+  }) async {
+    if (scripts.isEmpty) {
+      throw const FormatException(
+        "OCR model package has no supported writing systems",
+      );
+    }
+    final package = await _selectOcrModelPackage(sourceFiles);
+    final safeName = _safeStorageDirName(name).toLowerCase();
+    final localId =
+        "ocr_${safeName.isEmpty ? "model" : safeName}_"
+        "${DateTime.now().microsecondsSinceEpoch}";
+    final storageKey = "$localStoreSourceId::$localId";
+    final targetDir = await _ocrModelDirectory(storageKey);
+    await targetDir.create(recursive: true);
+
+    try {
+      await package.detection.copy(p.join(targetDir.path, "det.onnx"));
+      await package.recognition.copy(p.join(targetDir.path, "rec.onnx"));
+      await package.inferenceYaml.copy(p.join(targetDir.path, "inference.yml"));
+      await File(p.join(targetDir.path, "keys.txt"))
+          .writeAsString("${package.characters.join("\n")}\n \n");
+      await _writeOcrModelManifest(
+        File(p.join(targetDir.path, ocrModelManifestFileName)),
+        _OcrModelManifest(
+          local: true,
+          id: localId,
+          name: name,
+          description: "",
+          author: "Local",
+          license: "Unknown",
+          sourceUrl: "",
+          languages: const [],
+          scripts: scripts,
+        ),
+      );
+      await storeInstalledItemDao.upsert(
+        StoreInstalledItemsCompanion(
+          itemId: Value(storageKey),
+          type: Value(StoreItemType.ocrModel.name),
+          format: Value(StoreItemFormat.ppocr.name),
+          installDir: Value(targetDir.path),
+          installedAt: Value(DateTime.now()),
+          targetIds: const Value(""),
+        ),
+      );
+      return (await storeInstalledItemDao.getById(storageKey))!;
+    } catch (_) {
+      if (await targetDir.exists()) {
+        try {
+          await targetDir.delete(recursive: true);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  Future<_OcrModelPackage> _selectOcrModelPackage(List<File> files) async {
+    final sortedFiles = [...files]..sort((a, b) => a.path.compareTo(b.path));
+    final onnxFiles = sortedFiles
+        .where((file) => p.extension(file.path).toLowerCase() == ".onnx")
+        .toList();
+    if (onnxFiles.isEmpty) {
+      throw const OcrModelImportException(
+        OcrModelImportFailure.noRecognitionModel,
+      );
+    }
+
+    File? inferenceYaml;
+    var characters = const <String>[];
+    final yamlFiles = sortedFiles.where((file) {
+      final extension = p.extension(file.path).toLowerCase();
+      return extension == ".yml" || extension == ".yaml";
+    }).toList();
+    for (final candidate in yamlFiles) {
+      try {
+        final parsed = _ocrCharactersFromInferenceYaml(
+          await candidate.readAsString(),
+        );
+        if (parsed.isEmpty) continue;
+        inferenceYaml = candidate;
+        characters = parsed;
+        break;
+      } catch (_) {
+        continue;
+      }
+    }
+    if (inferenceYaml == null) {
+      throw OcrModelImportException(
+        yamlFiles.isEmpty
+            ? OcrModelImportFailure.noInferenceYaml
+            : OcrModelImportFailure.noCharacters,
+      );
+    }
+
+    final explicitDetection = onnxFiles
+        .where((file) => p.basename(file.path).toLowerCase() == "det.onnx")
+        .firstOrNull;
+    final recognitionCandidates = onnxFiles
+        .where((file) => file.path != explicitDetection?.path)
+        .toList();
+    final siblings = recognitionCandidates
+        .where((file) => p.equals(file.parent.path, inferenceYaml!.parent.path))
+        .toList();
+    final recognition = await _pickRecognitionFile(
+      siblings.isNotEmpty ? siblings : recognitionCandidates,
+    );
+    if (recognition == null) {
+      throw const OcrModelImportException(
+        OcrModelImportFailure.noRecognitionModel,
+      );
+    }
+
+    File? detection = explicitDetection;
+    if (detection == null) {
+      final candidates = onnxFiles
+          .where((file) => file.path != recognition.path)
+          .toList();
+      detection = _pickDetectionFile(candidates);
+    }
+    detection ??= await _findInstalledDetector();
+    if (detection == null) {
+      throw const OcrModelImportException(OcrModelImportFailure.noDetector);
+    }
+
+    return _OcrModelPackage(
+      detection: detection,
+      recognition: recognition,
+      inferenceYaml: inferenceYaml,
+      characters: characters,
+    );
+  }
+
+  Future<File?> _pickRecognitionFile(List<File> candidates) async {
+    if (candidates.isEmpty) return null;
+    for (final name in const ["rec.onnx", "inference.onnx"]) {
+      final match = candidates
+          .where((file) => p.basename(file.path).toLowerCase() == name)
+          .firstOrNull;
+      if (match != null) return match;
+    }
+    final named = candidates
+        .where((file) => p.basename(file.path).toLowerCase().contains("rec"))
+        .firstOrNull;
+    if (named != null) return named;
+    // With no naming hint, the recognition model is normally the larger of
+    // the remaining ONNX files.
+    File? largest;
+    var largestSize = -1;
+    for (final file in candidates) {
+      final size = await file.length();
+      if (size > largestSize) {
+        largest = file;
+        largestSize = size;
+      }
+    }
+    return largest;
+  }
+
+  File? _pickDetectionFile(List<File> candidates) {
+    if (candidates.isEmpty) return null;
+    final named = candidates
+        .where((file) => p.basename(file.path).toLowerCase() == "det.onnx")
+        .firstOrNull;
+    if (named != null) return named;
+    return candidates
+        .where((file) => p.basename(file.path).toLowerCase().contains("det"))
+        .firstOrNull;
+  }
+
+  /// Reuses the shared detector from an already installed model when the
+  /// user only selected a recognition model and its YAML. The detector is
+  /// language-independent, so this avoids requiring the same file twice.
+  Future<File?> _findInstalledDetector() async {
+    final supportDir = await getApplicationSupportDirectory();
+    final root = Directory(p.join(supportDir.path, "store", "ocr_models"));
+    if (!await root.exists()) return null;
+    await for (final entity in root.list(followLinks: false)) {
+      if (entity is! Directory) continue;
+      final detector = File(p.join(entity.path, "det.onnx"));
+      if (await detector.exists()) return detector;
+    }
+    return null;
+  }
+
+  Future<void> _writeOcrModelManifest(
+    File file,
+    _OcrModelManifest manifest,
+  ) async {
+    await file.writeAsString(
+      jsonEncode({
+        "local": manifest.local,
+        "id": manifest.id,
+        "name": manifest.name,
+        "description": manifest.description,
+        "author": manifest.author,
+        "license": manifest.license,
+        "sourceUrl": manifest.sourceUrl,
+        "languages": manifest.languages,
+        "scripts": manifest.scripts,
+      }),
+    );
+  }
+
+  Future<_OcrModelManifest?> _readOcrModelManifest(File file) async {
+    if (!await file.exists()) return null;
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map) return null;
+      List<String> strings(Object? value) => value is List
+          ? value
+                .whereType<Object>()
+                .map((entry) => entry.toString())
+                .where((entry) => entry.isNotEmpty)
+                .toList(growable: false)
+          : const [];
+      final id = decoded["id"]?.toString().trim() ?? "";
+      final name = decoded["name"]?.toString().trim() ?? "";
+      if (id.isEmpty || name.isEmpty) return null;
+      return _OcrModelManifest(
+        local: decoded["local"] == true,
+        id: id,
+        name: name,
+        description: decoded["description"]?.toString() ?? "",
+        author: decoded["author"]?.toString() ?? "",
+        license: decoded["license"]?.toString() ?? "",
+        sourceUrl: decoded["sourceUrl"]?.toString() ?? "",
+        languages: strings(decoded["languages"]),
+        scripts: strings(decoded["scripts"]),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<List<int>> _registerAudioPacks(
     StoreItem item,
     Directory targetDir,
@@ -930,6 +1622,10 @@ class StoreService {
           await mddAudioResourceDao.remove(id);
         }
         await AudioModel.instance?.init();
+      case StoreItemType.ocrModel:
+        await ScreenOcrPreferences().clearActiveModelIfDirectory(
+          installed.installDir,
+        );
       case null:
         break;
     }

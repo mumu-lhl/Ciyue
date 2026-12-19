@@ -20,6 +20,7 @@ import "package:ciyue/ui/core/font_fallback.dart";
 import "package:ciyue/ui/core/lookup_popup_host.dart";
 import "package:ciyue/ui/pages/lookup_popup/lookup_bubble_page.dart";
 import "package:ciyue/services/floating_window_preferences.dart";
+import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:ciyue/ui/core/floating_window_shell.dart";
 import "package:ciyue/utils.dart";
 import "package:drift/drift.dart" as drift;
@@ -483,6 +484,11 @@ class _CiyueState extends State<Ciyue> with WidgetsBindingObserver {
           // system-bar insets it inherits would only shrink the card
           // (issue #905).
           if (runningInFloatingWindow) {
+            // The OCR card needs the app's theme and localizations, so its
+            // draggable shell lives inside the MaterialApp. It also captures
+            // the system-bar insets before they are removed below, because
+            // the card can sit against any edge of the display.
+            content = floatingWindowContent(context, content);
             content = floatingWindowSafeArea(context, content);
           }
           // Some dependencies still use package:flutter/material.dart.
@@ -520,7 +526,23 @@ class _CiyueState extends State<Ciyue> with WidgetsBindingObserver {
       HardwareKeyPaging.start(
         ProviderScope.containerOf(context, listen: false),
       );
+      unawaited(_openPendingOcrModelStore());
     });
+  }
+
+  /// The scanner opens the Resource Store when no OCR model is installed.
+  /// The native side leaves a flag so a cold start lands here too.
+  Future<void> _openPendingOcrModelStore() async {
+    if (!await ScreenOcrPreferences().takeOpenStoreRequest()) return;
+    if (!mounted) return;
+    unawaited(router.push("/store?type=ocr_model"));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_openPendingOcrModelStore());
+    }
   }
 
   @override

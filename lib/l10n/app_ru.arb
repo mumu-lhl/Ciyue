@@ -498,5 +498,72 @@
   "vocabularyExtractCount": "Слов за одно извлечение",
   "vocabularyPromptHelper": "Промпт для извлечения лексики из чата. Переменные: $count, $difficulty, $text",
   "vocabularyPromptTitle": "Промпт извлечения лексики",
-  "wordQuiz": "Тест по словам"
+  "wordQuiz": "Тест по словам",
+  "screenOcrSwitchTitle": "Читать текст на экране",
+  "screenOcrSwitchDescription": "Показывать плавающую кнопку, которая распознаёт текст в других приложениях и ищет слова в вашем словаре.",
+  "screenOcrOverlayPermission": "Показ поверх других приложений",
+  "screenOcrOverlayPermissionDescription": "Требуется для плавающей кнопки и наложения для выбора слов.",
+  "screenOcrOverlayGranted": "Разрешение получено",
+  "screenOcrCaptureAccess": "Доступ к захвату экрана",
+  "screenOcrCaptureAccessEnabled": "Служба доступности включена — при сканировании разрешение больше не запрашивается.",
+  "screenOcrCaptureAccessDescription": "Один раз включите Ciyue в настройках доступности Android, чтобы не отвечать на запрос захвата экрана при каждом сканировании. Если Android покажет «Ограниченная настройка», сначала разрешите её в разделе «Приложение» → Ciyue.",
+  "screenOcrCaptureAccessGrant": "Включить",
+  "screenOcrGrant": "Разрешить",
+  "screenOcrScript": "Система письма для разбиения на слова",
+  "screenOcrScriptDescription": "«Автоматически» определяется по распознанному тексту: иероглифы без каны — китайский, с каной — японский. Можно выбрать систему письма вручную. Все включённые модели OCR всегда используются вместе.",
+  "screenOcrScriptAuto": "Автоматически",
+  "screenOcrScriptLatin": "Латиница",
+  "screenOcrScriptCyrillic": "Кириллица",
+  "screenOcrScriptChinese": "Китайская",
+  "screenOcrScriptJapanese": "Японская",
+  "screenOcrScriptKorean": "Корейская",
+  "screenOcrScriptDevanagari": "Деванагари",
+  "screenOcrPermissionMissing": "Разрешите показ поверх других приложений, чтобы запустить плавающую кнопку.",
+  "screenOcrStartFailed": "Плавающая кнопка не запущена. Попробуйте выключить и снова включить переключатель.",
+  "screenOcrPopupTitle": "Поиск",
+  "screenOcrModels": "Модели OCR",
+  "screenOcrModelsManage": "Управлять моделями",
+  "screenOcrModelMissing": "Модель OCR не выбрана",
+  "storeFilterOcrModels": "Модели OCR",
+  "storeRecommended": "Рекомендуется",
+  "storeOcrModelActive": "Активна",
+  "storeOcrUseModel": "Использовать",
+  "storeOcrDownload": "Скачать модель",
+  "storeOcrModelActivated": "Модель {name} включена для поиска на экране.",
+  "storeOcrActivationFailed": "Модель установлена, но её не удалось включить для поиска на экране: {error}",
+  "storeOcrModelDeactivate": "Отключить",
+  "storeOcrModelDisabled": "Модель {name} больше не используется для поиска на экране.",
+  "storeOcrModelMissing": "Для поиска на экране нужна модель OCR. Скачайте или импортируйте её, чтобы начать.",
+  "storageOcrModels": "Модели OCR",
+  "storeOcrImportModels": "Импортировать модели OCR",
+  "storeOcrImportModelsDescription": "Выберите папку или ZIP-архив с det.onnx, .onnx-моделью распознавания и inference.yml.",
+  "storeOcrImport": "Импортировать модель",
+  "storeOcrImportFolder": "Импортировать из папки",
+  "storeOcrImportFiles": "Импортировать файлы",
+  "storeOcrImportZip": "Импортировать ZIP-архив",
+  "storeOcrImportNameLabel": "Название модели",
+  "storeOcrImportNameRequired": "Введите название модели.",
+  "storeOcrImportScriptsLabel": "Системы письма",
+  "storeOcrImportNoScripts": "Выберите хотя бы одну систему письма.",
+  "storeOcrImporting": "Импорт модели…",
+  "storeOcrImportSuccess": "Модель {name} импортирована и теперь активна.",
+  "@storeOcrImportSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storeOcrImportFailureNoRecognition": "Выберите модель распознавания (.onnx) вместе с её inference YAML или ZIP-архив с ними.",
+  "storeOcrImportFailureNoYaml": "Не найден inference YAML со словарём символов.",
+  "storeOcrImportFailureNoCharacters": "В inference YAML нет словаря символов.",
+  "storeOcrImportFailureNoDetector": "Детектор (det.onnx) не найден ни в выбранных файлах, ни среди установленных моделей.",
+  "storeOcrImportFailed": "Не удалось импортировать модель: {error}",
+  "@storeOcrImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }
