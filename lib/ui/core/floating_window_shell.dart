@@ -107,11 +107,23 @@ Widget floatingWindowContent(BuildContext context, Widget child) {
   // can be placed against any edge, so it must keep its header clear of the
   // status bar and its bottom clear of the navigation bar.
   final safePadding = MediaQuery.paddingOf(context);
+  // The outer SafeArea has already shifted the app origin by any left/top
+  // insets it consumed. OCR anchors arrive in full-screen screenshot pixels,
+  // so subtract that shift when the shell is not full-screen.
+  final systemPadding = MediaQueryData.fromView(View.of(context)).padding;
+  final anchorOffset = Offset(
+    math.max(0, systemPadding.left - safePadding.left),
+    math.max(0, systemPadding.top - safePadding.top),
+  );
   return ValueListenableBuilder<FloatingWindowMode>(
     valueListenable: floatingWindowMode,
     builder: (context, mode, _) {
       if (mode != FloatingWindowMode.ocr) return child;
-      return FloatingWindowOcrShell(safePadding: safePadding, child: child);
+      return FloatingWindowOcrShell(
+        safePadding: safePadding,
+        anchorOffset: anchorOffset,
+        child: child,
+      );
     },
   );
 }
@@ -130,6 +142,7 @@ class FloatingWindowOcrShell extends StatefulWidget {
     super.key,
     required this.child,
     this.safePadding = EdgeInsets.zero,
+    this.anchorOffset = Offset.zero,
   });
 
   final Widget child;
@@ -137,6 +150,9 @@ class FloatingWindowOcrShell extends StatefulWidget {
   /// System-bar insets of the full-screen Activity, captured before the
   /// dictionary content has its own insets removed.
   final EdgeInsets safePadding;
+
+  /// Distance from the full-screen origin to this shell's local origin.
+  final Offset anchorOffset;
 
   @override
   State<FloatingWindowOcrShell> createState() => _FloatingWindowOcrShellState();
@@ -207,10 +223,10 @@ class _FloatingWindowOcrShellState extends State<FloatingWindowOcrShell> {
     }
 
     final logical = Rect.fromLTRB(
-      anchor.left / pixelRatio,
-      anchor.top / pixelRatio,
-      anchor.right / pixelRatio,
-      anchor.bottom / pixelRatio,
+      anchor.left / pixelRatio - widget.anchorOffset.dx,
+      anchor.top / pixelRatio - widget.anchorOffset.dy,
+      anchor.right / pixelRatio - widget.anchorOffset.dx,
+      anchor.bottom / pixelRatio - widget.anchorOffset.dy,
     );
     final left = logical.center.dx - width / 2;
     var top = logical.bottom + _margin;

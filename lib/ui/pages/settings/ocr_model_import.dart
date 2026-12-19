@@ -50,14 +50,27 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
   }
 
   void _onOcrModelDirectoryImported(String path) {
-    if (!mounted) return;
+    final directory = Directory(path);
+    if (!mounted) {
+      unawaited(_deleteImportStaging(directory));
+      return;
+    }
     unawaited(
       _importFromDirectory(
-        Directory(path),
+        directory,
         defaultName: p.basename(path),
         deleteSource: true,
       ),
     );
+  }
+
+  Future<void> _deleteImportStaging(Directory directory) async {
+    if (p.basename(directory.parent.path) != "ocr_model_import") return;
+    try {
+      if (await directory.parent.exists()) {
+        await directory.parent.delete(recursive: true);
+      }
+    } catch (_) {}
   }
 
   Future<void> _openSourceMenu() async {
@@ -115,26 +128,31 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
     // which loses `.onnx`/`.yml`, so there we only take ZIP archives; folders
     // and ZIPs cover every package the picker can hand back intact.
     final androidZipOnly = Platform.isAndroid;
-    final xFiles = await openFiles(
-      acceptedTypeGroups: [
-        XTypeGroup(
-          label: "OCR model",
-          extensions: androidZipOnly
-              ? const ["zip"]
-              : const ["onnx", "yml", "yaml", "zip"],
-          mimeTypes: androidZipOnly
-              ? const ["application/zip"]
-              : const [
-                  "application/zip",
-                  "application/octet-stream",
-                  "text/plain",
-                  "text/yaml",
-                  "text/x-yaml",
-                  "application/x-yaml",
-                ],
-        ),
-      ],
-    );
+    final typeGroups = [
+      XTypeGroup(
+        label: "OCR model",
+        extensions: androidZipOnly
+            ? const ["zip"]
+            : const ["onnx", "yml", "yaml", "zip"],
+        mimeTypes: androidZipOnly
+            ? const ["application/zip"]
+            : const [
+                "application/zip",
+                "application/octet-stream",
+                "text/plain",
+                "text/yaml",
+                "text/x-yaml",
+                "application/x-yaml",
+              ],
+      ),
+    ];
+    final List<XFile> xFiles;
+    if (androidZipOnly) {
+      final file = await openFile(acceptedTypeGroups: typeGroups);
+      xFiles = file == null ? const [] : [file];
+    } else {
+      xFiles = await openFiles(acceptedTypeGroups: typeGroups);
+    }
     if (xFiles.isEmpty || !mounted) return;
 
     var defaultName = "OCR model";
@@ -195,30 +213,27 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
     required String defaultName,
     bool deleteSource = false,
   }) async {
-    final details = await _askDetails(defaultName);
-    if (details == null || !mounted) return;
-
-    final l10n = AppLocalizations.of(context)!;
-    showLoadingDialog(context, text: l10n.storeOcrImporting);
     try {
-      final installed = await StoreService.instance
-          .importLocalOcrModelDirectory(
-            directory,
-            name: details.name,
-            scripts: details.scripts,
-          );
-      await _finish(installed, details);
-    } catch (error) {
-      await _showError(error);
-    } finally {
-      if (mounted) closeLoadingDialog(context);
-      if (deleteSource &&
-          p.basename(directory.parent.path) == "ocr_model_import" &&
-          await directory.parent.exists()) {
-        try {
-          await directory.parent.delete(recursive: true);
-        } catch (_) {}
+      final details = await _askDetails(defaultName);
+      if (details == null || !mounted) return;
+
+      final l10n = AppLocalizations.of(context)!;
+      showLoadingDialog(context, text: l10n.storeOcrImporting);
+      try {
+        final installed = await StoreService.instance
+            .importLocalOcrModelDirectory(
+              directory,
+              name: details.name,
+              scripts: details.scripts,
+            );
+        await _finish(installed, details);
+      } catch (error) {
+        await _showError(error);
+      } finally {
+        if (mounted) closeLoadingDialog(context);
       }
+    } finally {
+      if (deleteSource) await _deleteImportStaging(directory);
     }
   }
 

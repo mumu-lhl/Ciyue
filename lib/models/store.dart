@@ -457,6 +457,12 @@ class StoreCatalogParser {
         .map((e) => e.toLowerCase())
         .where((e) => e.isNotEmpty)
         .toList(growable: false);
+    if (type == StoreItemType.ocrModel && scripts.isEmpty) {
+      onWarning?.call(
+        "Skipping item '$id': OCR model needs at least one writing system",
+      );
+      return null;
+    }
 
     return StoreItem(
       id: id,

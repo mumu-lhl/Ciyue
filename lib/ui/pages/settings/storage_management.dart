@@ -357,9 +357,10 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
               StorageCategoryKind.dictionaries => () => context.push(
                 "/settings/dictionaries",
               ),
-              StorageCategoryKind.ocrModels => () => context.push(
-                "/store?type=ocr_model",
-              ),
+              StorageCategoryKind.ocrModels => () async {
+                await context.push("/store?type=ocr_model");
+                if (mounted) await _viewModel.refresh();
+              },
               StorageCategoryKind.audioPacks => () => context.push(
                 "/settings/audio",
               ),

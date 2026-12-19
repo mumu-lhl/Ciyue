@@ -157,6 +157,32 @@ void main() {
     expect(models.single.scripts, legacy.scripts);
   });
 
+  test("serializes concurrent active model changes", () async {
+    const latin = ScreenOcrModelSelection(
+      id: "ppocr-v6-small",
+      name: "PP-OCRv6 Small",
+      directory: "/data/latin",
+      scripts: ["latin"],
+    );
+    const cyrillic = ScreenOcrModelSelection(
+      id: "ppocr-v5-cyrillic",
+      name: "PP-OCRv5 Cyrillic",
+      directory: "/data/cyrillic",
+      scripts: ["cyrillic"],
+    );
+
+    await Future.wait([
+      store().writeActiveModel(latin),
+      store().writeActiveModel(cyrillic),
+    ]);
+
+    final models = await store().readActiveModels();
+    expect(
+      models.map((model) => model.id),
+      containsAll([latin.id, cyrillic.id]),
+    );
+  });
+
   test("consumes the open-store request only once", () async {
     expect(await store().takeOpenStoreRequest(), isFalse);
     await File("${directory.path}/$screenOcrOpenStoreFileName")
@@ -164,5 +190,17 @@ void main() {
 
     expect(await store().takeOpenStoreRequest(), isTrue);
     expect(await store().takeOpenStoreRequest(), isFalse);
+  });
+
+  test("overlapping open-store consumers do not throw", () async {
+    await File("${directory.path}/$screenOcrOpenStoreFileName")
+        .writeAsString("true");
+
+    final results = await Future.wait([
+      store().takeOpenStoreRequest(),
+      store().takeOpenStoreRequest(),
+    ]);
+
+    expect(results.where((consumed) => consumed), hasLength(1));
   });
 }

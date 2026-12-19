@@ -393,26 +393,37 @@ internal object PaddlePostprocess {
     )
 
     /**
-     * Sorts top-to-bottom, then left-to-right inside a row. The second pass
-     * keeps boxes whose tops differ by a few pixels from being interleaved.
+     * Sorts top-to-bottom, then left-to-right inside a row. Row membership is
+     * decided from vertical overlap first, so a lower row is never pulled
+     * ahead of an upper row just because its left edge is farther left.
      */
     private fun sortInReadingOrder(boxes: MutableList<Box>): List<Box> {
+        if (boxes.size < 2) return boxes
         boxes.sortWith(compareBy({ it.top }, { it.left }))
-        for (index in 0 until boxes.size - 1) {
-            var cursor = index
-            while (cursor >= 0) {
-                val current = boxes[cursor]
-                val next = boxes[cursor + 1]
-                if (next.top - current.top < ROW_TOLERANCE && next.left < current.left) {
-                    boxes[cursor] = next
-                    boxes[cursor + 1] = current
-                    cursor--
-                } else {
-                    break
-                }
+        val rows = mutableListOf<MutableList<Box>>()
+        for (box in boxes) {
+            val row = rows.lastOrNull()
+            if (row != null && sharesRow(row, box)) {
+                row += box
+            } else {
+                rows += mutableListOf(box)
             }
         }
-        return boxes
+        return rows.flatMap { row ->
+            row.sortedWith(compareBy({ it.left }, { it.top }))
+        }
+    }
+
+    private fun sharesRow(row: List<Box>, box: Box): Boolean {
+        val rowTop = row.minOf { it.top }
+        val rowBottom = row.maxOf { it.bottom }
+        val rowHeight = rowBottom - rowTop
+        val boxHeight = box.bottom - box.top
+        if (rowHeight <= 0 || boxHeight <= 0) return false
+        val overlap = min(rowBottom, box.bottom) - max(rowTop, box.top)
+        if (overlap <= 0) return false
+        val minHeight = min(rowHeight, boxHeight)
+        return overlap >= (minHeight + 1) / 2
     }
 
     /**
@@ -645,5 +656,4 @@ internal object PaddlePostprocess {
         )
     }
 
-    private const val ROW_TOLERANCE = 10
 }

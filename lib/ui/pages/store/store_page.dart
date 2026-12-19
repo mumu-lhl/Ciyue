@@ -235,6 +235,18 @@ class _StorePageState extends ConsumerState<StorePage> {
       if (item.type == StoreItemType.dictionary) {
         ref.read(dictManagerModelProvider).update();
       }
+      final installedSize = await StoreService.instance.installedItemSize(
+        installed,
+      );
+      if (mounted) {
+        setState(() {
+          _activeDownloads.remove(key);
+          _installedById = {..._installedById, key: installed};
+          _installedSizes = {..._installedSizes, key: installedSize};
+          _updatesAvailable[key] = false;
+        });
+      }
+      String? activationError;
       if (item.type == StoreItemType.ocrModel) {
         final selection = ScreenOcrModelSelection(
           id: key,
@@ -242,28 +254,35 @@ class _StorePageState extends ConsumerState<StorePage> {
           directory: installed.installDir,
           scripts: item.scripts,
         );
-        await ScreenOcrPreferences().writeActiveModel(selection);
-        final activeModels = await ScreenOcrPreferences().readActiveModels();
-        if (!mounted) return;
-        setState(() => _activeOcrModels = activeModels);
+        try {
+          await ScreenOcrPreferences().writeActiveModel(selection);
+          final activeModels = await ScreenOcrPreferences().readActiveModels();
+          if (mounted) {
+            setState(() => _activeOcrModels = activeModels);
+          }
+        } catch (error, stackTrace) {
+          talker.error(
+            "Failed to activate installed OCR model",
+            error,
+            stackTrace,
+          );
+          activationError = error.toString();
+        }
       }
 
       if (!mounted) return;
-      final installedSize = await StoreService.instance.installedItemSize(
-        installed,
-      );
-      if (!mounted) return;
-      setState(() {
-        _activeDownloads.remove(key);
-        _installedById = {..._installedById, key: installed};
-        _installedSizes = {..._installedSizes, key: installedSize};
-        _updatesAvailable[key] = false;
-      });
       await ToastService.show(
         l10n.storeInstallSuccess(displayItem.name),
         context,
         type: ToastType.success,
       );
+      if (activationError != null && mounted) {
+        await ToastService.show(
+          l10n.storeOcrActivationFailed(activationError),
+          context,
+          type: ToastType.error,
+        );
+      }
     } on DioException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -386,7 +405,21 @@ class _StorePageState extends ConsumerState<StorePage> {
       if (item.type == StoreItemType.dictionary) {
         ref.read(dictManagerModelProvider).update();
       }
-      final activeModels = await ScreenOcrPreferences().readActiveModels();
+      var activeModels = _activeOcrModels;
+      if (item.type == StoreItemType.ocrModel) {
+        try {
+          activeModels = await ScreenOcrPreferences().readActiveModels();
+        } catch (error, stackTrace) {
+          talker.error(
+            "Failed to refresh OCR models after uninstall",
+            error,
+            stackTrace,
+          );
+          activeModels = _activeOcrModels
+              .where((model) => model.directory != installed.installDir)
+              .toList(growable: false);
+        }
+      }
       if (!mounted) return;
       setState(() {
         final next = Map<String, StoreInstalledItem>.of(_installedById);

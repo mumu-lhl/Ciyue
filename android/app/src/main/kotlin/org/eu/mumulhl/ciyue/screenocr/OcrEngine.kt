@@ -131,10 +131,25 @@ class OcrEngine(
         val boxes = detect(bitmap)
         val lines = mutableListOf<OcrLine>()
         val locales = mutableListOf<Locale>()
+        var attempts = 0
+        var failures = 0
+        var firstFailure: Exception? = null
         for (box in boxes) {
-            val recognized = recognizeLine(bitmap, box) ?: continue
+            val attempt = recognizeLine(bitmap, box)
+            attempts += attempt.attempts
+            failures += attempt.failures
+            if (firstFailure == null) firstFailure = attempt.error
+            val recognized = attempt.line ?: continue
             lines += recognized.line
             locales += recognized.locale
+        }
+        if (
+            lines.isEmpty() &&
+            attempts > 0 &&
+            failures == attempts &&
+            firstFailure != null
+        ) {
+            throw firstFailure
         }
         OcrResult(
             tokens = OcrTokenizer.tokenize(lines, locales),
@@ -203,14 +218,23 @@ class OcrEngine(
         }
     }
 
+    private data class LineAttempt(
+        val line: RecognizedLine?,
+        val attempts: Int,
+        val failures: Int,
+        val error: Exception?,
+    )
+
     private fun recognizeLine(
         bitmap: Bitmap,
         box: PaddlePostprocess.Box,
-    ): RecognizedLine? {
+    ): LineAttempt {
         val quad = box.quad
         val lineWidth = quad.width
         val lineHeight = quad.height
-        if (lineWidth < 1f || lineHeight < 1f) return null
+        if (lineWidth < 1f || lineHeight < 1f) {
+            return LineAttempt(null, 0, 0, null)
+        }
 
         val left = floor(quad.minX.toDouble()).toInt().coerceIn(0, bitmap.width)
         val top = floor(quad.minY.toDouble()).toInt().coerceIn(0, bitmap.height)
@@ -218,7 +242,9 @@ class OcrEngine(
         val bottom = ceil(quad.maxY.toDouble()).toInt().coerceIn(0, bitmap.height)
         val cropWidth = right - left
         val cropHeight = bottom - top
-        if (cropWidth < 2 || cropHeight < 2) return null
+        if (cropWidth < 2 || cropHeight < 2) {
+            return LineAttempt(null, 0, 0, null)
+        }
 
         val cropPixels = IntArray(cropWidth * cropHeight)
         bitmap.getPixels(
@@ -244,7 +270,7 @@ class OcrEngine(
             destHeight = RECOGNITION_HEIGHT,
         )
         val area = targetWidth * RECOGNITION_HEIGHT
-        if (pixels.size < area) return null
+        if (pixels.size < area) return LineAttempt(null, 0, 0, null)
 
         val input = FloatArray(3 * area)
         for (index in 0 until area) {
@@ -267,7 +293,11 @@ class OcrEngine(
 
         var best: RecognizedLine? = null
         var bestConfidence = -1f
+        var attempts = 0
+        var failures = 0
+        var firstFailure: Exception? = null
         for (recognizer in recognizers) {
+            attempts++
             val recognized = try {
                 decode(
                     recognizer = recognizer,
@@ -279,6 +309,8 @@ class OcrEngine(
                     imageHeight = bitmap.height,
                 )
             } catch (error: Exception) {
+                failures++
+                if (firstFailure == null) firstFailure = error
                 null
             } ?: continue
             val confidence = recognized.first
@@ -287,7 +319,7 @@ class OcrEngine(
                 best = recognized.second
             }
         }
-        return best
+        return LineAttempt(best, attempts, failures, firstFailure)
     }
 
     private fun decode(

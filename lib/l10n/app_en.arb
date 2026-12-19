@@ -1872,6 +1872,8 @@
   "@storeOcrDownload": {},
   "storeOcrModelActivated": "{name} is now enabled for screen OCR.",
   "@storeOcrModelActivated": {"placeholders": {"name": {"type": "String"}}},
+  "storeOcrActivationFailed": "Installed, but could not enable for screen OCR: {error}",
+  "@storeOcrActivationFailed": {"placeholders": {"error": {"type": "String"}}},
   "storeOcrModelDeactivate": "Turn off",
   "@storeOcrModelDeactivate": {},
   "storeOcrModelDisabled": "{name} is no longer used for screen OCR.",

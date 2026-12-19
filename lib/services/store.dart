@@ -627,10 +627,12 @@ class StoreService {
       if (totalFiles > 1) {
         await Future.wait([
           for (var i = 0; i < totalFiles; i++)
-            _fetchDownloadSize(applyStoreMirror(resolved.files[i].url))
-                .then((size) {
-                  if (size != null) fileTotals[i] = size;
-                }),
+            _fetchDownloadSize(
+              applyStoreMirror(resolved.files[i].url),
+              cancelToken,
+            ).then((size) {
+              if (size != null) fileTotals[i] = size;
+            }),
         ]);
       }
       final hasPackageSize =
@@ -695,27 +697,28 @@ class StoreService {
         item,
         storageKey: effectiveId,
       );
-      if (await targetDir.exists()) {
-        await targetDir.delete(recursive: true);
-      }
-      await targetDir.create(recursive: true);
-
-      if (item.extract) {
-        for (final file in downloadedFiles) {
-          await _extractZipSafely(file, targetDir);
-        }
+      final List<int> newTargetIds;
+      if (item.type == StoreItemType.ocrModel) {
+        // Validate and prepare the replacement in staging before touching the
+        // working installation, so a bad package cannot delete a good model.
+        final prepared = Directory(p.join(tmpDir.path, "prepared"));
+        await prepared.create(recursive: true);
+        await _populateInstallDirectory(item, downloadedFiles, prepared);
+        await _registerOcrModel(item, prepared, existingTargetIds);
+        await _replaceInstallDirectory(prepared, targetDir);
+        newTargetIds = const [];
       } else {
-        for (final file in downloadedFiles) {
-          final dest = File(p.join(targetDir.path, p.basename(file.path)));
-          await file.copy(dest.path);
+        if (await targetDir.exists()) {
+          await targetDir.delete(recursive: true);
         }
+        await targetDir.create(recursive: true);
+        await _populateInstallDirectory(item, downloadedFiles, targetDir);
+        newTargetIds = await _registerInstalledFiles(
+          item,
+          targetDir,
+          existingTargetIds,
+        );
       }
-
-      final newTargetIds = await _registerInstalledFiles(
-        item,
-        targetDir,
-        existingTargetIds,
-      );
 
       final now = DateTime.now();
       await storeInstalledItemDao.upsert(
@@ -740,13 +743,64 @@ class StoreService {
     }
   }
 
+  Future<void> _populateInstallDirectory(
+    StoreItem item,
+    List<File> downloadedFiles,
+    Directory targetDir,
+  ) async {
+    if (item.extract) {
+      for (final file in downloadedFiles) {
+        await _extractZipSafely(file, targetDir);
+      }
+    } else {
+      for (final file in downloadedFiles) {
+        final dest = File(p.join(targetDir.path, p.basename(file.path)));
+        await file.copy(dest.path);
+      }
+    }
+  }
+
+  Future<void> _replaceInstallDirectory(
+    Directory prepared,
+    Directory target,
+  ) async {
+    await target.parent.create(recursive: true);
+    Directory? backup;
+    if (await target.exists()) {
+      backup = Directory(
+        "${target.path}.old_${DateTime.now().microsecondsSinceEpoch}",
+      );
+      await target.rename(backup.path);
+    }
+    try {
+      await prepared.rename(target.path);
+    } catch (_) {
+      if (backup != null && await backup.exists()) {
+        try {
+          if (await target.exists()) {
+            await target.delete(recursive: true);
+          }
+          await backup.rename(target.path);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+    if (backup != null && await backup.exists()) {
+      try {
+        await backup.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
   /// Returns the size of [url] when the server reports it, so multi-file
   /// downloads can show a real package total. Missing or failed HEAD requests
-  /// are ignored and progress falls back to received bytes only.
-  Future<int?> _fetchDownloadSize(String url) async {
+  /// are ignored and progress falls back to received bytes only; a user
+  /// cancellation still propagates.
+  Future<int?> _fetchDownloadSize(String url, CancelToken cancelToken) async {
     try {
       final response = await AppHttp.dio.head(
         url,
+        cancelToken: cancelToken,
         options: Options(
           headers: {
             "accept-encoding": "identity",
@@ -766,6 +820,9 @@ class StoreService {
         response.headers.value(Headers.contentLengthHeader) ?? "",
       );
       return length != null && length > 0 ? length : null;
+    } on DioException catch (error) {
+      if (CancelToken.isCancel(error)) rethrow;
+      return null;
     } catch (_) {
       return null;
     }
@@ -965,45 +1022,88 @@ class StoreService {
     Directory targetDir,
     List<int> existingTargetIds,
   ) async {
+    if (item.scripts.isEmpty) {
+      throw const FormatException(
+        "OCR model package has no supported writing systems",
+      );
+    }
     final files = await targetDir
         .list(recursive: true)
         .where((entity) => entity is File)
         .cast<File>()
         .toList();
-    File? detection;
-    File? recognition;
-    File? inferenceYaml;
-    for (final file in files) {
-      final name = p.basename(file.path).toLowerCase();
-      if (name == "det.onnx") {
-        detection = file;
-      } else if (p.extension(name) == ".onnx") {
-        recognition = file;
-      } else if (name.endsWith(".yml") || name.endsWith(".yaml")) {
-        inferenceYaml = file;
-      }
-    }
-    if (detection == null || recognition == null) {
+    files.sort((a, b) => a.path.compareTo(b.path));
+    final onnxFiles = files
+        .where((file) => p.extension(file.path).toLowerCase() == ".onnx")
+        .toList();
+    final rootDetectorPath = p.join(targetDir.path, "det.onnx");
+    final detectorCandidates = onnxFiles
+        .where((file) => p.basename(file.path).toLowerCase() == "det.onnx")
+        .toList();
+    if (detectorCandidates.isEmpty) {
       throw FileSystemException(
         "OCR model package must contain det.onnx and a recognition .onnx",
         targetDir.path,
       );
     }
-    if (inferenceYaml == null) {
+    final detection = detectorCandidates.firstWhere(
+      (file) => p.equals(file.path, rootDetectorPath),
+      orElse: () => detectorCandidates.first,
+    );
+    final recognition = await _pickRecognitionFile(
+      onnxFiles
+          .where(
+            (file) =>
+                !p.equals(file.path, detection.path) &&
+                p.basename(file.path).toLowerCase() != "det.onnx",
+          )
+          .toList(),
+    );
+    if (recognition == null) {
+      throw FileSystemException(
+        "OCR model package must contain det.onnx and a recognition .onnx",
+        targetDir.path,
+      );
+    }
+
+    File? inferenceYaml;
+    var characters = const <String>[];
+    final yamlFiles = files.where((file) {
+      final extension = p.extension(file.path).toLowerCase();
+      return extension == ".yml" || extension == ".yaml";
+    }).toList();
+    for (final candidate in yamlFiles) {
+      try {
+        final parsed = _ocrCharactersFromInferenceYaml(
+          await candidate.readAsString(),
+        );
+        if (parsed.isEmpty) continue;
+        inferenceYaml = candidate;
+        characters = parsed;
+        break;
+      } catch (_) {
+        continue;
+      }
+    }
+    if (yamlFiles.isEmpty) {
       throw FileSystemException(
         "OCR model package is missing its inference YAML",
         targetDir.path,
       );
     }
-
-    final characters = _ocrCharactersFromInferenceYaml(
-      await inferenceYaml.readAsString(),
-    );
-    if (characters.isEmpty) {
+    if (inferenceYaml == null) {
       throw const FormatException(
         "OCR model inference YAML has no character dictionary",
       );
     }
+
+    // The native engine opens fixed root filenames, so normalize packages
+    // whose files are nested or use a different recognition name.
+    await _moveOcrModelFileToRoot(detection, File(rootDetectorPath));
+    await _moveOcrModelFileToRoot(
+      recognition,
+      File(p.join(targetDir.path, "rec.onnx")),
+    );
     // The native decoder indexes this list directly, and PaddleOCR appends a
     // blank entry for the CTC blank token.
     await File(p.join(targetDir.path, "keys.txt"))
@@ -1023,6 +1123,21 @@ class StoreService {
       ),
     );
     return const [];
+  }
+
+  Future<void> _moveOcrModelFileToRoot(File source, File destination) async {
+    if (p.equals(p.normalize(source.path), p.normalize(destination.path))) {
+      return;
+    }
+    if (await destination.exists()) {
+      await destination.delete();
+    }
+    try {
+      await source.rename(destination.path);
+    } on FileSystemException {
+      await source.copy(destination.path);
+      await source.delete();
+    }
   }
 
   static List<String> _ocrCharactersFromInferenceYaml(String content) {
@@ -1165,6 +1280,11 @@ class StoreService {
     required String name,
     required List<String> scripts,
   }) async {
+    if (scripts.isEmpty) {
+      throw const FormatException(
+        "OCR model package has no supported writing systems",
+      );
+    }
     final package = await _selectOcrModelPackage(sourceFiles);
     final safeName = _safeStorageDirName(name).toLowerCase();
     final localId =
@@ -1216,7 +1336,8 @@ class StoreService {
   }
 
   Future<_OcrModelPackage> _selectOcrModelPackage(List<File> files) async {
-    final onnxFiles = files
+    final sortedFiles = [...files]..sort((a, b) => a.path.compareTo(b.path));
+    final onnxFiles = sortedFiles
         .where((file) => p.extension(file.path).toLowerCase() == ".onnx")
         .toList();
     if (onnxFiles.isEmpty) {
@@ -1227,18 +1348,22 @@ class StoreService {
 
     File? inferenceYaml;
     var characters = const <String>[];
-    final yamlFiles = files.where((file) {
+    final yamlFiles = sortedFiles.where((file) {
       final extension = p.extension(file.path).toLowerCase();
       return extension == ".yml" || extension == ".yaml";
-    });
+    }).toList();
     for (final candidate in yamlFiles) {
-      final parsed = _ocrCharactersFromInferenceYaml(
-        await candidate.readAsString(),
-      );
-      if (parsed.isEmpty) continue;
-      inferenceYaml = candidate;
-      characters = parsed;
-      break;
+      try {
+        final parsed = _ocrCharactersFromInferenceYaml(
+          await candidate.readAsString(),
+        );
+        if (parsed.isEmpty) continue;
+        inferenceYaml = candidate;
+        characters = parsed;
+        break;
+      } catch (_) {
+        continue;
+      }
     }
     if (inferenceYaml == null) {
       throw OcrModelImportException(

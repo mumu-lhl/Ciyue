@@ -164,6 +164,7 @@ class FloatingBubble(
     fun clampToScreen() {
         val container = view ?: return
         val layoutParams = params ?: return
+        cancelAnimation()
         layoutParams.y = layoutParams.y.coerceIn(0, maxY(layoutParams.height))
         layoutParams.x = if (hidden) {
             BubblePlacement.hideX(edgeLeft, screenWidth(), layoutParams.width)

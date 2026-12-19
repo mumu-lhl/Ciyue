@@ -432,20 +432,25 @@ class EngineConfigurator(context: Context) {
         channel.invokeMethod("showLoadingDialog", null)
 
         ioExecutor.execute {
+            var importRoot: File? = null
             try {
                 val documents = DocumentFile.fromTreeUri(context, uri)
                     ?: throw IOException("Unable to access selected directory")
                 val rawName = documents.name?.takeIf { it.isNotBlank() } ?: "ocr_model"
                 val safeName = rawName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                val importRoot = File(context.filesDir, "ocr_model_import")
-                if (importRoot.exists()) importRoot.deleteRecursively()
-                val target = File(importRoot, safeName)
+                    .takeUnless { it == "." || it == ".." }
+                    ?: "ocr_model"
+                val root = File(context.filesDir, "ocr_model_import")
+                importRoot = root
+                if (root.exists()) root.deleteRecursively()
+                val target = File(root, safeName)
                 copy(documents, target)
 
                 mainHandler.post {
                     channel.invokeMethod("inputOcrModelDirectory", target.absolutePath)
                 }
             } catch (error: Exception) {
+                runCatching { importRoot?.deleteRecursively() }
                 mainHandler.post {
                     channel.invokeMethod(
                         "copyDirectoryError",

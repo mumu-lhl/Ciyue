@@ -82,6 +82,33 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `keeps separate rows in top to bottom order`() {
+        val width = 30
+        val height = 10
+        val probabilities = FloatArray(width * height) { 0.05f }
+        // Upper row is on the right, lower row on the left, and their tops
+        // differ by less than the old row tolerance.
+        for (y in 0..2) {
+            for (x in 20..23) probabilities[y * width + x] = 0.9f
+        }
+        for (y in 5..7) {
+            for (x in 4..7) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].top < boxes[1].top)
+        assertTrue(boxes[0].left > boxes[1].left)
+    }
+
+    @Test
     fun `decodes CTC with blanks and repeated characters`() {
         val characters = listOf("A", "B", "C")
         val classes = characters.size + 1

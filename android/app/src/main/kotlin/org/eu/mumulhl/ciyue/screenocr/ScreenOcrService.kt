@@ -21,9 +21,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -66,6 +69,7 @@ class ScreenOcrService : Service() {
         private const val CAPTURE_GATE_TIMEOUT_MS = 1_600L
         private const val CAPTURE_POLL_MS = 50L
         private const val CAPTURE_SETTLE_MS = 220L
+        private val OCR_MODEL_FILES = listOf("det.onnx", "rec.onnx", "keys.txt")
 
         @Volatile
         var isRunning: Boolean = false
@@ -152,6 +156,7 @@ class ScreenOcrService : Service() {
     private var projection: MediaProjection? = null
     private var screenCapture: ScreenCapture? = null
     private val engineMutex = Mutex()
+    private val engineLock = Any()
     private val lookupGate = LookupWindowGate()
 
     @Volatile
@@ -159,6 +164,10 @@ class ScreenOcrService : Service() {
 
     @Volatile
     private var ocrModelSignature: String? = null
+    @Volatile
+    private var destroyed = false
+    private val recognitionGeneration = AtomicLong(0)
+    private var recognitionJob: Job? = null
     private var foregroundStarted = false
     private var foregroundHasProjection = false
     private var capturing = false
@@ -259,9 +268,15 @@ class ScreenOcrService : Service() {
         // Cancel queued recognition before closing the engine, so a waiting
         // coroutine cannot create a new engine after this service is gone.
         scope.cancel()
-        ocrEngine?.close()
-        ocrEngine = null
-        ocrModelSignature = null
+        recognitionJob = null
+        val engineToClose = synchronized(engineLock) {
+            destroyed = true
+            val current = ocrEngine
+            ocrEngine = null
+            ocrModelSignature = null
+            current
+        }
+        engineToClose?.close()
         if (foregroundStarted) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             foregroundStarted = false
@@ -505,6 +520,8 @@ class ScreenOcrService : Service() {
         // A rescan replaces the overlay while the previous recognition may
         // still be running; the old result must not land on the new capture.
         val target = overlay ?: return
+        val generation = recognitionGeneration.incrementAndGet()
+        recognitionJob?.cancel()
         val models = ScreenOcrSettings.activeModels(this)
         if (models.isEmpty()) {
             ScreenOcrSettings.requestModelStore(this)
@@ -522,37 +539,80 @@ class ScreenOcrService : Service() {
                 append(model.directory.path)
                 append(':')
                 append(model.scripts.sorted().joinToString(","))
+                for (name in OCR_MODEL_FILES) {
+                    val file = File(model.directory, name)
+                    append(':')
+                    append(file.length())
+                    append('@')
+                    append(file.lastModified())
+                }
             }
         }
 
-        scope.launch {
+        val job = scope.launch {
             try {
                 // Model loading reads tens of megabytes and creates ONNX
                 // sessions, so it runs with recognition on a worker thread.
                 val result = withContext(Dispatchers.Default) {
                     engineMutex.withLock {
-                        val engine = if (
-                            ocrEngine == null ||
-                            ocrModelSignature != signature
-                        ) {
-                            ocrEngine?.close()
-                            OcrEngine(models, preferredScript).also {
-                                ocrEngine = it
-                                ocrModelSignature = signature
-                            }
-                        } else {
-                            checkNotNull(ocrEngine)
+                        if (generation != recognitionGeneration.get()) {
+                            return@withLock null
+                        }
+                        val engine = engineFor(
+                            models,
+                            preferredScript,
+                            signature,
+                        )
+                        if (generation != recognitionGeneration.get()) {
+                            return@withLock null
                         }
                         engine.recognize(bitmap)
                     }
                 }
-                if (overlay === target) target.setResult(result)
+                if (result != null &&
+                    generation == recognitionGeneration.get() &&
+                    overlay === target
+                ) {
+                    target.setResult(result)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (overlay === target) target.showError()
+                if (generation == recognitionGeneration.get() &&
+                    overlay === target
+                ) {
+                    target.showError()
+                }
             }
         }
+        recognitionJob = job
+    }
+
+    /** Caller holds [engineMutex]. */
+    private fun engineFor(
+        models: List<ScreenOcrSettings.ActiveModel>,
+        preferredScript: ScreenOcrSettings.Script?,
+        signature: String,
+    ): OcrEngine {
+        val cached = ocrEngine
+        if (cached != null && ocrModelSignature == signature) return cached
+        val replacement = OcrEngine(models, preferredScript)
+        var previous: OcrEngine? = null
+        synchronized(engineLock) {
+            if (destroyed) {
+                replacement.close()
+                throw CancellationException("Screen OCR service is destroyed")
+            }
+            previous = ocrEngine
+            if (previous != null && ocrModelSignature == signature) {
+                replacement.close()
+                return previous
+            }
+            ocrEngine = replacement
+            ocrModelSignature = signature
+        }
+        previous?.close()
+        return replacement
     }
 
     private fun openLookup(tokens: List<OcrToken>) {

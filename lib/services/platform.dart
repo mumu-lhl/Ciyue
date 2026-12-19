@@ -14,6 +14,7 @@ import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/utils.dart";
 import "package:ciyue/ui/core/loading_dialog.dart";
 import "package:flutter/services.dart";
+import "package:path/path.dart" as p;
 import "package:flutter_local_notifications/flutter_local_notifications.dart";
 import "package:ciyue/core/providers.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -145,6 +146,14 @@ void navigateToProcessText(
     return;
   }
 
+  if (requestId != null) {
+    final lastRequestId = _lastNavigatedProcessTextRequestId;
+    if (lastRequestId != null && requestId <= lastRequestId) {
+      return;
+    }
+    _lastNavigatedProcessTextRequestId = requestId;
+  }
+
   // Android sends the current mode with every lookup, including the pending
   // one consumed during a cold start. The settings page lives in the main
   // engine, so this is how the floating engine learns about a mode change.
@@ -157,14 +166,6 @@ void navigateToProcessText(
     floatingWindowAnchor.value = anchor;
   } else if (mode != null) {
     floatingWindowAnchor.value = null;
-  }
-
-  if (requestId != null) {
-    final lastRequestId = _lastNavigatedProcessTextRequestId;
-    if (lastRequestId != null && requestId <= lastRequestId) {
-      return;
-    }
-    _lastNavigatedProcessTextRequestId = requestId;
   }
 
   searchWordFromProcessText = normalizedText;
@@ -277,11 +278,19 @@ class PlatformMethod {
           break;
 
         case "inputOcrModelDirectory":
+          final path = call.arguments as String;
           final ocrContext = navigatorKey.currentContext;
           if (ocrContext != null && ocrContext.mounted) {
             closeLoadingDialog(ocrContext);
           }
-          onOcrModelDirectoryImported?.call(call.arguments as String);
+          final ocrHandler = onOcrModelDirectoryImported;
+          if (ocrHandler != null) {
+            ocrHandler(path);
+          } else {
+            // The import tile may already be disposed; do not leave the
+            // native copy behind in ocr_model_import.
+            unawaited(_deleteOcrModelImportStaging(path));
+          }
           break;
 
         case "inputAudioDirectory":
@@ -357,6 +366,16 @@ class PlatformMethod {
     });
 
     unawaited(_consumePendingProcessText());
+  }
+
+  static Future<void> _deleteOcrModelImportStaging(String path) async {
+    final directory = Directory(path);
+    if (p.basename(directory.parent.path) != "ocr_model_import") return;
+    try {
+      if (await directory.parent.exists()) {
+        await directory.parent.delete(recursive: true);
+      }
+    } catch (_) {}
   }
 
   static Future<void> _consumePendingProcessText() async {

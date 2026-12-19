@@ -1,3 +1,5 @@
+import "dart:io";
+
 import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/database/app/app.dart";
 import "package:ciyue/database/app/daos.dart";
@@ -8,8 +10,10 @@ import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/pages/store/store_page.dart";
 import "package:drift/drift.dart" hide isNotNull, isNull;
 import "package:drift/native.dart";
+import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
+import "package:path/path.dart" as p;
 import "package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart";
 import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
 
@@ -139,6 +143,30 @@ items:
       expect(model.recommended, isTrue);
       expect(model.scripts, ["latin", "chinese"]);
       expect(model.extract, isFalse);
+    });
+
+    test("skips OCR model items without writing systems", () {
+      const yaml = """
+schemaVersion: 1
+items:
+  - id: ppocr-no-scripts
+    type: ocr_model
+    name: PP-OCR without scripts
+    author: PaddleOCR
+    license: Apache-2.0
+    sourceUrl: https://example.com/model
+    format: ppocr
+    source:
+      type: direct
+      url: https://example.com/model.onnx
+""";
+
+      final warnings = <String>[];
+      final catalog = StoreCatalogParser.parse(yaml, onWarning: warnings.add);
+
+      expect(catalog.items, isEmpty);
+      expect(warnings, hasLength(1));
+      expect(warnings.single, contains("writing system"));
     });
 
     test(
@@ -737,5 +765,59 @@ items:
         expect(settings.storeCustomCatalogSources.single.enabled, isTrue);
       },
     );
+  });
+
+  group("StoreService local OCR import", () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+
+    test("skips a malformed YAML and installs a valid package", () async {
+      final tempRoot = await Directory.systemTemp.createTemp(
+        "ciyue-store-ocr-",
+      );
+      addTearDown(() async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel("plugins.flutter.io/path_provider"),
+              null,
+            );
+        if (await tempRoot.exists()) {
+          await tempRoot.delete(recursive: true);
+        }
+      });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel("plugins.flutter.io/path_provider"),
+            (call) async => tempRoot.path,
+          );
+
+      final source = Directory(p.join(tempRoot.path, "source"));
+      await source.create(recursive: true);
+      await File(p.join(source.path, "det.onnx")).writeAsBytes([1, 2, 3]);
+      await File(p.join(source.path, "inference.onnx")).writeAsBytes([4, 5]);
+      await File(p.join(source.path, "a_bad.yml"))
+          .writeAsString("PostProcess: [unclosed");
+      await File(p.join(source.path, "z_good.yml")).writeAsString("""
+PostProcess:
+  character_dict:
+    - a
+    - b
+""");
+
+      final installed = await StoreService.instance
+          .importLocalOcrModelDirectory(
+            source,
+            name: "Test OCR",
+            scripts: const ["latin"],
+          );
+
+      final installDir = Directory(installed.installDir);
+      expect(await File(p.join(installDir.path, "det.onnx")).exists(), isTrue);
+      expect(await File(p.join(installDir.path, "rec.onnx")).exists(), isTrue);
+      expect(await File(p.join(installDir.path, "keys.txt")).exists(), isTrue);
+      final manifest = await File(
+        p.join(installDir.path, ocrModelManifestFileName),
+      ).readAsString();
+      expect(manifest, contains('"scripts":["latin"]'));
+    });
   });
 }

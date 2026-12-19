@@ -40,6 +40,8 @@ data class OcrToken(
     val order: Int,
     /** Oriented outline in screenshot pixels, or empty when only [box] is known. */
     val polygon: List<OcrPoint> = emptyList(),
+    /** True when whitespace separated this token from the previous one. */
+    val hasWhitespaceBefore: Boolean = false,
 )
 
 data class OcrResult(

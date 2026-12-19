@@ -345,6 +345,7 @@ class WordOverlayWindow(
                 val maxWidth = root.width
                 val maxHeight = root.height
                 if (maxWidth <= 0 || maxHeight <= 0 || toolbar.width <= 0) return true
+                val insets = systemInsets()
                 val proposedX =
                     dragStartTranslationX + (event.rawX - dragStartRawX)
                 val proposedY =
@@ -353,15 +354,15 @@ class WordOverlayWindow(
                     translation = proposedX,
                     baseLeft = toolbar.left,
                     width = toolbar.width,
-                    minLeft = 0,
-                    maxRight = maxWidth,
+                    minLeft = insets.left,
+                    maxRight = maxWidth - insets.right,
                 )
                 toolbar.translationY = OverlayPanelPlacement.clampY(
                     translation = proposedY,
                     baseTop = toolbar.top,
                     height = toolbar.height,
-                    minTop = statusBarHeight(),
-                    maxBottom = maxHeight - navigationBarHeight(),
+                    minTop = insets.top,
+                    maxBottom = maxHeight - insets.bottom,
                 )
                 return true
             }
@@ -371,16 +372,18 @@ class WordOverlayWindow(
         return false
     }
 
-    private fun toolbarParams(): FrameLayout.LayoutParams =
-        FrameLayout.LayoutParams(
+    private fun toolbarParams(): FrameLayout.LayoutParams {
+        val insets = systemInsets()
+        return FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP,
         ).apply {
-            leftMargin = dp(12)
-            rightMargin = dp(12)
-            topMargin = statusBarHeight() + dp(8)
+            leftMargin = insets.left + dp(12)
+            rightMargin = insets.right + dp(12)
+            topMargin = insets.top + dp(8)
         }
+    }
 
     private fun centeredParams(): FrameLayout.LayoutParams =
         FrameLayout.LayoutParams(
@@ -389,40 +392,39 @@ class WordOverlayWindow(
             Gravity.CENTER,
         )
 
+    private data class SystemInsets(
+        val left: Int,
+        val top: Int,
+        val right: Int,
+        val bottom: Int,
+    )
+
     @SuppressLint("InternalInsetResource", "DiscouragedApi")
-    private fun statusBarHeight(): Int {
+    private fun systemInsets(): SystemInsets {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val manager =
                 appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            val insets = manager.maximumWindowMetrics.windowInsets
-            return insets.getInsets(
-                WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout(),
-            ).top
+            val insets = manager.maximumWindowMetrics.windowInsets.getInsets(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+            )
+            return SystemInsets(insets.left, insets.top, insets.right, insets.bottom)
         }
-        val id = appContext.resources.getIdentifier(
+        val topId = appContext.resources.getIdentifier(
             "status_bar_height",
             "dimen",
             "android",
         )
-        return if (id > 0) appContext.resources.getDimensionPixelSize(id) else dp(24)
-    }
-
-    @SuppressLint("InternalInsetResource", "DiscouragedApi")
-    private fun navigationBarHeight(): Int {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val manager =
-                appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            val insets = manager.maximumWindowMetrics.windowInsets
-            return insets.getInsets(
-                WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout(),
-            ).bottom
-        }
-        val id = appContext.resources.getIdentifier(
+        val bottomId = appContext.resources.getIdentifier(
             "navigation_bar_height",
             "dimen",
             "android",
         )
-        return if (id > 0) appContext.resources.getDimensionPixelSize(id) else 0
+        return SystemInsets(
+            left = 0,
+            top = if (topId > 0) appContext.resources.getDimensionPixelSize(topId) else dp(24),
+            right = 0,
+            bottom = if (bottomId > 0) appContext.resources.getDimensionPixelSize(bottomId) else 0,
+        )
     }
 
     private fun overlayType(): Int =

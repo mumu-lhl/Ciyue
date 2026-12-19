@@ -187,4 +187,48 @@ class OcrTokenizerTest {
 
         assertEquals("你好", OcrTokenizer.joinTokens(tokens))
     }
+
+    @Test
+    fun `combining marks stay attached to their letter`() {
+        val line = line(
+            "कि",
+            listOf(element("कि", 0, 20)),
+            right = 20,
+        )
+
+        val tokens = OcrTokenizer.tokenize(
+            listOf(line),
+            java.util.Locale.forLanguageTag("hi-IN"),
+        )
+
+        assertEquals(listOf("कि"), tokens.map { it.text })
+    }
+
+    @Test
+    fun `supplementary unicode letters are tokenized by code point`() {
+        val text = "\uD840\uDC00"
+        val line = line(
+            text,
+            listOf(element(text, 0, 20)),
+            right = 20,
+        )
+
+        val tokens = OcrTokenizer.tokenize(listOf(line), Locale.CHINESE)
+
+        assertEquals(listOf(text), tokens.map { it.text })
+    }
+
+    @Test
+    fun `joining mixed script words preserves a recognized space`() {
+        val line = line(
+            "猫 cat",
+            listOf(element("猫", 0, 20), element("cat", 30, 70)),
+            right = 70,
+        )
+
+        val tokens = OcrTokenizer.tokenize(listOf(line), Locale.CHINESE)
+
+        assertEquals(listOf("猫", "cat"), tokens.map { it.text })
+        assertEquals("猫 cat", OcrTokenizer.joinTokens(tokens))
+    }
 }

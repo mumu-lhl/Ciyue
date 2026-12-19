@@ -33,23 +33,30 @@ object OcrTokenizer {
             val spans = buildSpans(text, line.elements)
             val iterator = BreakIterator.getWordInstance(locales[lineIndex])
             iterator.setText(text)
+            var previousTokenEnd = -1
 
             var start = iterator.first()
             var end = iterator.next()
             while (end != BreakIterator.DONE) {
-                val tokenStart = firstWordChar(text, start, end)
-                val tokenEnd = lastWordChar(text, start, end) + 1
-                if (tokenStart < tokenEnd) {
+                val range = wordRange(text, start, end, locales[lineIndex])
+                if (range != null) {
+                    val tokenStart = range.first
+                    val tokenEnd = range.last + 1
                     val geometry = union(spans, tokenStart, tokenEnd)
                     val box = geometry?.box
                         ?: proportional(line.box, text.length, tokenStart, tokenEnd)
+                    val hasWhitespaceBefore = previousTokenEnd >= 0 &&
+                        text.substring(previousTokenEnd, tokenStart)
+                            .any { it.isWhitespace() }
                     tokens += OcrToken(
                         text = text.substring(tokenStart, tokenEnd),
                         box = box,
                         lineIndex = lineIndex,
                         order = order++,
                         polygon = geometry?.polygon.orEmpty(),
+                        hasWhitespaceBefore = hasWhitespaceBefore,
                     )
+                    previousTokenEnd = tokenEnd
                 }
                 start = end
                 end = iterator.next()
@@ -70,7 +77,7 @@ object OcrTokenizer {
         val builder = StringBuilder()
         var previous: OcrToken? = null
         for (token in tokens.sortedBy { it.order }) {
-            if (previous != null && needsSpace(previous.text, token.text)) {
+            if (previous != null && needsSpace(previous, token)) {
                 builder.append(' ')
             }
             builder.append(token.text)
@@ -79,36 +86,70 @@ object OcrTokenizer {
         return builder.toString()
     }
 
-    private fun needsSpace(left: String, right: String): Boolean {
-        val last = left.lastOrNull() ?: return false
-        val first = right.firstOrNull() ?: return false
-        return !isCjk(last) && !isCjk(first)
+    private fun needsSpace(left: OcrToken, right: OcrToken): Boolean {
+        if (left.text.isEmpty() || right.text.isEmpty()) return false
+        val last = left.text.codePointBefore(left.text.length)
+        val first = right.text.codePointAt(0)
+        if (!isCjk(last) && !isCjk(first)) return true
+        // Mixed-script selections can have a real space between a CJK and a
+        // non-CJK word ("猫 cat"); preserve it from the recognized line.
+        return left.lineIndex == right.lineIndex && right.hasWhitespaceBefore
     }
 
-    private fun isCjk(char: Char): Boolean {
-        val code = char.code
-        return code in 0x1100..0x11FF || // Hangul Jamo
-            code in 0x3040..0x30FF || // Hiragana and Katakana
-            code in 0x3400..0x4DBF || // CJK Extension A
-            code in 0x4E00..0x9FFF || // CJK Unified Ideographs
-            code in 0xAC00..0xD7AF || // Hangul Syllables
-            code in 0xF900..0xFAFF // CJK Compatibility Ideographs
-    }
+    private fun isCjk(codePoint: Int): Boolean =
+        codePoint in 0x1100..0x11FF || // Hangul Jamo
+            codePoint in 0x3040..0x30FF || // Hiragana and Katakana
+            codePoint in 0x31F0..0x31FF || // Katakana Phonetic Extensions
+            codePoint in 0x3400..0x4DBF || // CJK Extension A
+            codePoint in 0x4E00..0x9FFF || // CJK Unified Ideographs
+            codePoint in 0xA960..0xA97F || // Hangul Jamo Extension A
+            codePoint in 0xAC00..0xD7AF || // Hangul Syllables
+            codePoint in 0xD7B0..0xD7FF || // Hangul Jamo Extension B
+            codePoint in 0xF900..0xFAFF || // CJK Compatibility Ideographs
+            codePoint in 0xFF66..0xFF9F || // Halfwidth Katakana
+            codePoint in 0x20000..0x2CEAF || // CJK Extensions B-F
+            codePoint in 0x2F800..0x2FA1F // CJK Compatibility Supplement
 
-    private fun isWordChar(char: Char): Boolean = char.isLetterOrDigit()
-
-    private fun firstWordChar(text: String, start: Int, end: Int): Int {
-        for (index in start until end) {
-            if (isWordChar(text[index])) return index
+    /**
+     * Returns the UTF-16 range of the first through last word grapheme in
+     * [start, end), or null when the interval has no letter/digit. Working on
+     * grapheme clusters keeps combining marks (such as Devanagari vowel
+     * signs) attached to their base letter and handles surrogate pairs.
+     */
+    private fun wordRange(
+        text: String,
+        start: Int,
+        end: Int,
+        locale: Locale,
+    ): IntRange? {
+        if (start >= end) return null
+        val slice = text.substring(start, end)
+        val characters = BreakIterator.getCharacterInstance(locale)
+        characters.setText(slice)
+        var tokenStart = -1
+        var tokenEnd = -1
+        var clusterStart = characters.first()
+        var clusterEnd = characters.next()
+        while (clusterEnd != BreakIterator.DONE) {
+            var hasWordChar = false
+            var index = clusterStart
+            while (index < clusterEnd) {
+                val codePoint = slice.codePointAt(index)
+                if (Character.isLetterOrDigit(codePoint)) {
+                    hasWordChar = true
+                    break
+                }
+                index += Character.charCount(codePoint)
+            }
+            if (hasWordChar) {
+                if (tokenStart < 0) tokenStart = clusterStart
+                tokenEnd = clusterEnd
+            }
+            clusterStart = clusterEnd
+            clusterEnd = characters.next()
         }
-        return end
-    }
-
-    private fun lastWordChar(text: String, start: Int, end: Int): Int {
-        for (index in end - 1 downTo start) {
-            if (isWordChar(text[index])) return index
-        }
-        return start - 1
+        if (tokenStart < 0) return null
+        return (start + tokenStart)..(start + tokenEnd - 1)
     }
 
     private data class Span(

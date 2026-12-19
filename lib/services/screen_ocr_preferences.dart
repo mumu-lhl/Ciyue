@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 import "dart:io";
 
@@ -64,6 +65,23 @@ class ScreenOcrPreferences {
     : _directory = directory ?? getApplicationDocumentsDirectory;
 
   final Future<Directory> Function() _directory;
+
+  // Callers create separate instances (settings, store, uninstall), so the
+  // read-modify-write of the active-model list must be serialized across
+  // instances rather than per object.
+  static Future<void> _mutationQueue = Future.value();
+
+  static Future<T> _serialized<T>(Future<T> Function() action) async {
+    final previous = _mutationQueue;
+    final gate = Completer<void>();
+    _mutationQueue = gate.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      gate.complete();
+    }
+  }
 
   Future<File> _file(String name) async {
     final directory = await _directory();
@@ -183,16 +201,18 @@ class ScreenOcrPreferences {
 
   /// Adds [model] to the enabled models, replacing an earlier entry for the
   /// same model without disabling the other writing systems.
-  Future<void> writeActiveModel(ScreenOcrModelSelection model) async {
-    final models = await readActiveModels();
-    final next = [
-      for (final existing in models)
-        if (existing.directory != model.directory &&
-            (model.id.isEmpty || existing.id != model.id))
-          existing,
-      model,
-    ];
-    await _writeActiveModels(next);
+  Future<void> writeActiveModel(ScreenOcrModelSelection model) {
+    return _serialized(() async {
+      final models = await readActiveModels();
+      final next = [
+        for (final existing in models)
+          if (existing.directory != model.directory &&
+              (model.id.isEmpty || existing.id != model.id))
+            existing,
+        model,
+      ];
+      await _writeActiveModels(next);
+    });
   }
 
   Future<void> deactivateModel(String directory) =>
@@ -200,27 +220,32 @@ class ScreenOcrPreferences {
 
   /// Removes the model when its files are deleted, so the scanner asks for
   /// another one instead of failing against a missing directory.
-  Future<void> clearActiveModelIfDirectory(String directory) async {
-    final models = await readActiveModels();
-    final next = models
-        .where((model) => model.directory != directory)
-        .toList(growable: false);
-    if (next.length == models.length) {
-      // The legacy files may still be around when nothing matched the new
-      // list; make sure a stale legacy entry cannot come back.
-      final legacy = await _readLegacyActiveModel();
-      if (legacy != null && legacy.directory != directory) return;
-    }
-    await _writeActiveModels(next);
+  Future<void> clearActiveModelIfDirectory(String directory) {
+    return _serialized(() async {
+      final models = await readActiveModels();
+      final next = models
+          .where((model) => model.directory != directory)
+          .toList(growable: false);
+      if (next.length == models.length) {
+        // The legacy files may still be around when nothing matched the new
+        // list; make sure a stale legacy entry cannot come back.
+        final legacy = await _readLegacyActiveModel();
+        if (legacy != null && legacy.directory != directory) return;
+      }
+      await _writeActiveModels(next);
+    });
   }
 
   /// True when the native scanner asked for the OCR model store because no
   /// model was available. The flag is consumed so it only opens it once.
   Future<bool> takeOpenStoreRequest() async {
     final file = await _file(screenOcrOpenStoreFileName);
-    if (!await file.exists()) return false;
-    await file.delete();
-    return true;
+    try {
+      await file.delete();
+      return true;
+    } on PathNotFoundException {
+      return false;
+    }
   }
 
   Future<String?> _read(String name) async {

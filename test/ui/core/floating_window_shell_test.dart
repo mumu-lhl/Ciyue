@@ -308,6 +308,32 @@ void main() {
     expect(rect, matchesRect(const Rect.fromLTWH(0, 192, 360, 496)));
   });
 
+  testWidgets("the OCR anchor is shifted by the shell origin", (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    floatingWindowAnchor.value = const Rect.fromLTRB(200, 100, 240, 120);
+    addTearDown(() => floatingWindowAnchor.value = null);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FloatingWindowOcrShell(
+          anchorOffset: const Offset(40, 0),
+          child: const SizedBox.expand(key: panelChildKey),
+        ),
+      ),
+    );
+
+    final rect = tester.getRect(
+      find.byKey(const ValueKey("floating_window_ocr_panel")),
+    );
+    // The anchor becomes (160, 100)-(200, 120) in shell coordinates, so the
+    // card is centred on x=180 instead of x=220.
+    expect(rect.left, 0.0);
+    expect(rect.top, 132.0);
+  });
+
   testWidgets("the OCR anchor is read in physical pixels", (tester) async {
     floatingWindowAnchor.value = const Rect.fromLTRB(200, 200, 400, 240);
     addTearDown(() => floatingWindowAnchor.value = null);

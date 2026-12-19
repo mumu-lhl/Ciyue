@@ -6,12 +6,20 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -72,10 +80,17 @@ class WordOverlayView(context: Context) : View(context) {
     private val rect = RectF()
     private val dst = RectF()
     private val path = Path()
+    private val accessibilityHelper = WordAccessibilityHelper()
+
+    init {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        ViewCompat.setAccessibilityDelegate(this, accessibilityHelper)
+    }
 
     fun setScreenshot(bitmap: Bitmap) {
         screenshot = bitmap
         invalidate()
+        accessibilityHelper.invalidateRoot()
     }
 
     fun setTokens(value: List<OcrToken>) {
@@ -83,6 +98,25 @@ class WordOverlayView(context: Context) : View(context) {
         selected = emptySet()
         anchor = null
         invalidate()
+        accessibilityHelper.invalidateRoot()
+    }
+
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        accessibilityHelper.invalidateRoot()
+    }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        accessibilityHelper.dispatchHoverEvent(event) ||
+            super.dispatchHoverEvent(event)
+
+    override fun onFocusChanged(
+        gainFocus: Boolean,
+        direction: Int,
+        previouslyFocusedRect: Rect?,
+    ) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        accessibilityHelper.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -142,6 +176,7 @@ class WordOverlayView(context: Context) : View(context) {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 }
                 invalidate()
+                accessibilityHelper.invalidateRoot()
                 parent?.requestDisallowInterceptTouchEvent(index >= 0)
                 return true
             }
@@ -160,6 +195,7 @@ class WordOverlayView(context: Context) : View(context) {
                         val high = max(start, current)
                         selected = (low..high).toSet()
                         invalidate()
+                        accessibilityHelper.invalidateRoot()
                     }
                 }
                 return true
@@ -169,6 +205,19 @@ class WordOverlayView(context: Context) : View(context) {
                 val start = anchor
                 anchor = null
                 if (start != null) {
+                    if (dragging ||
+                        hypot(event.x - downX, event.y - downY) > touchSlop
+                    ) {
+                        dragging = true
+                        val current = findToken(event.x, event.y)
+                        if (current >= 0) {
+                            val low = min(start, current)
+                            val high = max(start, current)
+                            selected = (low..high).toSet()
+                            invalidate()
+                            accessibilityHelper.invalidateRoot()
+                        }
+                    }
                     val chosen = if (dragging) {
                         selected.sorted().mapNotNull { tokens.getOrNull(it) }
                     } else {
@@ -190,6 +239,7 @@ class WordOverlayView(context: Context) : View(context) {
                 dragging = false
                 selected = emptySet()
                 invalidate()
+                accessibilityHelper.invalidateRoot()
                 return true
             }
         }
@@ -298,6 +348,108 @@ class WordOverlayView(context: Context) : View(context) {
         val offsetX = px - nearestX
         val offsetY = py - nearestY
         return offsetX * offsetX + offsetY * offsetY
+    }
+
+    private fun selectTokenFromAccessibility(index: Int) {
+        val token = tokens.getOrNull(index) ?: return
+        selected = setOf(index)
+        invalidate()
+        accessibilityHelper.invalidateRoot()
+        onSelection?.invoke(listOf(token))
+    }
+
+    private fun tokenBounds(token: OcrToken): Rect {
+        val bitmap = screenshot
+        val scaleX = if (bitmap != null && bitmap.width > 0) {
+            width / bitmap.width.toFloat()
+        } else {
+            1f
+        }
+        val scaleY = if (bitmap != null && bitmap.height > 0) {
+            height / bitmap.height.toFloat()
+        } else {
+            1f
+        }
+        var left = Float.MAX_VALUE
+        var top = Float.MAX_VALUE
+        var right = -Float.MAX_VALUE
+        var bottom = -Float.MAX_VALUE
+        if (token.polygon.size >= 3) {
+            for (point in token.polygon) {
+                left = min(left, point.x)
+                top = min(top, point.y)
+                right = max(right, point.x)
+                bottom = max(bottom, point.y)
+            }
+        } else {
+            left = token.box.left.toFloat()
+            top = token.box.top.toFloat()
+            right = token.box.right.toFloat()
+            bottom = token.box.bottom.toFloat()
+        }
+        val bounds = Rect(
+            floor(left * scaleX).toInt(),
+            floor(top * scaleY).toInt(),
+            ceil(right * scaleX).toInt(),
+            ceil(bottom * scaleY).toInt(),
+        )
+        if (bounds.isEmpty) {
+            bounds.right = bounds.left + 1
+            bounds.bottom = bounds.top + 1
+        }
+        return bounds
+    }
+
+    private inner class WordAccessibilityHelper :
+        ExploreByTouchHelper(this@WordOverlayView) {
+        override fun getVirtualViewAt(x: Float, y: Float): Int {
+            val index = findToken(x, y)
+            return if (index >= 0) index else HOST_ID
+        }
+
+        override fun getVisibleVirtualViews(virtualViewIds: MutableList<Int>) {
+            for (index in tokens.indices) {
+                virtualViewIds.add(index)
+            }
+        }
+
+        override fun onPopulateNodeForVirtualView(
+            virtualViewId: Int,
+            node: AccessibilityNodeInfoCompat,
+        ) {
+            val token = tokens.getOrNull(virtualViewId)
+            if (token == null) {
+                node.contentDescription = ""
+                node.setBoundsInParent(Rect(0, 0, 1, 1))
+                return
+            }
+            node.contentDescription = token.text
+            node.isFocusable = true
+            node.isClickable = true
+            node.isSelected = virtualViewId in selected
+            node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+            node.setBoundsInParent(tokenBounds(token))
+        }
+
+        override fun onPopulateEventForVirtualView(
+            virtualViewId: Int,
+            event: AccessibilityEvent,
+        ) {
+            val token = tokens.getOrNull(virtualViewId) ?: return
+            event.contentDescription = token.text
+        }
+
+        override fun onPerformActionForVirtualView(
+            virtualViewId: Int,
+            action: Int,
+            arguments: Bundle?,
+        ): Boolean {
+            if (action == AccessibilityNodeInfoCompat.ACTION_CLICK) {
+                selectTokenFromAccessibility(virtualViewId)
+                return true
+            }
+            return false
+        }
     }
 
     private fun dp(value: Float): Float = value * density

@@ -29,9 +29,9 @@ import androidx.core.graphics.createBitmap
  * windows, then copies it.
  *
  * Waiting for a new frame is safe because the caller hides its own windows
- * before capturing, which is itself a screen change. If the display stays
- * completely static the last composed frame is returned, since it still
- * describes what is on screen.
+ * before capturing, which is itself a screen change. If no qualifying frame
+ * arrives before the timeout, the capture fails instead of returning a stale
+ * frame that may still contain the hidden overlay.
  */
 class ScreenCapture(
     context: Context,
@@ -100,6 +100,7 @@ class ScreenCapture(
             }
             if (released) return null
             val image = heldImage ?: return null
+            if (heldAt < notBeforeMillis) return null
             return runCatching { image.toBitmap() }.getOrNull()
         }
     }
@@ -176,13 +177,14 @@ class ScreenCapture(
         }
 
         oldReader?.setOnImageAvailableListener(null, null)
-        oldReader?.let { runCatching { it.close() } }
         if (oldReader != null) {
-            // A resized display must not hand the old geometry to a capture.
+            // A resized display must not hand the old geometry (or a buffer
+            // owned by the old reader) to a capture in flight.
             synchronized(lock) {
                 heldImage?.let { runCatching { it.close() } }
                 heldImage = null
                 heldAt = 0L
+                runCatching { oldReader.close() }
             }
         }
     }
@@ -193,7 +195,7 @@ class ScreenCapture(
         if (source !== reader) return
         val image = runCatching { source.acquireLatestImage() }.getOrNull() ?: return
         synchronized(lock) {
-            if (released) {
+            if (released || source !== reader) {
                 image.close()
                 return
             }

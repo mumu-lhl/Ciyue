@@ -530,6 +530,7 @@
   "storeOcrUseModel": "Использовать",
   "storeOcrDownload": "Скачать модель",
   "storeOcrModelActivated": "Модель {name} включена для поиска на экране.",
+  "storeOcrActivationFailed": "Модель установлена, но её не удалось включить для поиска на экране: {error}",
   "storeOcrModelDeactivate": "Отключить",
   "storeOcrModelDisabled": "Модель {name} больше не используется для поиска на экране.",
   "storeOcrModelMissing": "Для поиска на экране нужна модель OCR. Скачайте или импортируйте её, чтобы начать.",

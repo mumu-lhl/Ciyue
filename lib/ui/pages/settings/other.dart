@@ -188,6 +188,8 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
   bool _running = false;
   ScreenOcrScript _script = ScreenOcrScript.auto;
   List<ScreenOcrModelSelection> _activeModels = const [];
+  int _operation = 0;
+  Future<void> _enabledWrites = Future.value();
 
   @override
   void initState() {
@@ -212,7 +214,14 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
     }
   }
 
+  Future<void> _writeEnabled(bool enabled) {
+    final next = _enabledWrites.then((_) => _preferences.writeEnabled(enabled));
+    _enabledWrites = next.catchError((_) {});
+    return next;
+  }
+
   Future<void> _load() async {
+    final operation = _operation;
     final enabled = await _preferences.readEnabled();
     final script = await _preferences.readScript();
     final activeModels = await _preferences.readActiveModels();
@@ -220,7 +229,7 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
     final accessibilitySupported = await ScreenOcr.isAccessibilitySupported();
     final accessibilityEnabled = await ScreenOcr.isAccessibilityEnabled();
     final running = await ScreenOcr.isRunning();
-    if (!mounted) return;
+    if (!mounted || operation != _operation) return;
     setState(() {
       _enabled = enabled;
       _script = script;
@@ -232,19 +241,24 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
       _loading = false;
     });
     if (enabled && granted && !running) {
+      if (operation != _operation) return;
       final started = await ScreenOcr.start();
-      if (mounted && started) setState(() => _running = true);
+      if (mounted && operation == _operation && started) {
+        setState(() => _running = true);
+      }
     }
   }
 
   Future<void> _refreshPermission() async {
+    if (_loading) return;
+    final operation = _operation;
     // The notification can turn the feature off, so re-read the switch as
     // well as the live state instead of trusting the state kept here.
     final enabled = await _preferences.readEnabled();
     final granted = await ScreenOcr.canDrawOverlays();
     final accessibilityEnabled = await ScreenOcr.isAccessibilityEnabled();
     final running = await ScreenOcr.isRunning();
-    if (!mounted) return;
+    if (!mounted || operation != _operation) return;
     setState(() {
       _enabled = enabled;
       _overlayGranted = granted;
@@ -252,18 +266,25 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
       _running = running;
     });
     if (enabled && granted && !running) {
+      if (operation != _operation) return;
       final started = await ScreenOcr.start();
-      if (mounted && started) setState(() => _running = true);
+      if (mounted && operation == _operation && started) {
+        setState(() => _running = true);
+      }
     }
   }
 
   Future<void> _setEnabled(bool enabled) async {
+    final operation = ++_operation;
     setState(() => _enabled = enabled);
-    await _preferences.writeEnabled(enabled);
+    await _writeEnabled(enabled);
+    if (!mounted || operation != _operation) return;
 
     if (!enabled) {
       await ScreenOcr.stop();
-      if (mounted) setState(() => _running = false);
+      if (mounted && operation == _operation) {
+        setState(() => _running = false);
+      }
       return;
     }
 
@@ -275,9 +296,10 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
           AndroidFlutterLocalNotificationsPlugin
         >()
         ?.requestNotificationsPermission();
+    if (!mounted || operation != _operation) return;
 
     final granted = await ScreenOcr.canDrawOverlays();
-    if (!mounted) return;
+    if (!mounted || operation != _operation) return;
     setState(() => _overlayGranted = granted);
     if (!granted) {
       // The service cannot show its button without this permission, so ask
@@ -287,7 +309,9 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
     }
 
     final started = await ScreenOcr.start();
-    if (mounted) setState(() => _running = started);
+    if (mounted && operation == _operation) {
+      setState(() => _running = started);
+    }
   }
 
   Future<void> _setScript(ScreenOcrScript? script) async {
