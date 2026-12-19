@@ -285,6 +285,70 @@ class DictManager {
       return false;
     }
   }
+
+  /// Syncs the loaded dictionaries with the current group in the database
+  /// without discarding dictionaries that are already loaded.
+  ///
+  /// The floating window runs in its own long-lived engine: when the main
+  /// engine adds, removes, or disables a dictionary it updates the database,
+  /// but this isolate still has the old manager state. Compare against the
+  /// stored group and load/close only the difference.
+  Future<bool> syncCurrentGroup() async {
+    await waitForGroupSwitch();
+    final id = groupId;
+    if (id == 0) return false;
+
+    final storedIds = await dictGroupDao.getDictIds(id);
+    final rawPaths = await Future.wait([
+      for (final dictId in storedIds) dictionaryListDao.getPath(dictId),
+    ]);
+    final desiredIds = <int>[];
+    final desiredPaths = <int, String>{};
+    for (var i = 0; i < storedIds.length; i++) {
+      final path = rawPaths[i];
+      if (path == null) continue;
+      desiredIds.add(storedIds[i]);
+      desiredPaths[storedIds[i]] = path;
+    }
+
+    var changed = false;
+    for (final loadedId in dicts.keys.toList()) {
+      if (!desiredPaths.containsKey(loadedId)) {
+        await close(loadedId);
+        changed = true;
+      }
+    }
+
+    final failedIds = <int>[];
+    for (final dictId in desiredIds) {
+      if (dicts.containsKey(dictId)) continue;
+      try {
+        await add(dictId, desiredPaths[dictId]!);
+        changed = true;
+      } catch (e, stackTrace) {
+        talker.error("Failed to sync dictionary $dictId: $e", e, stackTrace);
+        failedIds.add(dictId);
+      }
+    }
+    if (failedIds.isNotEmpty) {
+      desiredIds.removeWhere(failedIds.contains);
+    }
+
+    var sameIds = dictIds.length == desiredIds.length;
+    if (sameIds) {
+      for (var i = 0; i < desiredIds.length; i++) {
+        if (dictIds[i] != desiredIds[i]) {
+          sameIds = false;
+          break;
+        }
+      }
+    }
+    if (!sameIds) {
+      dictIds = desiredIds;
+      changed = true;
+    }
+    return changed;
+  }
 }
 
 /// The plain file name of an external resource that may override the copy

@@ -7,6 +7,7 @@ import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/repositories/dictionary.dart";
 import "package:ciyue/repositories/personal_dictionary.dart";
 import "package:ciyue/services/personal_dictionary_service.dart";
+import "package:ciyue/viewModels/dictionary.dart";
 import "package:drift/drift.dart" show driftRuntimeOptions;
 import "package:drift/native.dart";
 import "package:flutter/services.dart";
@@ -596,5 +597,81 @@ void main() {
       expect(dictManager.dicts.containsKey(ghostId), isFalse);
       expect(dictManager.dictIds, contains(ghostId));
     });
+
+    test(
+      "syncs a dictionary added after the manager loaded its group",
+      () async {
+        final globalService = PersonalDictionaryService(mainDatabase);
+        final listDao = DictionaryListDao(mainDatabase);
+        final groupDao = DictGroupDao(mainDatabase);
+        final firstId = await globalService.createDictionary("First");
+        final secondId = await globalService.createDictionary("Second");
+        await globalService.createEntry(
+          secondId,
+          headwords: ["newword"],
+          body: "A newly added entry.",
+        );
+        final groupId = await groupDao.addGroup(
+          "sync probe ${DateTime.now().millisecondsSinceEpoch}",
+          [firstId],
+        );
+        final previousGroup = dictManager.groupId;
+        addTearDown(() async {
+          try {
+            await dictManager.close(firstId);
+          } catch (_) {}
+          try {
+            await dictManager.close(secondId);
+          } catch (_) {}
+          try {
+            await dictManager.setCurrentGroup(previousGroup);
+          } catch (_) {}
+          try {
+            await groupDao.removeGroup(groupId);
+          } catch (_) {}
+          try {
+            await globalService.deleteDictionary(firstId);
+          } catch (_) {}
+          try {
+            await globalService.deleteDictionary(secondId);
+          } catch (_) {}
+          try {
+            await listDao.removeById(firstId);
+          } catch (_) {}
+          try {
+            await listDao.removeById(secondId);
+          } catch (_) {}
+        });
+
+        await dictManager.setCurrentGroup(groupId);
+        expect(dictManager.dictIds, [firstId]);
+        expect(dictManager.dicts.keys, [firstId]);
+
+        // The main engine enables a second dictionary and persists the group.
+        await groupDao.updateDictIds(groupId, [firstId, secondId]);
+        var changedCalls = 0;
+        final model = DictManagerModel(
+          onDictionariesChanged: () => changedCalls++,
+        );
+        addTearDown(model.dispose);
+
+        await model.refreshCurrentGroup();
+
+        expect(dictManager.dictIds, [firstId, secondId]);
+        expect(dictManager.dicts.keys, containsAll([firstId, secondId]));
+        expect(
+          await dictManager.dicts[secondId]!.readExactEntries(["newword"]),
+          hasLength(1),
+        );
+        expect(changedCalls, 1);
+
+        // Disabling the first dictionary removes it from the warm manager too.
+        await groupDao.updateDictIds(groupId, [secondId]);
+        await model.refreshCurrentGroup();
+        expect(dictManager.dictIds, [secondId]);
+        expect(dictManager.dicts.containsKey(firstId), isFalse);
+        expect(changedCalls, 2);
+      },
+    );
   });
 }

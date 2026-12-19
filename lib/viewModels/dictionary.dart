@@ -191,6 +191,19 @@ class DictManagerModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Reloads the current group's dictionary set from the database so a warm
+  /// floating-window engine sees dictionaries added, removed, or toggled by
+  /// the main engine.
+  Future<void> refreshCurrentGroup() async {
+    await dictManager.waitForGroupSwitch();
+    final changed = await dictManager.syncCurrentGroup();
+    if (!changed) return;
+    _lastKnownIsEmpty = dictManager.isEmpty;
+    state += 1;
+    onDictionariesChanged?.call();
+    notifyListeners();
+  }
+
   void update() {
     state += 1;
     notifyListeners();
