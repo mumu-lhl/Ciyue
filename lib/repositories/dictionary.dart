@@ -186,10 +186,27 @@ class DictManager {
 
   Future<void> waitForGroupSwitch() => _groupSwitch ?? Future<void>.value();
 
+  /// Serializes group switches and dictionary synchronization so a sync
+  /// cannot race a switch and write a stale group's dictionary list.
+  Future<void> _groupOperation = Future<void>.value();
+
+  Future<T> _enqueueGroupOperation<T>(Future<T> Function() action) {
+    final previous = _groupOperation;
+    final gate = Completer<void>();
+    _groupOperation = gate.future;
+    return previous.then((_) async {
+      try {
+        return await action();
+      } finally {
+        gate.complete();
+      }
+    });
+  }
+
   Future<void> setCurrentGroup(int id) async {
     if (id == groupId) return;
 
-    final switching = _loadGroup(id);
+    final switching = _enqueueGroupOperation(() => _loadGroup(id));
     _groupSwitch = switching;
     try {
       await switching;
@@ -284,6 +301,97 @@ class DictManager {
       talker.error("Failed to add dictionary $id ($path): $e", e, stackTrace);
       return false;
     }
+  }
+
+  /// Syncs the loaded dictionaries with the current group in the database
+  /// without discarding dictionaries that are already loaded.
+  ///
+  /// The floating window runs in its own long-lived engine: when the main
+  /// engine adds, removes, or disables a dictionary it updates the database,
+  /// but this isolate still has the old manager state. Compare against the
+  /// stored group and load/close only the difference.
+  Future<bool> syncCurrentGroup() =>
+      _enqueueGroupOperation(_syncCurrentGroupOnce);
+
+  Future<bool> _syncCurrentGroupOnce() async {
+    final id = groupId;
+    if (id == 0) return false;
+
+    final List<int> storedIds;
+    try {
+      // A missing row means the main app deleted this group; treat it as an
+      // empty group so its old dictionaries are closed instead of kept
+      // forever. Database errors return false and preserve the loaded state.
+      storedIds = await dictGroupDao.getDictIdsOrNull(id) ?? const <int>[];
+    } catch (e, stackTrace) {
+      talker.error(
+        "Failed to read dictionary group $id for sync: $e",
+        e,
+        stackTrace,
+      );
+      return false;
+    }
+
+    final List<String?> rawPaths;
+    try {
+      rawPaths = await Future.wait([
+        for (final dictId in storedIds) dictionaryListDao.getPath(dictId),
+      ]);
+    } catch (e, stackTrace) {
+      talker.error(
+        "Failed to read dictionary paths for group $id: $e",
+        e,
+        stackTrace,
+      );
+      return false;
+    }
+
+    final desiredIds = <int>[];
+    final desiredPaths = <int, String>{};
+    for (var i = 0; i < storedIds.length; i++) {
+      final path = rawPaths[i];
+      if (path == null) continue;
+      desiredIds.add(storedIds[i]);
+      desiredPaths[storedIds[i]] = path;
+    }
+
+    var changed = false;
+    for (final loadedId in dicts.keys.toList()) {
+      if (!desiredPaths.containsKey(loadedId)) {
+        await close(loadedId);
+        changed = true;
+      }
+    }
+
+    final failedIds = <int>[];
+    for (final dictId in desiredIds) {
+      if (dicts.containsKey(dictId)) continue;
+      try {
+        await add(dictId, desiredPaths[dictId]!);
+        changed = true;
+      } catch (e, stackTrace) {
+        talker.error("Failed to sync dictionary $dictId: $e", e, stackTrace);
+        failedIds.add(dictId);
+      }
+    }
+    if (failedIds.isNotEmpty) {
+      desiredIds.removeWhere(failedIds.contains);
+    }
+
+    var sameIds = dictIds.length == desiredIds.length;
+    if (sameIds) {
+      for (var i = 0; i < desiredIds.length; i++) {
+        if (dictIds[i] != desiredIds[i]) {
+          sameIds = false;
+          break;
+        }
+      }
+    }
+    if (!sameIds) {
+      dictIds = desiredIds;
+      changed = true;
+    }
+    return changed;
   }
 }
 

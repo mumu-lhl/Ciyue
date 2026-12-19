@@ -81,13 +81,32 @@ class DictGroupDao extends DatabaseAccessor<AppDatabase>
 
   Future<List<int>> getDictIds(int id) async {
     try {
-      final group = await (select(
-        dictGroup,
-      )..where((t) => t.id.isValue(id))).getSingle();
-      return _parseIds(group.dictIds);
+      return await getDictIdsOrThrow(id);
     } catch (e) {
       return [];
     }
+  }
+
+  /// Reads the group's dictionary ids without swallowing database failures.
+  ///
+  /// Used by synchronization paths that must not mistake a failed read for an
+  /// empty group and clear the currently loaded dictionaries.
+  Future<List<int>> getDictIdsOrThrow(int id) async {
+    final group = await (select(
+      dictGroup,
+    )..where((t) => t.id.isValue(id))).getSingle();
+    return _parseIds(group.dictIds);
+  }
+
+  /// Returns the group's dictionary ids, or null when the group row is gone.
+  ///
+  /// Unlike [getDictIds], database read errors still propagate, so callers
+  /// can distinguish a deleted group from a failed read.
+  Future<List<int>?> getDictIdsOrNull(int id) async {
+    final group = await (select(
+      dictGroup,
+    )..where((t) => t.id.isValue(id))).getSingleOrNull();
+    return group == null ? null : _parseIds(group.dictIds);
   }
 
   Future<void> removeDictIdFromAllGroups(int dictId) async {
