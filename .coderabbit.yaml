@@ -15,6 +15,7 @@ reviews:
       - "weblate"
 
   path_filters:
+    - "**"
     # Generated files
     - "!lib/src/generated/**"
     - "!**/*.g.dart"
