@@ -245,8 +245,10 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
           final sourceName = p.basename(xFile.name);
           final filename = sourceName.isEmpty ? "file_$i" : sourceName;
           var destination = File(p.join(staging.path, filename));
-          if (await destination.exists()) {
-            destination = File(p.join(staging.path, "${i}_$filename"));
+          var suffix = i;
+          while (await destination.exists()) {
+            suffix++;
+            destination = File(p.join(staging.path, "${suffix}_$filename"));
           }
           await xFile.saveTo(destination.path);
           staged.add(destination);
