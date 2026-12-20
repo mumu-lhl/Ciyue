@@ -113,6 +113,20 @@ Future<void> _refreshSettingsForLookup() async {
     // switcher in this window owns it.
     dictManager.groups = await dictGroupDao.getAllGroups();
 
+    // The dictionary set is a snapshot too: the warm floating engine keeps its
+    // own DictManager for the process lifetime, so a dictionary added or
+    // toggled in the main engine must be synced before this lookup.
+    final navigatorContext = navigatorKey.currentContext;
+    if (navigatorContext != null && navigatorContext.mounted) {
+      final container = ProviderScope.containerOf(
+        navigatorContext,
+        listen: false,
+      );
+      await container.read(dictManagerModelProvider).refreshCurrentGroup();
+    } else {
+      await dictManager.syncCurrentGroup();
+    }
+
     // The theme, the locale and the e-ink page transitions are read by the
     // MaterialApp above the router, which looks at the singleton rather than
     // watching the provider.
