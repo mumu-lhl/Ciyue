@@ -47,6 +47,13 @@ class EngineConfigurator(context: Context) {
     // from [dispose] if the activity goes away first, so Dart never hangs
     // waiting for a result that will never arrive.
     private var pendingDirectoryPathResult: MethodChannel.Result? = null
+
+    @Volatile
+    private var disposed = false
+
+    private val pendingOcrModelZipStages =
+        java.util.concurrent.ConcurrentHashMap.newKeySet<File>()
+
     private var nextProcessTextId = 0L
     var exportContent = ""
 
@@ -474,10 +481,10 @@ class EngineConfigurator(context: Context) {
         ioExecutor.execute {
             var importRoot: File? = null
             try {
-                val name = DocumentFile.fromSingleUri(context, uri)?.name
+                val displayName = DocumentFile.fromSingleUri(context, uri)?.name
                     ?.takeIf { it.isNotBlank() }
                     ?: "ocr_model.zip"
-                val safeName = name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val safeName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
                     .takeUnless { it == "." || it == ".." }
                     ?: "ocr_model.zip"
                 val finalName =
@@ -485,6 +492,7 @@ class EngineConfigurator(context: Context) {
                 val root = File(context.filesDir, "ocr_model_import")
                 val stage = File(root, "zip_${System.currentTimeMillis()}_${(0..9999).random()}")
                 importRoot = stage
+                pendingOcrModelZipStages.add(stage)
                 if (!stage.mkdirs()) throw IOException("Unable to create import directory")
                 val target = File(stage, finalName)
                 context.contentResolver.openInputStream(uri)?.use { input ->
@@ -493,11 +501,26 @@ class EngineConfigurator(context: Context) {
                     }
                 } ?: throw IOException("Unable to read selected ZIP")
                 mainHandler.post {
-                    channel.invokeMethod("inputOcrModelZip", target.absolutePath)
+                    pendingOcrModelZipStages.remove(stage)
+                    if (disposed) {
+                        runCatching { stage.deleteRecursively() }
+                        return@post
+                    }
+                    channel.invokeMethod(
+                        "inputOcrModelZip",
+                        mapOf(
+                            "path" to target.absolutePath,
+                            "name" to displayName,
+                        ),
+                    )
                 }
             } catch (error: Exception) {
-                runCatching { importRoot?.deleteRecursively() }
+                importRoot?.let {
+                    pendingOcrModelZipStages.remove(it)
+                    runCatching { it.deleteRecursively() }
+                }
                 mainHandler.post {
+                    if (disposed) return@post
                     channel.invokeMethod(
                         "copyDirectoryError",
                         error.message ?: error.javaClass.simpleName,
@@ -558,6 +581,9 @@ class EngineConfigurator(context: Context) {
     }
 
     fun dispose() {
+        disposed = true
+        pendingOcrModelZipStages.forEach { runCatching { it.deleteRecursively() } }
+        pendingOcrModelZipStages.clear()
         pendingDirectoryPathResult?.success(null)
         pendingDirectoryPathResult = null
         mainHandler.removeCallbacksAndMessages(null)

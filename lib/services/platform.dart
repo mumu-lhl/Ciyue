@@ -185,7 +185,7 @@ void navigateToProcessText(
 class PlatformMethod {
   static void Function()? onHunspellDirectoryImported;
   static void Function(String path)? onOcrModelDirectoryImported;
-  static void Function(String path)? onOcrModelZipImported;
+  static void Function(String path, String? name)? onOcrModelZipImported;
 
   static Future<void> createFile(String content) async {
     await _platform.invokeMethod("createFile", content);
@@ -301,14 +301,16 @@ class PlatformMethod {
           break;
 
         case "inputOcrModelZip":
-          final path = call.arguments as String;
+          final arguments = call.arguments as Map?;
+          final path = arguments?["path"] as String;
+          final name = arguments?["name"] as String?;
           final ocrContext = navigatorKey.currentContext;
           if (ocrContext != null && ocrContext.mounted) {
             closeLoadingDialog(ocrContext);
           }
           final ocrZipHandler = onOcrModelZipImported;
           if (ocrZipHandler != null) {
-            ocrZipHandler(path);
+            ocrZipHandler(path, name);
           } else {
             unawaited(_deleteOcrModelZipStaging(path));
           }

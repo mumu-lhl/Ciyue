@@ -132,13 +132,13 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
     await _importFromDirectory(Directory(path), defaultName: p.basename(path));
   }
 
-  void _onOcrModelZipImported(String path) {
+  void _onOcrModelZipImported(String path, String? name) {
     final file = File(path);
     if (!mounted) {
       unawaited(_deleteZipStaging(file));
       return;
     }
-    unawaited(_importZipFile(file, deleteSource: true));
+    unawaited(_importZipFile(file, displayName: name, deleteSource: true));
   }
 
   Future<void> _deleteZipStaging(File file) async {
@@ -150,9 +150,16 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
     } catch (_) {}
   }
 
-  Future<void> _importZipFile(File file, {bool deleteSource = false}) async {
+  Future<void> _importZipFile(
+    File file, {
+    String? displayName,
+    bool deleteSource = false,
+  }) async {
+    final defaultName = (displayName != null && displayName.isNotEmpty)
+        ? p.basenameWithoutExtension(displayName)
+        : p.basenameWithoutExtension(file.path);
     try {
-      await _runImport([file], p.basenameWithoutExtension(file.path));
+      await _runImport([file], defaultName);
     } finally {
       if (deleteSource) await _deleteZipStaging(file);
     }
@@ -217,7 +224,10 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
       if (name.isNotEmpty) defaultName = name;
     }
 
+    final l10n = AppLocalizations.of(context)!;
+    final staged = <File>[];
     Directory? staging;
+    showLoadingDialog(context, text: l10n.storeOcrImporting);
     try {
       final support = await getApplicationSupportDirectory();
       staging = await Directory(
@@ -229,7 +239,6 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
         ),
       ).create(recursive: true);
 
-      final staged = <File>[];
       for (var i = 0; i < xFiles.length; i++) {
         final xFile = xFiles[i];
         final sourceName = p.basename(xFile.name);
@@ -241,12 +250,17 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
         await xFile.saveTo(destination.path);
         staged.add(destination);
       }
-
-      await _runImport(staged, defaultName);
     } catch (error) {
       await _showError(error);
+      return;
     } finally {
-      if (staging != null && await staging.exists()) {
+      if (mounted) closeLoadingDialog(context);
+    }
+
+    try {
+      await _runImport(staged, defaultName);
+    } finally {
+      if (await staging.exists()) {
         try {
           await staging.delete(recursive: true);
         } catch (_) {}
