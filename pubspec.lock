@@ -421,11 +421,11 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: fe708386580bc6ca9158fb2ccea435e603e274dc
-      resolved-ref: fe708386580bc6ca9158fb2ccea435e603e274dc
+      ref: "078ebc7b42ab6ff35521b669cac948568d99bbe3"
+      resolved-ref: "078ebc7b42ab6ff35521b669cac948568d99bbe3"
       url: "https://github.com/mumu-lhl/dict_reader.git"
     source: git
-    version: "1.6.1"
+    version: "1.7.1"
   dio:
     dependency: "direct main"
     description:
