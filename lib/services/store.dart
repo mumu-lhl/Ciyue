@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 import "dart:io";
+import "dart:isolate";
 
 import "package:archive/archive_io.dart";
 import "package:ciyue/core/app_globals.dart";
@@ -829,14 +830,38 @@ class StoreService {
   }
 
   Future<void> _extractZipSafely(File zipFile, Directory targetDir) async {
-    // Stream the archive from disk instead of decoding it in memory: OCR
-    // packages can be tens of megabytes and the previous readAsBytes +
-    // decodeBytes path doubled the peak allocation.
-    await extractFileToDisk(
-      zipFile.path,
-      targetDir.path,
-      verify: true,
-      throwOnError: true,
+    // The streaming extractor silently skips entries outside the output
+    // directory. Reject them here so an import cannot succeed with a
+    // tampered archive containing an escaping path.
+    final input = InputFileStream(zipFile.path);
+    try {
+      final archive = ZipDecoder().decodeStream(
+        input,
+        verify: true,
+        throwOnError: true,
+      );
+      final canonicalRoot = p.normalize(targetDir.absolute.path);
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        final outPath = p.normalize(p.join(canonicalRoot, entry.name));
+        if (!p.isWithin(canonicalRoot, outPath)) {
+          throw FormatException("Unsafe archive path: ${entry.name}");
+        }
+      }
+    } finally {
+      await input.close();
+    }
+
+    // Keep the synchronous disk I/O of extraction off the UI isolate.
+    final inputPath = zipFile.path;
+    final outputPath = targetDir.path;
+    await Isolate.run(
+      () => extractFileToDisk(
+        inputPath,
+        outputPath,
+        verify: true,
+        throwOnError: true,
+      ),
     );
   }
 

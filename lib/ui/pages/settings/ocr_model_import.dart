@@ -142,7 +142,7 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
   }
 
   Future<void> _deleteZipStaging(File file) async {
-    if (p.basename(file.parent.path) != "ocr_model_import") return;
+    if (p.basename(file.parent.parent.path) != "ocr_model_import") return;
     try {
       if (await file.parent.exists()) {
         await file.parent.delete(recursive: true);
@@ -243,6 +243,8 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
       }
 
       await _runImport(staged, defaultName);
+    } catch (error) {
+      await _showError(error);
     } finally {
       if (staging != null && await staging.exists()) {
         try {

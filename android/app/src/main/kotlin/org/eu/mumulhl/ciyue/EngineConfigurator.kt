@@ -483,10 +483,10 @@ class EngineConfigurator(context: Context) {
                 val finalName =
                     if (safeName.endsWith(".zip", ignoreCase = true)) safeName else "$safeName.zip"
                 val root = File(context.filesDir, "ocr_model_import")
-                importRoot = root
-                if (root.exists()) root.deleteRecursively()
-                if (!root.mkdirs()) throw IOException("Unable to create import directory")
-                val target = File(root, finalName)
+                val stage = File(root, "zip_${System.currentTimeMillis()}_${(0..9999).random()}")
+                importRoot = stage
+                if (!stage.mkdirs()) throw IOException("Unable to create import directory")
+                val target = File(stage, finalName)
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     target.outputStream().buffered().use { output ->
                         input.copyTo(output, 64 * 1024)

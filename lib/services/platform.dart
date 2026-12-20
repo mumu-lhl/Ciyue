@@ -401,7 +401,7 @@ class PlatformMethod {
 
   static Future<void> _deleteOcrModelZipStaging(String path) async {
     final file = File(path);
-    if (p.basename(file.parent.path) != "ocr_model_import") return;
+    if (p.basename(file.parent.parent.path) != "ocr_model_import") return;
     try {
       if (await file.parent.exists()) {
         await file.parent.delete(recursive: true);
