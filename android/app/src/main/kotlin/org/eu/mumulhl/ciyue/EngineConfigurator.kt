@@ -447,9 +447,9 @@ class EngineConfigurator(context: Context) {
                     .takeUnless { it == "." || it == ".." }
                     ?: "ocr_model"
                 val root = File(context.filesDir, "ocr_model_import")
-                importRoot = root
-                if (root.exists()) root.deleteRecursively()
                 val target = File(root, safeName)
+                importRoot = target
+                if (target.exists()) target.deleteRecursively()
                 copy(documents, target)
 
                 mainHandler.post {

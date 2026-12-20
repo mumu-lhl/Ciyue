@@ -69,8 +69,8 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
   Future<void> _deleteImportStaging(Directory directory) async {
     if (p.basename(directory.parent.path) != "ocr_model_import") return;
     try {
-      if (await directory.parent.exists()) {
-        await directory.parent.delete(recursive: true);
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
       }
     } catch (_) {}
   }
