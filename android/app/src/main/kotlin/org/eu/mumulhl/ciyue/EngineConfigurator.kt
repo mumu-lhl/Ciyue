@@ -65,6 +65,7 @@ class EngineConfigurator(context: Context) {
         fun onOpenAudioDirectory() {}
         fun onOpenHunspellDirectory() {}
         fun onOpenOcrModelDirectory() {}
+        fun onOpenOcrModelZip() {}
         fun onPickDictionaryDirectoryPath() {}
         fun onCreateFile() {}
         fun onGetDirectory() {}
@@ -125,6 +126,11 @@ class EngineConfigurator(context: Context) {
 
                     "openOcrModelDirectory" -> {
                         callback?.onOpenOcrModelDirectory()
+                        result.success(0)
+                    }
+
+                    "openOcrModelZip" -> {
+                        callback?.onOpenOcrModelZip()
                         result.success(0)
                     }
 
@@ -448,6 +454,46 @@ class EngineConfigurator(context: Context) {
 
                 mainHandler.post {
                     channel.invokeMethod("inputOcrModelDirectory", target.absolutePath)
+                }
+            } catch (error: Exception) {
+                runCatching { importRoot?.deleteRecursively() }
+                mainHandler.post {
+                    channel.invokeMethod(
+                        "copyDirectoryError",
+                        error.message ?: error.javaClass.simpleName,
+                    )
+                }
+            }
+        }
+    }
+
+    fun copyOcrModelZip(uri: Uri) {
+        val channel = methodChannel ?: return
+        channel.invokeMethod("showLoadingDialog", null)
+
+        ioExecutor.execute {
+            var importRoot: File? = null
+            try {
+                val name = DocumentFile.fromSingleUri(context, uri)?.name
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "ocr_model.zip"
+                val safeName = name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    .takeUnless { it == "." || it == ".." }
+                    ?: "ocr_model.zip"
+                val finalName =
+                    if (safeName.endsWith(".zip", ignoreCase = true)) safeName else "$safeName.zip"
+                val root = File(context.filesDir, "ocr_model_import")
+                importRoot = root
+                if (root.exists()) root.deleteRecursively()
+                if (!root.mkdirs()) throw IOException("Unable to create import directory")
+                val target = File(root, finalName)
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().buffered().use { output ->
+                        input.copyTo(output, 64 * 1024)
+                    }
+                } ?: throw IOException("Unable to read selected ZIP")
+                mainHandler.post {
+                    channel.invokeMethod("inputOcrModelZip", target.absolutePath)
                 }
             } catch (error: Exception) {
                 runCatching { importRoot?.deleteRecursively() }

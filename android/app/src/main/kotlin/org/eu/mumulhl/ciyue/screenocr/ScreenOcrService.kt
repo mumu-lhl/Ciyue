@@ -114,13 +114,21 @@ class ScreenOcrService : Service() {
             }
         }
 
-        fun start(context: Context): Boolean {
+        fun start(context: Context, fromBackground: Boolean = false): Boolean {
             if (!ScreenOcrPermissions.canDrawOverlays(context)) return false
+            val intent = Intent(context, ScreenOcrService::class.java).setAction(ACTION_START)
             return runCatching {
-                ContextCompat.startForegroundService(
-                    context,
-                    Intent(context, ScreenOcrService::class.java).setAction(ACTION_START),
-                )
+                if (fromBackground) {
+                    // Only the boot receiver starts from a real background
+                    // context, where a plain startService is no longer allowed.
+                    ContextCompat.startForegroundService(context, intent)
+                } else {
+                    // The service promotes itself to foreground in
+                    // onStartCommand. A foreground-service start here would
+                    // make the system kill the app if the service is late
+                    // (for example while the app is opening a file picker).
+                    context.startService(intent)
+                }
                 true
             }.getOrDefault(false)
         }
@@ -131,8 +139,8 @@ class ScreenOcrService : Service() {
             }
         }
 
-        fun startIfEnabled(context: Context) {
-            if (ScreenOcrSettings.isEnabled(context)) start(context)
+        fun startIfEnabled(context: Context, fromBackground: Boolean = false) {
+            if (ScreenOcrSettings.isEnabled(context)) start(context, fromBackground)
         }
 
         fun captureIntent(context: Context, resultCode: Int, data: Intent): Intent =

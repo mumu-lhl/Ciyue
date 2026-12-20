@@ -185,6 +185,7 @@ void navigateToProcessText(
 class PlatformMethod {
   static void Function()? onHunspellDirectoryImported;
   static void Function(String path)? onOcrModelDirectoryImported;
+  static void Function(String path)? onOcrModelZipImported;
 
   static Future<void> createFile(String content) async {
     await _platform.invokeMethod("createFile", content);
@@ -198,6 +199,12 @@ class PlatformMethod {
   /// returning, so Dart can import the model files directly.
   static Future<void> openOcrModelDirectory() async {
     await _platform.invokeMethod("openOcrModelDirectory");
+  }
+
+  /// Android: picks a ZIP and streams it into the app's storage before
+  /// returning, so Dart never has to hold the whole archive in memory.
+  static Future<void> openOcrModelZip() async {
+    await _platform.invokeMethod("openOcrModelZip");
   }
 
   static void initHandler() {
@@ -293,6 +300,20 @@ class PlatformMethod {
           }
           break;
 
+        case "inputOcrModelZip":
+          final path = call.arguments as String;
+          final ocrContext = navigatorKey.currentContext;
+          if (ocrContext != null && ocrContext.mounted) {
+            closeLoadingDialog(ocrContext);
+          }
+          final ocrZipHandler = onOcrModelZipImported;
+          if (ocrZipHandler != null) {
+            ocrZipHandler(path);
+          } else {
+            unawaited(_deleteOcrModelZipStaging(path));
+          }
+          break;
+
         case "inputAudioDirectory":
           await prefs.setString("audioDirectory", call.arguments as String);
 
@@ -374,6 +395,16 @@ class PlatformMethod {
     try {
       if (await directory.parent.exists()) {
         await directory.parent.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> _deleteOcrModelZipStaging(String path) async {
+    final file = File(path);
+    if (p.basename(file.parent.path) != "ocr_model_import") return;
+    try {
+      if (await file.parent.exists()) {
+        await file.parent.delete(recursive: true);
       }
     } catch (_) {}
   }

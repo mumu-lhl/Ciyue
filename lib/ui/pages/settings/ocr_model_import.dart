@@ -41,11 +41,13 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
   void initState() {
     super.initState();
     PlatformMethod.onOcrModelDirectoryImported = _onOcrModelDirectoryImported;
+    PlatformMethod.onOcrModelZipImported = _onOcrModelZipImported;
   }
 
   @override
   void dispose() {
     PlatformMethod.onOcrModelDirectoryImported = null;
+    PlatformMethod.onOcrModelZipImported = null;
     super.dispose();
   }
 
@@ -106,7 +108,14 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
       case _OcrImportSource.folder:
         await _importFromFolder();
       case _OcrImportSource.files:
-        await _importFromFiles();
+        // Android's file_selector reads the whole picked file into a Java
+        // byte[] before returning it, which OOMs on large model ZIPs. Use the
+        // native streaming picker there instead.
+        if (Platform.isAndroid) {
+          await PlatformMethod.openOcrModelZip();
+        } else {
+          await _importFromFiles();
+        }
     }
   }
 
@@ -121,6 +130,53 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
     final path = await getDirectoryPath();
     if (path == null || path.isEmpty || !mounted) return;
     await _importFromDirectory(Directory(path), defaultName: p.basename(path));
+  }
+
+  void _onOcrModelZipImported(String path) {
+    final file = File(path);
+    if (!mounted) {
+      unawaited(_deleteZipStaging(file));
+      return;
+    }
+    unawaited(_importZipFile(file, deleteSource: true));
+  }
+
+  Future<void> _deleteZipStaging(File file) async {
+    if (p.basename(file.parent.path) != "ocr_model_import") return;
+    try {
+      if (await file.parent.exists()) {
+        await file.parent.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _importZipFile(File file, {bool deleteSource = false}) async {
+    try {
+      await _runImport([file], p.basenameWithoutExtension(file.path));
+    } finally {
+      if (deleteSource) await _deleteZipStaging(file);
+    }
+  }
+
+  Future<void> _runImport(List<File> files, String defaultName) async {
+    if (files.isEmpty || !mounted) return;
+    final details = await _askDetails(defaultName);
+    if (details == null || !mounted) return;
+
+    final l10n = AppLocalizations.of(context)!;
+    showLoadingDialog(context, text: l10n.storeOcrImporting);
+    try {
+      final installed = await StoreService.instance.importLocalOcrModelFiles(
+        files,
+        name: details.name,
+        scripts: details.scripts,
+      );
+      await _finish(installed, details);
+    } catch (error) {
+      await _showError(error);
+    } finally {
+      if (mounted) closeLoadingDialog(context);
+    }
   }
 
   Future<void> _importFromFiles() async {
@@ -160,11 +216,7 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
       final name = p.basenameWithoutExtension(xFiles.single.name);
       if (name.isNotEmpty) defaultName = name;
     }
-    final details = await _askDetails(defaultName);
-    if (details == null || !mounted) return;
 
-    final l10n = AppLocalizations.of(context)!;
-    showLoadingDialog(context, text: l10n.storeOcrImporting);
     Directory? staging;
     try {
       final support = await getApplicationSupportDirectory();
@@ -190,16 +242,8 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
         staged.add(destination);
       }
 
-      final installed = await StoreService.instance.importLocalOcrModelFiles(
-        staged,
-        name: details.name,
-        scripts: details.scripts,
-      );
-      await _finish(installed, details);
-    } catch (error) {
-      await _showError(error);
+      await _runImport(staged, defaultName);
     } finally {
-      if (mounted) closeLoadingDialog(context);
       if (staging != null && await staging.exists()) {
         try {
           await staging.delete(recursive: true);

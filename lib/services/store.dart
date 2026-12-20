@@ -829,23 +829,15 @@ class StoreService {
   }
 
   Future<void> _extractZipSafely(File zipFile, Directory targetDir) async {
-    final bytes = await zipFile.readAsBytes();
-    final archive = ZipDecoder().decodeBytes(bytes);
-    if (archive.isEmpty) {
-      throw FormatException("Archive ${p.basename(zipFile.path)} is empty");
-    }
-
-    final canonicalRoot = p.normalize(targetDir.absolute.path);
-    for (final entry in archive) {
-      if (!entry.isFile) continue;
-      final outPath = p.normalize(p.join(canonicalRoot, entry.name));
-      if (!p.isWithin(canonicalRoot, outPath)) {
-        throw FormatException("Unsafe archive path: ${entry.name}");
-      }
-      final outFile = File(outPath);
-      await outFile.parent.create(recursive: true);
-      await outFile.writeAsBytes(entry.content as List<int>);
-    }
+    // Stream the archive from disk instead of decoding it in memory: OCR
+    // packages can be tens of megabytes and the previous readAsBytes +
+    // decodeBytes path doubled the peak allocation.
+    await extractFileToDisk(
+      zipFile.path,
+      targetDir.path,
+      verify: true,
+      throwOnError: true,
+    );
   }
 
   Future<void> _prepareExistingTargetsForOverwrite(

@@ -31,6 +31,7 @@ class MainActivity : FlutterActivity() {
         const val OPEN_HUNSPELL_DOCUMENT_TREE = 5
         const val PICK_DICTIONARY_DIRECTORY_PATH = 6
         const val OPEN_OCR_MODEL_DOCUMENT_TREE = 7
+        const val OPEN_OCR_MODEL_ZIP = 8
     }
 
     private lateinit var configurator: EngineConfigurator
@@ -62,6 +63,14 @@ class MainActivity : FlutterActivity() {
     private fun openOcrModelDirectory() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         startActivityForResult(intent, OPEN_OCR_MODEL_DOCUMENT_TREE)
+    }
+
+    private fun openOcrModelZip() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            type = "application/zip"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        startActivityForResult(intent, OPEN_OCR_MODEL_ZIP)
     }
 
     // Full flavor (#800): same picker as the copy flows above, but the
@@ -150,6 +159,9 @@ class MainActivity : FlutterActivity() {
                 OPEN_OCR_MODEL_DOCUMENT_TREE -> data?.data?.also {
                     configurator.copyOcrModelDirectory(it)
                 }
+                OPEN_OCR_MODEL_ZIP -> data?.data?.also {
+                    configurator.copyOcrModelZip(it)
+                }
                 CREATE_FILE -> createFileHandler(data)
                 GET_DIRECTORY -> getDirectoryHandler(data)
             }
@@ -195,6 +207,7 @@ class MainActivity : FlutterActivity() {
                 override fun onOpenAudioDirectory() = openAudioDirectory()
                 override fun onOpenHunspellDirectory() = openHunspellDirectory()
                 override fun onOpenOcrModelDirectory() = openOcrModelDirectory()
+                override fun onOpenOcrModelZip() = openOcrModelZip()
                 override fun onPickDictionaryDirectoryPath() =
                     pickDictionaryDirectoryPath()
                 override fun onCreateFile() = createFile()
