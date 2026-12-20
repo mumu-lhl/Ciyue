@@ -437,6 +437,44 @@ void main() {
     expect(rect.top, 24.0);
   });
 
+  testWidgets("resizing does not rebuild brightness-only content", (
+    tester,
+  ) async {
+    var builds = 0;
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FloatingWindowOcrShell(
+          child: Builder(
+            builder: (context) {
+              builds++;
+              MediaQuery.platformBrightnessOf(context);
+              return const SizedBox.expand(key: panelChildKey);
+            },
+          ),
+        ),
+      ),
+    );
+    expect(builds, 1);
+
+    final panel = find.byKey(const ValueKey("floating_window_ocr_panel"));
+    final before = tester.getRect(panel);
+    final gesture = await tester.startGesture(
+      before.bottomRight - const Offset(6, 6),
+    );
+    await gesture.moveBy(const Offset(-40, -30));
+    await tester.pump();
+    expect(builds, 1);
+
+    await gesture.up();
+    await tester.pump();
+    expect(builds, 1);
+  });
+
   testWidgets("resizing follows the pointer across coalesced events", (
     tester,
   ) async {

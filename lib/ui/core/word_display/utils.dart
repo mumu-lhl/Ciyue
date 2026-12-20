@@ -151,7 +151,7 @@ class _WordContentViewState extends ConsumerState<_WordContentView> {
     final isLightTheme =
         settings.themeMode == ThemeMode.light ||
         settings.themeMode == ThemeMode.system &&
-            MediaQuery.of(context).platformBrightness == Brightness.light;
+            MediaQuery.platformBrightnessOf(context) == Brightness.light;
     return ValueKey(
       "entry_${widget.dictId}_${identityHashCode(dict)}_$isLightTheme",
     );

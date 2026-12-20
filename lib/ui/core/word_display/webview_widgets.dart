@@ -615,13 +615,16 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
     // Without this, the WebView keeps showing the previous word's content
     // (initialData is only used at creation time).
     if (widget.content != oldWidget.content && _webViewController != null) {
+      _normalizedContentSource = null;
+      _normalizedContentCache = null;
+      _cachedInitialData = null;
       unawaited(
         _webViewController!.loadData(
           // A reload has to be normalised like the initial load. Without this,
           // `sound://` and `bword://` links lose their rewriting every time the
           // word changes, and an entry shown on the second lookup stops playing
           // its audio while the same entry played fine right after startup.
-          data: normalizeDictionaryUrls(widget.content),
+          data: _normalizedContent(),
           mimeType: "text/html",
           encoding: "utf-8",
           baseUrl: WebUri("http://ciyue.internal/"),
@@ -687,6 +690,29 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
   int? _cachedSettingsDictId;
   ContextMenu? _cachedContextMenu;
   String? _cachedMenuLocaleKey;
+  String? _normalizedContentSource;
+  String? _normalizedContentCache;
+  InAppWebViewInitialData? _cachedInitialData;
+  UnmodifiableListView<UserScript>? _cachedUserScripts;
+  int? _cachedUserScriptsKey;
+
+  String _normalizedContent() {
+    if (!identical(_normalizedContentSource, widget.content) ||
+        _normalizedContentCache == null) {
+      _normalizedContentSource = widget.content;
+      _normalizedContentCache = normalizeDictionaryUrls(widget.content);
+      _cachedInitialData = InAppWebViewInitialData(
+        data: _normalizedContentCache!,
+        baseUrl: WebUri("http://ciyue.internal/"),
+      );
+    }
+    return _normalizedContentCache!;
+  }
+
+  InAppWebViewInitialData _initialData() {
+    _normalizedContent();
+    return _cachedInitialData!;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -724,7 +750,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
     final isLightTheme =
         settings.themeMode == ThemeMode.light ||
         settings.themeMode == ThemeMode.system &&
-            MediaQuery.of(context).platformBrightness == Brightness.light;
+            MediaQuery.platformBrightnessOf(context) == Brightness.light;
     // Rebuild settings only when dependencies change.
     var webviewSettings = _cachedSettings;
     if (webviewSettings == null ||
@@ -813,22 +839,31 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
       _cachedMenuLocaleKey = localeKey;
     }
 
-    final webview = InAppWebView(
-      // The theme only reaches a page through its user scripts, which run on
-      // creation. Keying on it rebuilds the view so the new theme is applied
-      // instead of leaving the old document in the previous colour scheme.
-      key: ValueKey("android-theme-${!isLightTheme}"),
-      initialUserScripts: dictionaryUserScripts(
+    final userScriptsKey = Object.hash(
+      settings.dictionaryCustomCss,
+      settings.dictionaryBackgroundColor,
+      settings.contentScale,
+      !isLightTheme,
+      widget.isExpansion,
+    );
+    if (_cachedUserScripts == null || _cachedUserScriptsKey != userScriptsKey) {
+      _cachedUserScripts = dictionaryUserScripts(
         customCss: settings.dictionaryCustomCss,
         background: settings.dictionaryBackgroundColor,
         isDarkTheme: !isLightTheme,
         contentScale: settings.contentScale,
         routeLocalAnchors: widget.isExpansion,
-      ),
-      initialData: InAppWebViewInitialData(
-        data: normalizeDictionaryUrls(widget.content),
-        baseUrl: WebUri("http://ciyue.internal/"),
-      ),
+      );
+      _cachedUserScriptsKey = userScriptsKey;
+    }
+
+    final webview = InAppWebView(
+      // The theme only reaches a page through its user scripts, which run on
+      // creation. Keying on it rebuilds the view so the new theme is applied
+      // instead of leaving the old document in the previous colour scheme.
+      key: ValueKey("android-theme-${!isLightTheme}"),
+      initialUserScripts: _cachedUserScripts,
+      initialData: _initialData(),
       initialSettings: webviewSettings,
       contextMenu: contextMenu,
       gestureRecognizers: {
@@ -1333,7 +1368,7 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
     final isLightTheme =
         settings.themeMode == ThemeMode.light ||
         settings.themeMode == ThemeMode.system &&
-            MediaQuery.of(context).platformBrightness == Brightness.light;
+            MediaQuery.platformBrightnessOf(context) == Brightness.light;
 
     if (port == 0) {
       webview = const Center(child: EInkAwareSpinner());
