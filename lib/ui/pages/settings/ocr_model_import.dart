@@ -227,40 +227,40 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
     final l10n = AppLocalizations.of(context)!;
     final staged = <File>[];
     Directory? staging;
-    showLoadingDialog(context, text: l10n.storeOcrImporting);
     try {
-      final support = await getApplicationSupportDirectory();
-      staging = await Directory(
-        p.join(
-          support.path,
-          "store",
-          ".tmp",
-          "ocr_import_files_${DateTime.now().microsecondsSinceEpoch}",
-        ),
-      ).create(recursive: true);
+      showLoadingDialog(context, text: l10n.storeOcrImporting);
+      try {
+        final support = await getApplicationSupportDirectory();
+        staging = await Directory(
+          p.join(
+            support.path,
+            "store",
+            ".tmp",
+            "ocr_import_files_${DateTime.now().microsecondsSinceEpoch}",
+          ),
+        ).create(recursive: true);
 
-      for (var i = 0; i < xFiles.length; i++) {
-        final xFile = xFiles[i];
-        final sourceName = p.basename(xFile.name);
-        final filename = sourceName.isEmpty ? "file_$i" : sourceName;
-        var destination = File(p.join(staging.path, filename));
-        if (await destination.exists()) {
-          destination = File(p.join(staging.path, "${i}_$filename"));
+        for (var i = 0; i < xFiles.length; i++) {
+          final xFile = xFiles[i];
+          final sourceName = p.basename(xFile.name);
+          final filename = sourceName.isEmpty ? "file_$i" : sourceName;
+          var destination = File(p.join(staging.path, filename));
+          if (await destination.exists()) {
+            destination = File(p.join(staging.path, "${i}_$filename"));
+          }
+          await xFile.saveTo(destination.path);
+          staged.add(destination);
         }
-        await xFile.saveTo(destination.path);
-        staged.add(destination);
+      } catch (error) {
+        await _showError(error);
+        return;
+      } finally {
+        if (mounted) closeLoadingDialog(context);
       }
-    } catch (error) {
-      await _showError(error);
-      return;
-    } finally {
-      if (mounted) closeLoadingDialog(context);
-    }
 
-    try {
       await _runImport(staged, defaultName);
     } finally {
-      if (await staging.exists()) {
+      if (staging != null && await staging.exists()) {
         try {
           await staging.delete(recursive: true);
         } catch (_) {}
