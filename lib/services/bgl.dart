@@ -41,8 +41,9 @@ Iterable<(int, _Block)> _records(
       file.setPositionSync(pos);
       continue;
     }
-    if (size > 16 * 1024 * 1024)
+    if (size > 16 * 1024 * 1024) {
       throw const FormatException("Oversized BGL record");
+    }
     yield (tag & 15, _Block(file.readSync(size)));
   }
 }
@@ -73,8 +74,13 @@ Future<void> convertBgl(String source, String destination, String title) async {
       throw const FormatException("Invalid Babylon signature");
     }
     offset = b.number(2);
-    if (offset < 6 || offset >= await header.length())
+    if (offset < 6 || offset >= await header.length()) {
       throw const FormatException("Invalid gzip offset");
+    }
+    await header.setPosition(offset);
+    if (_Block(await header.read(2)).number(2) != 0x1f8b) {
+      throw const FormatException("Invalid Babylon gzip signature");
+    }
   } finally {
     await header.close();
   }
@@ -91,8 +97,9 @@ Future<void> convertBgl(String source, String destination, String title) async {
         .transform(gzip.decoder)
         .map((chunk) {
           total += chunk.length;
-          if (total > 1024 * 1024 * 1024)
+          if (total > 1024 * 1024 * 1024) {
             throw const FormatException("BGL exceeds 1 GiB");
+          }
           return chunk;
         })
         .pipe(raw.openWrite());
@@ -103,10 +110,40 @@ Future<void> convertBgl(String source, String destination, String title) async {
       file.closeSync();
     }
     raw.deleteSync();
-    await dir.rename(destination);
+    await _publish(dir, destination);
   } finally {
     if (await dir.exists()) await dir.delete(recursive: true);
   }
+}
+
+// A removed registration or interrupted import may leave a partial copy.
+// Never recursively remove a destination containing unrelated files.
+Future<void> _publish(Directory staged, String destination) async {
+  final current = Directory(destination);
+  if (!await current.exists()) {
+    await staged.rename(destination);
+    return;
+  }
+  if (await FileSystemEntity.isLink(destination)) {
+    throw FileSystemException("Unexpected Babylon directory link", destination);
+  }
+  const generated = {"glossary.ifo", "glossary.idx", "glossary.dict"};
+  await for (final entity in current.list(followLinks: false)) {
+    if (entity is! File || !generated.contains(entity.uri.pathSegments.last)) {
+      throw FileSystemException(
+        "Unexpected file in Babylon directory",
+        entity.path,
+      );
+    }
+  }
+  final backup = await current.rename("${staged.path}.previous");
+  try {
+    await staged.rename(destination);
+  } catch (_) {
+    await backup.rename(destination);
+    rethrow;
+  }
+  await backup.delete(recursive: true);
 }
 
 void _write(RandomAccessFile file, int end, String base, String title) {
@@ -161,8 +198,9 @@ void _write(RandomAccessFile file, int end, String base, String title) {
       if (html.isEmpty) continue;
       for (final word in words) {
         if (word.isEmpty || word.contains("\x00")) continue;
-        if (index.length >= 2000000)
+        if (index.length >= 2000000) {
           throw const FormatException("Too many BGL keys");
+        }
         index.add((word, offset, html.length));
       }
       articles.writeFromSync(html);

@@ -1496,7 +1496,7 @@ Future<void> selectMdx(
 
 Future<String> _importBabylon(String path) async {
   final root = await getApplicationSupportDirectory();
-  final key = sha256.convert(utf8.encode(normalize(absolute(path))));
+  final key = sha256.convert(utf8.encode(_normalizeScannedPath(path)));
   final destination = join(root.path, "babylon", key.toString());
   final base = join(destination, "glossary");
   if (!await dictionaryListDao.dictionaryExist(base)) {

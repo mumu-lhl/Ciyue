@@ -64,8 +64,19 @@ void main() {
         } finally {
           await reader.close();
         }
-        Directory(output).deleteSync(recursive: true);
+        // Removing the registration can leave the converted files in place.
+        if (unicode) {
+          File("$output/glossary.idx").deleteSync();
+        }
       }
+      final extra = File("$output/notes.txt")..writeAsStringSync("keep");
+      try {
+        await convertBgl(source.path, output, "replacement");
+        fail("Replaced unrelated files");
+      } on FileSystemException {
+        expect(extra.readAsStringSync(), "keep");
+      }
+      extra.deleteSync();
       source.writeAsBytesSync([
         18,
         52,
@@ -79,7 +90,38 @@ void main() {
         await convertBgl(source.path, output, "broken");
         fail("Accepted truncated record");
       } on FormatException {
-        expect(Directory(output).existsSync(), false);
+        expect(File("$output/glossary.dict").readAsStringSync(), "سلامسلام");
+      }
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  test("invalid Babylon headers leave no conversion directory", () async {
+    final dir = Directory.systemTemp.createTempSync();
+    try {
+      final source = File("${dir.path}/bad.bgl");
+      for (final bytes in <List<int>>[
+        [18, 52],
+        [18, 52, 0, 2, 0, 5, 0, 0],
+        [18, 52, 0, 2, 0, 6, 0, 0],
+        [
+          18,
+          52,
+          0,
+          2,
+          0,
+          6,
+          ...gzip.encode([1, 20, 1]),
+        ],
+      ]) {
+        source.writeAsBytesSync(bytes);
+        try {
+          await convertBgl(source.path, "${dir.path}/out", "bad");
+          fail("Accepted invalid input");
+        } on FormatException {
+          expect(dir.listSync().length, 1);
+        }
       }
     } finally {
       dir.deleteSync(recursive: true);
