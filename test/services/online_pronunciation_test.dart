@@ -442,7 +442,7 @@ A surname.
       return _bytesResponse(200, [1, 2, 3]);
     }
 
-    test("fetches wikitext then the encoded wav->ogg transcode URL", () async {
+    test("fetches the platform-specific WAV derivative", () async {
       final http = _FakeHttp(wavHandler);
       final source = WiktionaryPronunciationSource(fetcher: http.fetch);
 
@@ -459,11 +459,12 @@ A surname.
         http.headersList[0]?["User-Agent"],
         WiktionaryPronunciationSource.userAgent,
       );
+      final extension = Platform.isWindows ? "mp3" : "ogg";
       expect(
         http.uris[1].toString(),
         "https://upload.wikimedia.org/wikipedia/commons/transcoded/"
         "b/b5/LL-Q1860_%28eng%29-Nattes_%C3%A0_chat-apple.wav/"
-        "LL-Q1860_%28eng%29-Nattes_%C3%A0_chat-apple.wav.ogg",
+        "LL-Q1860_%28eng%29-Nattes_%C3%A0_chat-apple.wav.$extension",
       );
     });
 
@@ -968,6 +969,34 @@ A surname.
   });
 
   group("OnlinePronunciationCoordinator", () {
+    test("Windows replaces stale Ogg hits with definitive misses", () async {
+      final dir = await _tempDir();
+      addTearDown(() => dir.delete(recursive: true));
+      final cache = OnlinePronunciationCache(dir);
+      final ogg = Uint8List.fromList("OggS".codeUnits);
+      await cache.put("wiktionary", "en", "apple", ogg);
+      final http = _FakeHttp((uri, {headers, required asBytes}) async {
+        return _jsonResponse(404, null);
+      });
+      final coordinator = OnlinePronunciationCoordinator(
+        sources: [WiktionaryPronunciationSource(fetcher: http.fetch)],
+        cache: cache,
+      );
+      settings.wiktionaryPronunciationEnabled = true;
+      final result = await coordinator.resolve("apple");
+      if (Platform.isWindows) {
+        expect(result, isNull);
+        expect(await cache.hasRecentMiss("wiktionary", "en", "apple"), isTrue);
+        final count = http.uris.length;
+        expect(count, greaterThan(0));
+        expect(await coordinator.resolve("apple"), isNull);
+        expect(http.uris, hasLength(count));
+      } else {
+        expect(result, ogg);
+        expect(http.uris, isEmpty);
+      }
+    });
+
     test("tries wiktionary first, then forvo", () async {
       final dir = await _tempDir();
       addTearDown(() => dir.delete(recursive: true));

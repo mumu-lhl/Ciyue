@@ -1028,9 +1028,7 @@ class _TTSSpeechControlsState extends State<TTSSpeechControls> {
             onPressed: () async {
               final text = _previewController.text.trim();
               if (text.isEmpty) return;
-              if (Platform.isLinux) {
-                // Preview through the Linux path (SSIP, then the
-                // espeak WAV fallback) with the current settings.
+              if (Platform.isLinux || Platform.isWindows) {
                 await TtsHelper.toggleSpeak(text);
                 return;
               }

@@ -14,6 +14,9 @@ String? windowsEspeakPath() {
   return File(path).existsSync() ? path : null;
 }
 
+bool isPersianVoice(String? tag) =>
+    tag?.split(RegExp(r"[-_]")).first.toLowerCase() == "fa";
+
 /// WinRT can report success while retaining a different voice. Match the
 /// installed language tags before handing it the word.
 String? windowsVoiceTag(String requested, Iterable<dynamic> installed) {

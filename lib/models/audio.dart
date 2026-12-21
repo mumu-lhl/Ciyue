@@ -45,6 +45,9 @@ enum PronunciationResult {
   /// the audio bytes, which were played as plain audio.
   online,
 
+  /// The user stopped playback or requested another word.
+  cancelled,
+
   /// Nothing could be played (no pack match, and TTS unavailable or
   /// disabled by the pronunciation mode).
   unavailable,

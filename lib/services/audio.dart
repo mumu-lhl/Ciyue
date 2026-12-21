@@ -8,6 +8,7 @@ import "package:ciyue/database/app/app.dart";
 import "package:ciyue/models/audio.dart";
 import "package:ciyue/repositories/dictionary.dart";
 import "package:ciyue/repositories/settings.dart";
+import "package:ciyue/services/tts.dart";
 import "package:ciyue/viewModels/audio.dart";
 import "package:path/path.dart";
 import "package:path_provider/path_provider.dart";
@@ -98,5 +99,9 @@ Future<void> playSoundOfWord(
     return;
   }
 
+  if (Platform.isWindows) {
+    await TtsHelper.toggleSpeak(word);
+    return;
+  }
   await flutterTts.speak(word);
 }

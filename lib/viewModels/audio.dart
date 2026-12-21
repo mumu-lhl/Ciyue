@@ -219,12 +219,12 @@ class AudioModel extends ChangeNotifier {
   }) async {
     final generation = ++_speechGeneration;
     await _stopPlayback();
-    if (generation != _speechGeneration) return PronunciationResult.unavailable;
+    if (generation != _speechGeneration) return PronunciationResult.cancelled;
 
     final mode = settings.pronunciationMode;
     final targetList = mddList ?? mddAudioList;
     final hit = await findPackAudio(word, targetList, mode);
-    if (generation != _speechGeneration) return PronunciationResult.unavailable;
+    if (generation != _speechGeneration) return PronunciationResult.cancelled;
     if (hit != null) {
       final played = await playAudioBytes(
         hit.data,
@@ -232,6 +232,9 @@ class AudioModel extends ChangeNotifier {
         label: word,
         requestGeneration: generation,
       );
+      if (generation != _speechGeneration) {
+        return PronunciationResult.cancelled;
+      }
       return played
           ? PronunciationResult.pack
           : PronunciationResult.unavailable;
@@ -245,7 +248,7 @@ class AudioModel extends ChangeNotifier {
       try {
         final onlineBytes = await resolveOnlinePronunciation(word);
         if (generation != _speechGeneration) {
-          return PronunciationResult.unavailable;
+          return PronunciationResult.cancelled;
         }
         if (onlineBytes != null && onlineBytes.isNotEmpty) {
           final played = await playAudioBytes(
@@ -254,6 +257,9 @@ class AudioModel extends ChangeNotifier {
             label: word,
             requestGeneration: generation,
           );
+          if (generation != _speechGeneration) {
+            return PronunciationResult.cancelled;
+          }
           if (played) return PronunciationResult.online;
         }
       } catch (e) {
@@ -261,7 +267,7 @@ class AudioModel extends ChangeNotifier {
       }
     }
 
-    if (generation != _speechGeneration) return PronunciationResult.unavailable;
+    if (generation != _speechGeneration) return PronunciationResult.cancelled;
     if (mode == PronunciationMode.packOnly || ttsDisabledByCommandLine) {
       _onPlaybackComplete();
       return PronunciationResult.unavailable;
@@ -276,11 +282,11 @@ class AudioModel extends ChangeNotifier {
       try {
         final voices = await flutterTts.getLanguages as List;
         if (generation != _speechGeneration) {
-          return PronunciationResult.unavailable;
+          return PronunciationResult.cancelled;
         }
         final native = windowsVoiceTag(language, voices);
         if (native == null) {
-          if (language.split(RegExp(r"[-_]")).first.toLowerCase() != "fa") {
+          if (!isPersianVoice(language)) {
             return PronunciationResult.unavailable;
           }
           final wav = await windowsPersianSpeech(
@@ -288,18 +294,28 @@ class AudioModel extends ChangeNotifier {
             rate: settings.ttsSpeechRate,
             pitch: settings.ttsPitch,
           );
-          if (wav == null || generation != _speechGeneration) {
-            return PronunciationResult.unavailable;
+          if (generation != _speechGeneration) {
+            return PronunciationResult.cancelled;
           }
-          final played = await playAudioBytes(wav, "audio/wav", label: word);
+          if (wav == null) return PronunciationResult.unavailable;
+          final played = await playAudioBytes(
+            wav,
+            "audio/wav",
+            label: word,
+            requestGeneration: generation,
+          );
+          if (generation != _speechGeneration) {
+            return PronunciationResult.cancelled;
+          }
           return played
               ? PronunciationResult.tts
               : PronunciationResult.unavailable;
         }
-        if (await flutterTts.setLanguage(native) == 0 ||
-            generation != _speechGeneration) {
-          return PronunciationResult.unavailable;
+        final selected = await flutterTts.setLanguage(native);
+        if (generation != _speechGeneration) {
+          return PronunciationResult.cancelled;
         }
+        if (selected == 0) return PronunciationResult.unavailable;
       } catch (e) {
         talker.error("Failed to select Windows speech voice", e);
         return PronunciationResult.unavailable;

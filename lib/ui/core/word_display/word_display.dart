@@ -382,40 +382,40 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
             if (validDictIds.isEmpty && !showAIExplain) {
               final searchBar = _buildSearchBar(settings);
               publishEntryAIActions(false);
+              final showButtons =
+                  floatingEntryActions &&
+                  !widget.customEntryActions &&
+                  !app_utils.isLargeScreen(context) &&
+                  _word.trim().isNotEmpty;
               return Scaffold(
                 appBar: buildAppBar(context, false, title: searchBar),
-                // A local audio pack or TTS can pronounce a word even when
-                // none of the active dictionaries has a definition.
-                floatingActionButton:
-                    floatingEntryActions &&
-                        !widget.customEntryActions &&
-                        !app_utils.isLargeScreen(context) &&
-                        _word.trim().isNotEmpty
-                    ? Button(word: _word)
-                    : null,
+                floatingActionButton: showButtons ? Button(word: _word) : null,
                 bottomNavigationBar:
                     widget.bottomNavigationBar ??
                     ((!settings.searchBarInAppBar && searchBar != null)
                         ? BottomAppBar(child: searchBar)
                         : null),
-                body: Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          AppLocalizations.of(context)!.notFound,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _word,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                        _buildMissingWordSuggestions(context),
-                      ],
+                body: EntrySafeArea(
+                  hasFloatingActions: showButtons,
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            AppLocalizations.of(context)!.notFound,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _word,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyLarge,
+                          ),
+                          _buildMissingWordSuggestions(context),
+                        ],
+                      ),
                     ),
                   ),
                 ),

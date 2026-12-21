@@ -161,7 +161,7 @@ void main() {
     wiktionary.result = Uint8List.fromList([1, 2, 3]);
 
     final result = await model.playWord("apple", mddList: []);
-    expect(result, PronunciationResult.unavailable);
+    expect(result, PronunciationResult.cancelled);
     expect(model.attempts, 1);
     expect(driver.calls, 0);
     expect(model.isPlaying, isFalse);

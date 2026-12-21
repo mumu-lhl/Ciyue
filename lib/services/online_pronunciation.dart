@@ -1074,6 +1074,12 @@ class OnlinePronunciationCoordinator {
             source is WiktionaryPronunciationSource &&
             onlineAudioMimeType(hit) == "audio/ogg";
         if (!staleOgg) return hit;
+        // A stale hit would prevent putMiss from recording a definitive 404.
+        try {
+          await cache._hitFile(source.id, language, word).delete();
+        } on FileSystemException {
+          // Cache eviction may already have removed this file.
+        }
       }
       if (await cache.hasRecentMiss(source.id, language, word)) {
         return null;

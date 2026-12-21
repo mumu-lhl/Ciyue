@@ -149,7 +149,7 @@ void main() {
   testWidgets("mobile pronunciation remains available without a definition", (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 800);
+    tester.view.physicalSize = const Size(390, 440);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -174,7 +174,7 @@ void main() {
             (ref, word) async => const [],
           ),
           missingWordSpellingSuggestionsProvider.overrideWith(
-            (ref, word) async => const [],
+            (ref, word) async => List.generate(40, (i) => "suggestion-$i"),
           ),
           dictionaryLookupProvider.overrideWith(
             (ref, word) async =>
@@ -194,7 +194,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text("Not found"), findsOneWidget);
-    expect(find.byTooltip("Read Aloud"), findsOneWidget);
+    final speaker = find.byTooltip("Read Aloud");
+    expect(speaker, findsOneWidget);
+    final last = find.text("suggestion-39");
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(last).right, lessThan(tester.getRect(speaker).left));
   });
 
   testWidgets("onlyDictId draws the entry even when the lookup is empty", (

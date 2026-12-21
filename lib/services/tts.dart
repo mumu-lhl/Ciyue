@@ -6,6 +6,7 @@ import "package:audioplayers/audioplayers.dart";
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
+import "package:ciyue/services/windows_pronunciation.dart";
 import "package:flutter_tts/flutter_tts.dart";
 
 /// Applies the user's TTS settings (engine, language, speech rate, pitch)
@@ -31,10 +32,9 @@ class TtsHelper {
 
   static String? _speaking;
 
-  /// Linux-only player for the espeak WAV fallback (SSIP speech
-  /// needs no player). Stopped by [stop] and before a new utterance.
-  static AudioPlayer? _linuxPlayer;
-  static StreamSubscription<void>? _linuxPlayerSub;
+  /// Player shared by the Linux and Windows eSpeak fallbacks.
+  static AudioPlayer? _wavPlayer;
+  static StreamSubscription<void>? _wavPlayerSub;
 
   /// Linux-only estimate timer that clears [_speaking] after the
   /// speech has plausibly finished. SSIP END events are never
@@ -121,6 +121,29 @@ class TtsHelper {
         await _speakViaLinuxTts(clean);
         return;
       }
+      if (Platform.isWindows) {
+        await stop();
+        final language = settings.ttsLanguage;
+        if (language != null && isPersianVoice(language)) {
+          _speaking = clean;
+          final voices = await flutterTts.getLanguages as List;
+          if (_speaking != clean) return;
+          if (windowsVoiceTag(language, voices) == null) {
+            final wav = await windowsPersianSpeech(
+              clean,
+              rate: settings.ttsSpeechRate,
+              pitch: settings.ttsPitch,
+            );
+            if (_speaking != clean) return;
+            if (wav == null) {
+              _speaking = null;
+              return;
+            }
+            await _playWav(clean, wav);
+            return;
+          }
+        }
+      }
       await _prepare();
       _speaking = clean;
       await flutterTts.speak(clean);
@@ -172,31 +195,35 @@ class TtsHelper {
       _speaking = null;
       return;
     }
-    await _playLinuxWav(clean, wav);
+    await _playWav(clean, wav);
   }
 
-  static Future<void> _playLinuxWav(String clean, Uint8List wav) async {
-    await _stopLinuxPlayer();
+  static Future<void> _playWav(String clean, Uint8List wav) async {
+    await _stopWavPlayer();
+    if (_speaking != clean) return;
+    final player = AudioPlayer();
     try {
-      final player = AudioPlayer();
-      _linuxPlayer = player;
-      _linuxPlayerSub = player.onPlayerComplete.listen((_) {
+      _wavPlayer = player;
+      _wavPlayerSub = player.onPlayerComplete.listen((_) {
+        if (!identical(_wavPlayer, player)) return;
         if (_speaking == clean) _speaking = null;
-        unawaited(_stopLinuxPlayer());
+        unawaited(_stopWavPlayer());
       });
       await player.setSourceBytes(wav, mimeType: "audio/wav");
-      await player.resume();
+      if (identical(_wavPlayer, player)) await player.resume();
     } catch (_) {
+      if (!identical(_wavPlayer, player)) return;
       _speaking = null;
-      await _stopLinuxPlayer();
+      await _stopWavPlayer();
     }
   }
 
-  static Future<void> _stopLinuxPlayer() async {
-    await _linuxPlayerSub?.cancel();
-    _linuxPlayerSub = null;
-    final player = _linuxPlayer;
-    _linuxPlayer = null;
+  static Future<void> _stopWavPlayer() async {
+    final cancellation = _wavPlayerSub?.cancel();
+    _wavPlayerSub = null;
+    final player = _wavPlayer;
+    _wavPlayer = null;
+    await cancellation;
     if (player != null) {
       try {
         await player.stop();
@@ -209,11 +236,12 @@ class TtsHelper {
     _speaking = null;
     _linuxSpeechTimer?.cancel();
     _linuxSpeechTimer = null;
+    if (Platform.isWindows) await _stopWavPlayer();
     if (Platform.isLinux) {
       // Stop both: the WAV player (if the espeak fallback is
       // playing) and the SSIP speech (if speech-dispatcher is
       // speaking), so tap-again-to-stop works on either backend.
-      await _stopLinuxPlayer();
+      await _stopWavPlayer();
       try {
         await linuxTtsDriver.stop();
       } catch (_) {}
