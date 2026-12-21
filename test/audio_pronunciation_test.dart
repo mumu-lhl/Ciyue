@@ -72,6 +72,12 @@ void main() {
 
   test("pronunciation modes and results are distinct", () {
     expect(PronunciationMode.values, hasLength(3));
-    expect(PronunciationResult.values, hasLength(4));
+    expect(PronunciationResult.values, [
+      PronunciationResult.pack,
+      PronunciationResult.tts,
+      PronunciationResult.online,
+      PronunciationResult.cancelled,
+      PronunciationResult.unavailable,
+    ]);
   });
 }
