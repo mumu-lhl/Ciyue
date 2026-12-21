@@ -167,8 +167,7 @@ class _FloatingWindowState extends State<FloatingWindow> {
   }
 }
 
-/// Android on-screen OCR: the floating button, its permissions and the
-/// recognition script.
+/// Android on-screen OCR: the floating button and its capture permissions.
 class ScreenOcrSection extends StatefulWidget {
   const ScreenOcrSection({super.key});
 
@@ -186,8 +185,6 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
   bool _accessibilitySupported = false;
   bool _accessibilityEnabled = false;
   bool _running = false;
-  ScreenOcrScript _script = ScreenOcrScript.auto;
-  List<ScreenOcrModelSelection> _activeModels = const [];
   int _operation = 0;
   Future<void> _enabledWrites = Future.value();
 
@@ -223,8 +220,6 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
   Future<void> _load() async {
     final operation = _operation;
     final enabled = await _preferences.readEnabled();
-    final script = await _preferences.readScript();
-    final activeModels = await _preferences.readActiveModels();
     final granted = await ScreenOcr.canDrawOverlays();
     final accessibilitySupported = await ScreenOcr.isAccessibilitySupported();
     final accessibilityEnabled = await ScreenOcr.isAccessibilityEnabled();
@@ -232,8 +227,6 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
     if (!mounted || operation != _operation) return;
     setState(() {
       _enabled = enabled;
-      _script = script;
-      _activeModels = activeModels;
       _overlayGranted = granted;
       _accessibilitySupported = accessibilitySupported;
       _accessibilityEnabled = accessibilityEnabled;
@@ -314,30 +307,6 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
     }
   }
 
-  Future<void> _setScript(ScreenOcrScript? script) async {
-    if (script == null) return;
-    setState(() => _script = script);
-    await _preferences.writeScript(script);
-  }
-
-  Future<void> _openModels() async {
-    await context.push("/store?type=ocr_model");
-    final activeModels = await _preferences.readActiveModels();
-    if (!mounted) return;
-    setState(() => _activeModels = activeModels);
-  }
-
-  String _scriptLabel(AppLocalizations locale, ScreenOcrScript script) =>
-      switch (script) {
-        ScreenOcrScript.auto => locale.screenOcrScriptAuto,
-        ScreenOcrScript.latin => locale.screenOcrScriptLatin,
-        ScreenOcrScript.cyrillic => locale.screenOcrScriptCyrillic,
-        ScreenOcrScript.chinese => locale.screenOcrScriptChinese,
-        ScreenOcrScript.japanese => locale.screenOcrScriptJapanese,
-        ScreenOcrScript.korean => locale.screenOcrScriptKorean,
-        ScreenOcrScript.devanagari => locale.screenOcrScriptDevanagari,
-      };
-
   @override
   Widget build(BuildContext context) {
     final locale = AppLocalizations.of(context)!;
@@ -393,87 +362,155 @@ class _ScreenOcrSectionState extends State<ScreenOcrSection>
                       child: Text(locale.screenOcrCaptureAccessGrant),
                     ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.translate),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            locale.screenOcrScript,
-                            style: Theme.of(context).textTheme.bodyLarge,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            locale.screenOcrScriptDescription,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
+          if (!_running)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                _overlayGranted
+                    ? locale.screenOcrStartFailed
+                    : locale.screenOcrPermissionMissing,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: colors.error),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Settings shared by every OCR entry point (on-screen OCR and image lookup):
+/// the script used for word splitting and the installed models.
+class OcrSettingsSection extends StatefulWidget {
+  const OcrSettingsSection({super.key});
+
+  @override
+  State<OcrSettingsSection> createState() => _OcrSettingsSectionState();
+}
+
+class _OcrSettingsSectionState extends State<OcrSettingsSection> {
+  final ScreenOcrPreferences _preferences = ScreenOcrPreferences();
+
+  ScreenOcrScript _script = ScreenOcrScript.auto;
+  List<ScreenOcrModelSelection> _activeModels = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final script = await _preferences.readScript();
+    final activeModels = await _preferences.readActiveModels();
+    if (!mounted) return;
+    setState(() {
+      _script = script;
+      _activeModels = activeModels;
+    });
+  }
+
+  Future<void> _setScript(ScreenOcrScript? script) async {
+    if (script == null) return;
+    setState(() => _script = script);
+    await _preferences.writeScript(script);
+  }
+
+  Future<void> _openModels() async {
+    await context.push("/store?type=ocr_model");
+    await _refreshModels();
+  }
+
+  Future<void> _refreshModels() async {
+    final activeModels = await _preferences.readActiveModels();
+    if (!mounted) return;
+    setState(() => _activeModels = activeModels);
+  }
+
+  String _scriptLabel(AppLocalizations locale, ScreenOcrScript script) =>
+      switch (script) {
+        ScreenOcrScript.auto => locale.screenOcrScriptAuto,
+        ScreenOcrScript.latin => locale.screenOcrScriptLatin,
+        ScreenOcrScript.cyrillic => locale.screenOcrScriptCyrillic,
+        ScreenOcrScript.chinese => locale.screenOcrScriptChinese,
+        ScreenOcrScript.japanese => locale.screenOcrScriptJapanese,
+        ScreenOcrScript.korean => locale.screenOcrScriptKorean,
+        ScreenOcrScript.devanagari => locale.screenOcrScriptDevanagari,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.translate),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          locale.screenOcrScript,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          locale.screenOcrScriptDescription,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                AppDropdown<ScreenOcrScript>(
-                  value: _script,
-                  items: [
-                    for (final script in ScreenOcrScript.values)
-                      DropdownMenuItem(
-                        value: script,
-                        child: Text(_scriptLabel(locale, script)),
-                      ),
-                  ],
-                  onChanged: _setScript,
-                ),
-                if (_enabled && !_running) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _overlayGranted
-                        ? locale.screenOcrStartFailed
-                        : locale.screenOcrPermissionMissing,
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: colors.error),
                   ),
                 ],
-              ],
-            ),
+              ),
+              const SizedBox(height: 8),
+              AppDropdown<ScreenOcrScript>(
+                value: _script,
+                items: [
+                  for (final script in ScreenOcrScript.values)
+                    DropdownMenuItem(
+                      value: script,
+                      child: Text(_scriptLabel(locale, script)),
+                    ),
+                ],
+                onChanged: _setScript,
+              ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.memory_rounded),
-            title: Text(locale.screenOcrModels),
-            subtitle: Text(
-              _activeModels.isEmpty
-                  ? locale.screenOcrModelMissing
-                  : _activeModels
-                        .map(
-                          (model) =>
-                              model.name.isNotEmpty ? model.name : model.id,
-                        )
-                        .where((name) => name.isNotEmpty)
-                        .join(", "),
-            ),
-            trailing: TextButton(
-              onPressed: () => unawaited(_openModels()),
-              child: Text(locale.screenOcrModelsManage),
-            ),
-            onTap: () => unawaited(_openModels()),
+        ),
+        ListTile(
+          leading: const Icon(Icons.memory_rounded),
+          title: Text(locale.screenOcrModels),
+          subtitle: Text(
+            _activeModels.isEmpty
+                ? locale.screenOcrModelMissing
+                : _activeModels
+                      .map(
+                        (model) =>
+                            model.name.isNotEmpty ? model.name : model.id,
+                      )
+                      .where((name) => name.isNotEmpty)
+                      .join(", "),
           ),
-          OcrModelImportTile(
-            onImported: (selection) async {
-              final activeModels = await _preferences.readActiveModels();
-              if (!mounted) return;
-              setState(() => _activeModels = activeModels);
-            },
+          trailing: TextButton(
+            onPressed: () => unawaited(_openModels()),
+            child: Text(locale.screenOcrModelsManage),
           ),
-        ],
+          onTap: () => unawaited(_openModels()),
+        ),
+        OcrModelImportTile(
+          onImported: (_) => _refreshModels(),
+        ),
       ],
     );
   }
@@ -643,6 +680,9 @@ class OtherSettingsPage extends StatelessWidget {
               if (Platform.isAndroid) ...[
                 const SizedBox(height: 16),
                 const SettingsGroupCard(children: [ScreenOcrSection()]),
+                const SizedBox(height: 16),
+                SettingsSectionLabel(locale.ocrSectionTitle),
+                const SettingsGroupCard(children: [OcrSettingsSection()]),
               ],
               if (isDesktop()) ...[
                 const SizedBox(height: 16),

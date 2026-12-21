@@ -61,6 +61,30 @@ object ScreenOcrSettings {
 
     fun hasActiveModel(context: Context): Boolean = activeModels(context).isNotEmpty()
 
+    /**
+     * Identifies the active model set and script so a cached [OcrEngine] can
+     * be reused until a model file or the preferred script changes.
+     */
+    fun modelSignature(
+        models: List<ActiveModel>,
+        preferredScript: Script?,
+    ): String = buildString {
+        append(preferredScript?.value ?: "auto")
+        for (model in models) {
+            append('|')
+            append(model.directory.path)
+            append(':')
+            append(model.scripts.sorted().joinToString(","))
+            for (name in REQUIRED_MODEL_FILES) {
+                val file = File(model.directory, name)
+                append(':')
+                append(file.length())
+                append('@')
+                append(file.lastModified())
+            }
+        }
+    }
+
     private fun parseActiveModels(raw: String): List<ActiveModel>? = runCatching {
         val array = JSONArray(raw)
         val models = mutableListOf<ActiveModel>()
