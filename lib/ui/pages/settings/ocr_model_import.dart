@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:io";
 
 import "package:ciyue/database/app/app.dart";
+import "package:ciyue/services/ocr_model_staging.dart";
 import "package:ciyue/services/platform.dart";
 import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:ciyue/services/store.dart";
@@ -41,11 +42,13 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
   void initState() {
     super.initState();
     PlatformMethod.onOcrModelDirectoryImported = _onOcrModelDirectoryImported;
+    PlatformMethod.onOcrModelZipImported = _onOcrModelZipImported;
   }
 
   @override
   void dispose() {
     PlatformMethod.onOcrModelDirectoryImported = null;
+    PlatformMethod.onOcrModelZipImported = null;
     super.dispose();
   }
 
@@ -67,8 +70,8 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
   Future<void> _deleteImportStaging(Directory directory) async {
     if (p.basename(directory.parent.path) != "ocr_model_import") return;
     try {
-      if (await directory.parent.exists()) {
-        await directory.parent.delete(recursive: true);
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
       }
     } catch (_) {}
   }
@@ -106,7 +109,14 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
       case _OcrImportSource.folder:
         await _importFromFolder();
       case _OcrImportSource.files:
-        await _importFromFiles();
+        // Android's file_selector reads the whole picked file into a Java
+        // byte[] before returning it, which OOMs on large model ZIPs. Use the
+        // native streaming picker there instead.
+        if (Platform.isAndroid) {
+          await PlatformMethod.openOcrModelZip();
+        } else {
+          await _importFromFiles();
+        }
     }
   }
 
@@ -121,6 +131,60 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
     final path = await getDirectoryPath();
     if (path == null || path.isEmpty || !mounted) return;
     await _importFromDirectory(Directory(path), defaultName: p.basename(path));
+  }
+
+  void _onOcrModelZipImported(String path, String? name) {
+    final file = File(path);
+    if (!mounted) {
+      unawaited(_deleteZipStaging(file));
+      return;
+    }
+    unawaited(_importZipFile(file, displayName: name, deleteSource: true));
+  }
+
+  Future<void> _deleteZipStaging(File file) async {
+    if (p.basename(file.parent.parent.path) != "ocr_model_import") return;
+    try {
+      if (await file.parent.exists()) {
+        await file.parent.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _importZipFile(
+    File file, {
+    String? displayName,
+    bool deleteSource = false,
+  }) async {
+    final defaultName = (displayName != null && displayName.isNotEmpty)
+        ? p.basenameWithoutExtension(displayName)
+        : p.basenameWithoutExtension(file.path);
+    try {
+      await _runImport([file], defaultName);
+    } finally {
+      if (deleteSource) await _deleteZipStaging(file);
+    }
+  }
+
+  Future<void> _runImport(List<File> files, String defaultName) async {
+    if (files.isEmpty || !mounted) return;
+    final details = await _askDetails(defaultName);
+    if (details == null || !mounted) return;
+
+    final l10n = AppLocalizations.of(context)!;
+    showLoadingDialog(context, text: l10n.storeOcrImporting);
+    try {
+      final installed = await StoreService.instance.importLocalOcrModelFiles(
+        files,
+        name: details.name,
+        scripts: details.scripts,
+      );
+      await _finish(installed, details);
+    } catch (error) {
+      await _showError(error);
+    } finally {
+      if (mounted) closeLoadingDialog(context);
+    }
   }
 
   Future<void> _importFromFiles() async {
@@ -160,46 +224,40 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
       final name = p.basenameWithoutExtension(xFiles.single.name);
       if (name.isNotEmpty) defaultName = name;
     }
-    final details = await _askDetails(defaultName);
-    if (details == null || !mounted) return;
 
     final l10n = AppLocalizations.of(context)!;
-    showLoadingDialog(context, text: l10n.storeOcrImporting);
+    final staged = <File>[];
     Directory? staging;
     try {
-      final support = await getApplicationSupportDirectory();
-      staging = await Directory(
-        p.join(
-          support.path,
-          "store",
-          ".tmp",
-          "ocr_import_files_${DateTime.now().microsecondsSinceEpoch}",
-        ),
-      ).create(recursive: true);
+      showLoadingDialog(context, text: l10n.storeOcrImporting);
+      try {
+        final support = await getApplicationSupportDirectory();
+        staging = await Directory(
+          p.join(
+            support.path,
+            "store",
+            ".tmp",
+            "ocr_import_files_${DateTime.now().microsecondsSinceEpoch}",
+          ),
+        ).create(recursive: true);
 
-      final staged = <File>[];
-      for (var i = 0; i < xFiles.length; i++) {
-        final xFile = xFiles[i];
-        final sourceName = p.basename(xFile.name);
-        final filename = sourceName.isEmpty ? "file_$i" : sourceName;
-        var destination = File(p.join(staging.path, filename));
-        if (await destination.exists()) {
-          destination = File(p.join(staging.path, "${i}_$filename"));
+        for (var i = 0; i < xFiles.length; i++) {
+          final xFile = xFiles[i];
+          final sourceName = p.basename(xFile.name);
+          final filename = sourceName.isEmpty ? "file_$i" : sourceName;
+          final destination = await uniqueStagingFile(staging, filename);
+          await xFile.saveTo(destination.path);
+          staged.add(destination);
         }
-        await xFile.saveTo(destination.path);
-        staged.add(destination);
+      } catch (error) {
+        await _showError(error);
+        return;
+      } finally {
+        if (mounted) closeLoadingDialog(context);
       }
 
-      final installed = await StoreService.instance.importLocalOcrModelFiles(
-        staged,
-        name: details.name,
-        scripts: details.scripts,
-      );
-      await _finish(installed, details);
-    } catch (error) {
-      await _showError(error);
+      await _runImport(staged, defaultName);
     } finally {
-      if (mounted) closeLoadingDialog(context);
       if (staging != null && await staging.exists()) {
         try {
           await staging.delete(recursive: true);

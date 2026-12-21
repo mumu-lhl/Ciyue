@@ -199,6 +199,7 @@ void navigateToProcessText(
 class PlatformMethod {
   static void Function()? onHunspellDirectoryImported;
   static void Function(String path)? onOcrModelDirectoryImported;
+  static void Function(String path, String? name)? onOcrModelZipImported;
 
   static Future<void> createFile(String content) async {
     await _platform.invokeMethod("createFile", content);
@@ -208,10 +209,16 @@ class PlatformMethod {
     await _platform.invokeMethod("getDirectory");
   }
 
-  /// Android: picks a folder and copies it into the app's storage before
-  /// returning, so Dart can import the model files directly.
+  /// Android: launches the folder picker. The copied directory path arrives
+  /// later through [onOcrModelDirectoryImported].
   static Future<void> openOcrModelDirectory() async {
     await _platform.invokeMethod("openOcrModelDirectory");
+  }
+
+  /// Android: launches the ZIP picker. The streamed staging path arrives
+  /// later through [onOcrModelZipImported].
+  static Future<void> openOcrModelZip() async {
+    await _platform.invokeMethod("openOcrModelZip");
   }
 
   static void initHandler() {
@@ -307,6 +314,22 @@ class PlatformMethod {
           }
           break;
 
+        case "inputOcrModelZip":
+          final arguments = call.arguments as Map?;
+          final path = arguments?["path"] as String;
+          final name = arguments?["name"] as String?;
+          final ocrContext = navigatorKey.currentContext;
+          if (ocrContext != null && ocrContext.mounted) {
+            closeLoadingDialog(ocrContext);
+          }
+          final ocrZipHandler = onOcrModelZipImported;
+          if (ocrZipHandler != null) {
+            ocrZipHandler(path, name);
+          } else {
+            unawaited(_deleteOcrModelZipStaging(path));
+          }
+          break;
+
         case "inputAudioDirectory":
           await prefs.setString("audioDirectory", call.arguments as String);
 
@@ -386,8 +409,18 @@ class PlatformMethod {
     final directory = Directory(path);
     if (p.basename(directory.parent.path) != "ocr_model_import") return;
     try {
-      if (await directory.parent.exists()) {
-        await directory.parent.delete(recursive: true);
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> _deleteOcrModelZipStaging(String path) async {
+    final file = File(path);
+    if (p.basename(file.parent.parent.path) != "ocr_model_import") return;
+    try {
+      if (await file.parent.exists()) {
+        await file.parent.delete(recursive: true);
       }
     } catch (_) {}
   }
