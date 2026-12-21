@@ -393,6 +393,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
 
   bool _scriptLoaded = false;
   int _modelsRevision = 0;
+  int _refreshSequence = 0;
   ScreenOcrScript _script = ScreenOcrScript.auto;
   List<ScreenOcrModelSelection> _activeModels = const [];
 
@@ -458,11 +459,14 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
   }
 
   Future<void> _refreshModels() async {
+    final sequence = ++_refreshSequence;
     final activeModels = await _readActiveModels();
-    if (!mounted) return;
+    if (!mounted || activeModels == null || sequence != _refreshSequence) {
+      return;
+    }
     setState(() {
       _modelsRevision++;
-      if (activeModels != null) _activeModels = activeModels;
+      _activeModels = activeModels;
     });
   }
 
