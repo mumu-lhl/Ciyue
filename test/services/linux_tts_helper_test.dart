@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:audioplayers/audioplayers.dart";
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/repositories/settings.dart";
@@ -15,6 +17,7 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   SsipSpeakResult speakResult = SsipSpeakResult.success(null);
   Uint8List? wavResult;
   Object? speakError;
+  Completer<SsipSpeakResult>? pending;
 
   int speakCalls = 0;
   int wavCalls = 0;
@@ -47,6 +50,7 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
     lastPitch = pitch;
     lastVoice = voice;
     if (speakError != null) throw speakError!;
+    if (pending != null) return pending!.future;
     return speakResult;
   }
 
@@ -163,6 +167,23 @@ void main() {
 
     expect(fake.stopCalls, greaterThan(stopCallsBefore));
     expect(TtsHelper.isSpeaking, isFalse);
+  });
+
+  test("stale speech cannot interrupt replay of identical text", () async {
+    final first = Completer<SsipSpeakResult>();
+    fake.pending = first;
+    final pending = TtsHelper.toggleSpeak("Hello");
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.speakCalls, 1);
+    await TtsHelper.stop();
+    fake.pending = null;
+    await TtsHelper.toggleSpeak("Hello");
+    first.complete(SsipSpeakResult.failure("late failure"));
+    await pending;
+
+    expect(fake.speakCalls, 2);
+    expect(fake.wavCalls, 0);
+    expect(TtsHelper.isSpeaking, isTrue);
   });
 
   test("SSIP failure falls back to synthesized WAV", () async {

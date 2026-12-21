@@ -31,6 +31,7 @@ class TtsHelper {
   TtsHelper._();
 
   static String? _speaking;
+  static int _generation = 0;
 
   /// Player shared by the Linux and Windows eSpeak fallbacks.
   static AudioPlayer? _wavPlayer;
@@ -106,49 +107,50 @@ class TtsHelper {
   /// is never touched there.
   static Future<void> toggleSpeak(String text) async {
     if (ttsDisabledByCommandLine) return;
+    final clean = stripMarkdown(text);
+    if (clean.isEmpty) return;
+    if (_speaking == clean) {
+      await stop();
+      return;
+    }
+    final generation = ++_generation;
     try {
-      final clean = stripMarkdown(text);
-      if (clean.isEmpty) return;
-      if (_speaking == clean) {
-        await stop();
-        return;
+      if (Platform.isLinux || Platform.isWindows) {
+        await _stopPlayback();
+        if (_generation != generation) return;
       }
       if (Platform.isLinux) {
-        // Stop any in-flight Linux speech/WAV first, so speaking a
-        // different text interrupts the previous utterance instead
-        // of queueing behind it.
-        await stop();
-        await _speakViaLinuxTts(clean);
+        await _speakViaLinuxTts(clean, generation);
         return;
       }
       if (Platform.isWindows) {
-        await stop();
         final language = settings.ttsLanguage;
         if (language != null && isPersianVoice(language)) {
           _speaking = clean;
           final voices = await flutterTts.getLanguages as List;
-          if (_speaking != clean) return;
+          if (_generation != generation) return;
           if (windowsVoiceTag(language, voices) == null) {
             final wav = await windowsPersianSpeech(
               clean,
               rate: settings.ttsSpeechRate,
               pitch: settings.ttsPitch,
             );
-            if (_speaking != clean) return;
+            if (_generation != generation) return;
             if (wav == null) {
               _speaking = null;
               return;
             }
-            await _playWav(clean, wav);
+            await _playWav(generation, wav);
             return;
           }
         }
       }
       await _prepare();
+      if (_generation != generation) return;
       _speaking = clean;
       await flutterTts.speak(clean);
     } catch (_) {
-      _speaking = null;
+      if (_generation == generation) _speaking = null;
     }
   }
 
@@ -156,13 +158,9 @@ class TtsHelper {
   /// a throwaway player. Mirrors the word-pronunciation chain's
   /// backend order; the markdown-stripped text is spoken with the
   /// same rate/pitch/language/voice settings as word pronunciation.
-  static Future<void> _speakViaLinuxTts(String clean) async {
+  static Future<void> _speakViaLinuxTts(String clean, int generation) async {
     _speaking = clean;
     _linuxSpeechTimer?.cancel();
-    final seconds = (clean.length ~/ 8).clamp(3, 30);
-    _linuxSpeechTimer = Timer(Duration(seconds: seconds), () {
-      if (_speaking == clean) _speaking = null;
-    });
 
     final options = linuxTtsSpeakOptions();
     try {
@@ -173,11 +171,19 @@ class TtsHelper {
         pitch: options.pitch,
         voice: options.voice,
       );
-      if (spoken.success) return;
+      if (_generation != generation) return;
+      if (spoken.success) {
+        final seconds = (clean.length ~/ 8).clamp(3, 30);
+        _linuxSpeechTimer = Timer(Duration(seconds: seconds), () {
+          if (_generation == generation) _speaking = null;
+        });
+        return;
+      }
     } catch (_) {
       // Fall through to the WAV fallback below.
     }
 
+    if (_generation != generation) return;
     Uint8List? wav;
     try {
       wav = await linuxTtsDriver.synthesizeWav(
@@ -189,24 +195,26 @@ class TtsHelper {
     } catch (_) {
       wav = null;
     }
+    if (_generation != generation) return;
     if (wav == null || wav.isEmpty) {
       _linuxSpeechTimer?.cancel();
       _linuxSpeechTimer = null;
       _speaking = null;
       return;
     }
-    await _playWav(clean, wav);
+    await _playWav(generation, wav);
   }
 
-  static Future<void> _playWav(String clean, Uint8List wav) async {
+  static Future<void> _playWav(int generation, Uint8List wav) async {
+    if (_generation != generation) return;
     await _stopWavPlayer();
-    if (_speaking != clean) return;
+    if (_generation != generation) return;
     final player = AudioPlayer();
     try {
       _wavPlayer = player;
       _wavPlayerSub = player.onPlayerComplete.listen((_) {
         if (!identical(_wavPlayer, player)) return;
-        if (_speaking == clean) _speaking = null;
+        if (_generation == generation) _speaking = null;
         unawaited(_stopWavPlayer());
       });
       await player.setSourceBytes(wav, mimeType: "audio/wav");
@@ -232,7 +240,12 @@ class TtsHelper {
     }
   }
 
-  static Future<void> stop() async {
+  static Future<void> stop() {
+    _generation++;
+    return _stopPlayback();
+  }
+
+  static Future<void> _stopPlayback() async {
     _speaking = null;
     _linuxSpeechTimer?.cancel();
     _linuxSpeechTimer = null;
