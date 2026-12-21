@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:io";
 
 import "package:ciyue/database/app/app.dart";
+import "package:ciyue/services/ocr_model_staging.dart";
 import "package:ciyue/services/platform.dart";
 import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:ciyue/services/store.dart";
@@ -244,12 +245,7 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
           final xFile = xFiles[i];
           final sourceName = p.basename(xFile.name);
           final filename = sourceName.isEmpty ? "file_$i" : sourceName;
-          var destination = File(p.join(staging.path, filename));
-          var suffix = i;
-          while (await destination.exists()) {
-            suffix++;
-            destination = File(p.join(staging.path, "${suffix}_$filename"));
-          }
+          final destination = await uniqueStagingFile(staging, filename);
           await xFile.saveTo(destination.path);
           staged.add(destination);
         }
