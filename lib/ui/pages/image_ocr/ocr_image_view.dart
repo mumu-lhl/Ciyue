@@ -2,6 +2,7 @@ import "dart:io";
 import "dart:math" as math;
 
 import "package:ciyue/models/ocr_image.dart";
+import "package:flutter/gestures.dart" show DragStartBehavior;
 import "package:material_ui/material_ui.dart";
 
 /// Shows the recognized picture with every word as a tap target.
@@ -81,6 +82,7 @@ class _OcrImageViewState extends State<OcrImageView> {
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
           onTapUp: (details) {
             final index = tokenAt(details.localPosition);
             if (index < 0) {

@@ -91,4 +91,45 @@ void main() {
     await tester.pump();
     expect(lookups, ["hello", "hello world"]);
   });
+
+  testWidgets("dragging from a narrow word anchors at pointer-down", (
+    tester,
+  ) async {
+    final lookups = <String>[];
+    final result = ImageOcrResult(
+      previewPath: previewPath,
+      width: 100,
+      height: 100,
+      tokens: [
+        _token("a", left: 0, right: 8),
+        _token("b", left: 20, right: 90, order: 1, hasWhitespaceBefore: true),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 200,
+              height: 100,
+              child: OcrImageView(result: result, onLookup: lookups.add),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final topLeft = tester.getTopLeft(find.byType(OcrImageView));
+    // Land inside the narrow first word, then cross into the second word
+    // before the pan wins the gesture arena.
+    final gesture = await tester.startGesture(
+      topLeft + const Offset(50 + 3, 20),
+    );
+    await gesture.moveBy(const Offset(40, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+    expect(lookups, ["a b"]);
+  });
 }

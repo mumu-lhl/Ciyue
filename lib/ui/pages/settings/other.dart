@@ -391,6 +391,7 @@ class OcrSettingsSection extends StatefulWidget {
 class _OcrSettingsSectionState extends State<OcrSettingsSection> {
   final ScreenOcrPreferences _preferences = ScreenOcrPreferences();
 
+  bool _loading = true;
   ScreenOcrScript _script = ScreenOcrScript.auto;
   List<ScreenOcrModelSelection> _activeModels = const [];
 
@@ -407,6 +408,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
     setState(() {
       _script = script;
       _activeModels = activeModels;
+      _loading = false;
     });
   }
 
@@ -483,7 +485,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
                       child: Text(_scriptLabel(locale, script)),
                     ),
                 ],
-                onChanged: _setScript,
+                onChanged: _loading ? null : _setScript,
               ),
             ],
           ),

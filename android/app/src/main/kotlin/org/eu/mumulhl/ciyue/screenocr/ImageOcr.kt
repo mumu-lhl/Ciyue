@@ -123,6 +123,9 @@ object ImageOcr {
                 tokens = result.tokens,
             )
         } catch (error: Exception) {
+            // Dart only receives the preview path on success, so a failed
+            // request has to clean up its own cache file.
+            runCatching { File(preview).delete() }
             Outcome.Failure("recognize_failed", error.message)
         } finally {
             bitmap.recycle()

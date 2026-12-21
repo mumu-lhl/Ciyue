@@ -121,6 +121,12 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
     unawaited(context.push("/word/${Uri.encodeComponent(query)}"));
   }
 
+  Future<void> _openModelStore() async {
+    await context.push("/store?type=ocr_model");
+    if (!mounted) return;
+    _retry();
+  }
+
   void _deletePreview(String? path) {
     if (path == null || path.isEmpty) return;
     unawaited(File(path).delete().then<void>((_) {}, onError: (Object _) {}));
@@ -266,8 +272,7 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
             const SizedBox(height: 24),
             if (noModel)
               FilledButton.icon(
-                onPressed: () =>
-                    unawaited(context.push("/store?type=ocr_model")),
+                onPressed: () => unawaited(_openModelStore()),
                 icon: const Icon(Icons.storefront_outlined),
                 label: Text(l10n.screenOcrModelsManage),
               )
