@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 import "dart:typed_data";
 
@@ -1095,9 +1096,37 @@ A surname.
       expect(wiktionary.calls, 1);
     });
 
+    test("late rejection cannot invalidate the replacement key", () async {
+      final started = Completer<void>();
+      final response = Completer<OnlineHttpResponse>();
+      var key = "old";
+      final http = _FakeHttp((uri, {headers, required asBytes}) async {
+        if (uri.pathSegments.contains("old")) {
+          started.complete();
+          return response.future;
+        }
+        return _jsonResponse(200, {"items": []});
+      });
+      final source = ForvoPronunciationSource(
+        fetcher: http.fetch,
+        preferences: prefs,
+        apiKeyReader: () async => key,
+      );
+      final pending = source.fetchAudio("one", "en");
+      await started.future;
+      key = "new";
+      await source.fetchAudio("two", "en");
+      response.complete(_jsonResponse(403, "rejected"));
+      await pending;
+      expect(source.keyMarkedInvalid, isFalse);
+      await source.fetchAudio("three", "en");
+      expect(http.uris, hasLength(3));
+    });
+
     test("Forvo retries missing keys and temporary failures", () async {
       final dir = await _tempDir();
       addTearDown(() => dir.delete(recursive: true));
+      var now = DateTime.utc(2026);
       String? key;
       var status = 429;
       final http = _FakeHttp((uri, {headers, required asBytes}) async {
@@ -1114,6 +1143,7 @@ A surname.
         fetcher: http.fetch,
         preferences: prefs,
         apiKeyReader: () async => key,
+        now: () => now,
       );
       final coordinator = OnlinePronunciationCoordinator(
         sources: [source],
@@ -1128,6 +1158,10 @@ A surname.
       expect(await coordinator.resolve("سلام"), isNull);
       expect(http.uris, hasLength(1));
       status = 200;
+      expect(await coordinator.resolve("سلام"), isNull);
+      expect(http.uris, hasLength(1));
+      expect(prefs.getInt(ForvoPronunciationSource.quotaCountKey), 1);
+      now = now.add(const Duration(seconds: 31));
       expect(await coordinator.resolve("سلام"), [1, 2, 3]);
       expect(await coordinator.resolve("سلام"), [1, 2, 3]);
       expect(http.uris, hasLength(3));

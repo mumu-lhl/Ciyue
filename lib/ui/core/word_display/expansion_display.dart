@@ -10,6 +10,7 @@ import "package:ciyue/ui/core/word_display/ai_widgets.dart";
 import "package:ciyue/ui/core/word_display/audio_waveform.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
+import "package:ciyue/ui/core/word_display/entry_safe_area.dart";
 import "package:ciyue/ui/core/word_display/entry_pager.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
 import "package:ciyue/ui/core/word_display/paging_buttons.dart";
@@ -381,8 +382,8 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
                   floatingEntryActions,
               showWordButtons: floatingEntryActions,
             ),
-      body: SafeArea(
-        top: false,
+      body: EntrySafeArea(
+        hasFloatingActions: !isDesktopScreen && floatingEntryActions,
         child: Stack(
           children: [
             SingleChildScrollView(

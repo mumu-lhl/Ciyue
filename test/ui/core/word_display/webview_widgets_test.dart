@@ -389,6 +389,16 @@ void main() {
       expect(literal.anchor, isNull);
     });
 
+    test("new-tab queries preserve dots and ignore empty targets", () {
+      for (final word in [".", "..", "A+B/سلام"]) {
+        final encoded = Uri.encodeComponent(word);
+        final url = WebUri("ciyue-open-new-tab://localhost/?word=$encoded");
+        expect(wordFromEntryUrl(url).word, word);
+      }
+      final empty = WebUri("ciyue-open-new-tab://localhost/");
+      expect(wordFromEntryUrl(empty).word, isEmpty);
+    });
+
     test("new-tab links keep their word", () {
       final target = WebUri(
         "ciyue-open-new-tab://localhost/Haus%3A%D8%A8%2FAb",

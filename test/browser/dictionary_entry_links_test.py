@@ -133,9 +133,19 @@ class DictionaryEntryLinksTest(unittest.TestCase):
         }""")
         self.page.locator("a").click(modifiers=["Control"])
         self.assertTrue(self.targets)
-        prefix = "ciyue-open-new-tab://localhost/"
+        prefix = "ciyue-open-new-tab://localhost/?word="
         self.assertTrue(self.targets[-1].startswith(prefix), self.targets[-1])
         self.assertEqual(unquote(self.targets[-1][len(prefix):]), "Haus:سلام/Ab")
+
+    def test_middle_click_preserves_dot_words_and_ignores_local_anchors(self):
+        for word in (".", "..", "#section"):
+            self.targets.clear()
+            self.page.evaluate("w => document.body.innerHTML = '<a href=\"entry://' + w + '\">link</a>'", word)
+            self.page.locator("a").click(button="middle")
+            if word == "#section":
+                self.assertFalse(self.targets)
+            else:
+                self.assertEqual(unquote(self.targets[-1]), "ciyue-open-new-tab://localhost/?word=" + word)
 
     def test_issue_725_targets(self):
         # Minimal links from the three supplied MDX files. The visible text is

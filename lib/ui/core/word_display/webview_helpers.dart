@@ -193,6 +193,11 @@ final _entrySchemePrefix = RegExp(r"^(?:entry|bword)://", caseSensitive: false);
 @visibleForTesting
 EntryLinkTarget wordFromEntryUrl(WebUri url) {
   if (url.scheme == "ciyue-open-new-tab") {
+    if (url.host == "localhost" && (url.path == "/" || url.path.isEmpty)) {
+      final query = url.query;
+      final raw = query.startsWith("word=") ? query.substring(5) : "";
+      return EntryLinkTarget(word: _decodeURIComponent(raw));
+    }
     // Older pages sent the headword as the host, without a path.
     final raw = url.path.isNotEmpty && url.path != "/" ? url.path : url.host;
     return EntryLinkTarget(

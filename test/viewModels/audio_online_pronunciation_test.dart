@@ -40,6 +40,8 @@ class _CountingSource implements OnlinePronunciationSource {
 /// would make the fall-through tests return `.tts` via the WAV
 /// fallback instead of `.unavailable`.
 class _NeverSpeaksLinuxTtsDriver implements LinuxTtsDriver {
+  int calls = 0;
+
   @override
   Future<LinuxTtsAvailability> detect({bool refresh = false}) async =>
       const LinuxTtsAvailability(ssip: false, espeak: false);
@@ -54,7 +56,10 @@ class _NeverSpeaksLinuxTtsDriver implements LinuxTtsDriver {
     double? rate,
     double? pitch,
     String? voice,
-  }) async => SsipSpeakResult.failure("no backend");
+  }) async {
+    calls++;
+    return SsipSpeakResult.failure("no backend");
+  }
 
   @override
   Future<void> stop() async {}
@@ -71,14 +76,17 @@ class _NeverSpeaksLinuxTtsDriver implements LinuxTtsDriver {
 class _PlaybackModel extends AudioModel {
   bool canPlay = true;
   int attempts = 0;
+  bool stopDuringPrepare = false;
 
   @override
   Future<bool> playAudioBytes(
     Uint8List audio,
     String mimeType, {
     String? label,
+    int? requestGeneration,
   }) async {
     attempts++;
+    if (stopDuringPrepare) await stopAudio();
     return canPlay;
   }
 }
@@ -141,6 +149,22 @@ void main() {
     expect(wiktionary.calls, 1);
     expect(wiktionary.lastWord, "apple");
     expect(forvo.calls, 0);
+  });
+
+  test("stopping online preparation prevents speech fallback", () async {
+    final driver = _NeverSpeaksLinuxTtsDriver();
+    linuxTtsDriverOverride = driver;
+    final model = newModel()
+      ..canPlay = false
+      ..stopDuringPrepare = true;
+    settings.wiktionaryPronunciationEnabled = true;
+    wiktionary.result = Uint8List.fromList([1, 2, 3]);
+
+    final result = await model.playWord("apple", mddList: []);
+    expect(result, PronunciationResult.unavailable);
+    expect(model.attempts, 1);
+    expect(driver.calls, 0);
+    expect(model.isPlaying, isFalse);
   });
 
   test("rejected online audio does not report playback success", () async {

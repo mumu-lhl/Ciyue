@@ -133,12 +133,14 @@ function _scrollToAnchor(anchor) {
 }
 
 function _openWordInNewTab(word) {
+  if (!word) return;
   // This handler carries a word only, so a new tab opens the entry without
   // scrolling it; an anchor applies to in-place navigation only.
   if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
     window.flutter_inappwebview.callHandler('openInNewTab', word);
   } else {
-    window.location.href = 'ciyue-open-new-tab://localhost/' + _encodedWord(word);
+    // A dot-only path segment is normalized away, even when encoded.
+    window.location.href = 'ciyue-open-new-tab://localhost/?word=' + _encodedWord(word);
   }
 }
 

@@ -306,7 +306,12 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
     OnlineHttpFetcher? fetcher,
     this._preferences,
     this._apiKeyReader,
-  }) : _fetcher = fetcher ?? _plainDioFetcher();
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now,
+       _fetcher = fetcher ?? _plainDioFetcher();
+
+  final DateTime Function() _now;
+  final _retryAfter = <(String, String), DateTime>{};
 
   @override
   String get id => "forvo";
@@ -397,10 +402,18 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
         throw const OnlinePronunciationTransientException(0);
       }
       if (key != _lastObservedKey) {
+        _retryAfter.clear();
         _lastObservedKey = key;
         _keyInvalid = false;
       }
       if (_keyInvalid) throw const OnlinePronunciationTransientException(403);
+
+      final lookup = (languageCode, word);
+      final now = _now();
+      _retryAfter.removeWhere((_, until) => !until.isAfter(now));
+      if (_retryAfter.containsKey(lookup)) {
+        throw const OnlinePronunciationTransientException(429);
+      }
 
       final store = _preferences ?? prefs;
       final today = _todayString();
@@ -421,10 +434,15 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
         apiUri(apiKey: key, word: word, languageCode: languageCode),
         asBytes: false,
       );
-      if (response.statusCode == 401 || response.statusCode == 403) {
-        _keyInvalid = true;
-      }
       if (response.statusCode != 200) {
+        // An older response must not disable a replacement API key.
+        if (key == _lastObservedKey) {
+          if (response.statusCode == 401 || response.statusCode == 403) {
+            _keyInvalid = true;
+          } else {
+            _retryAfter[lookup] = _now().add(const Duration(seconds: 30));
+          }
+        }
         throw OnlinePronunciationTransientException(response.statusCode);
       }
       final mp3Url = mp3PathFromJson(response.data);
@@ -433,6 +451,9 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
       final audioResponse = await _fetcher(Uri.parse(mp3Url), asBytes: true);
       final bytes = audioResponse.bytes;
       if (audioResponse.statusCode != 200 || bytes == null || bytes.isEmpty) {
+        if (key == _lastObservedKey) {
+          _retryAfter[lookup] = _now().add(const Duration(seconds: 30));
+        }
         throw OnlinePronunciationTransientException(audioResponse.statusCode);
       }
       return bytes;

@@ -217,16 +217,20 @@ class AudioModel extends ChangeNotifier {
     String word, {
     List<MddAudioListData>? mddList,
   }) async {
-    await stopAudio();
+    final generation = ++_speechGeneration;
+    await _stopPlayback();
+    if (generation != _speechGeneration) return PronunciationResult.unavailable;
 
     final mode = settings.pronunciationMode;
     final targetList = mddList ?? mddAudioList;
     final hit = await findPackAudio(word, targetList, mode);
+    if (generation != _speechGeneration) return PronunciationResult.unavailable;
     if (hit != null) {
       final played = await playAudioBytes(
         hit.data,
         pronunciationMimeType(hit.key, hit.data),
         label: word,
+        requestGeneration: generation,
       );
       return played
           ? PronunciationResult.pack
@@ -240,11 +244,15 @@ class AudioModel extends ChangeNotifier {
     if (mode == PronunciationMode.packFirst) {
       try {
         final onlineBytes = await resolveOnlinePronunciation(word);
+        if (generation != _speechGeneration) {
+          return PronunciationResult.unavailable;
+        }
         if (onlineBytes != null && onlineBytes.isNotEmpty) {
           final played = await playAudioBytes(
             onlineBytes,
             onlineAudioMimeType(onlineBytes),
             label: word,
+            requestGeneration: generation,
           );
           if (played) return PronunciationResult.online;
         }
@@ -253,6 +261,7 @@ class AudioModel extends ChangeNotifier {
       }
     }
 
+    if (generation != _speechGeneration) return PronunciationResult.unavailable;
     if (mode == PronunciationMode.packOnly || ttsDisabledByCommandLine) {
       _onPlaybackComplete();
       return PronunciationResult.unavailable;
@@ -264,7 +273,6 @@ class AudioModel extends ChangeNotifier {
 
     final language = settings.ttsLanguage;
     if (Platform.isWindows && language != null && language.isNotEmpty) {
-      final generation = _speechGeneration;
       try {
         final voices = await flutterTts.getLanguages as List;
         if (generation != _speechGeneration) {
@@ -356,10 +364,7 @@ class AudioModel extends ChangeNotifier {
       talker.error("Failed to speak via Linux TTS", e);
     }
 
-    // SSIP failed (or is absent): fall back to a synthesized WAV,
-    // played like pack/online audio. The WAV bytes existing is the
-    // success signal, matching the online path, which
-    // likewise ignores playAudioBytes' result.
+    // SSIP failed or is absent. Try a synthesized WAV.
     try {
       final wav = await linuxTtsDriver.synthesizeWav(
         word,
@@ -383,8 +388,13 @@ class AudioModel extends ChangeNotifier {
     Uint8List audio,
     String mimeType, {
     String? label,
+    int? requestGeneration,
   }) async {
-    await stopAudio();
+    // A word lookup already stopped the previous player. Keep the same
+    // request through preparation so an explicit stop also cancels fallback.
+    final generation = requestGeneration ?? ++_speechGeneration;
+    if (requestGeneration == null) await _stopPlayback();
+    if (generation != _speechGeneration) return false;
 
     _isPlaying = true;
     _playingWord = label;
@@ -413,6 +423,10 @@ class AudioModel extends ChangeNotifier {
       );
 
       await player.setSourceBytes(audio, mimeType: mimeType);
+      if (!identical(player, _activePlayer) ||
+          generation != _speechGeneration) {
+        return false;
+      }
       await player.resume();
       return true;
     } catch (e) {
@@ -468,8 +482,12 @@ class AudioModel extends ChangeNotifier {
     }
   }
 
-  Future<void> stopAudio() async {
+  Future<void> stopAudio() {
     _speechGeneration++;
+    return _stopPlayback();
+  }
+
+  Future<void> _stopPlayback() async {
     _safetyTimer?.cancel();
     _safetyTimer = null;
 
