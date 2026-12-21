@@ -391,7 +391,8 @@ class OcrSettingsSection extends StatefulWidget {
 class _OcrSettingsSectionState extends State<OcrSettingsSection> {
   final ScreenOcrPreferences _preferences = ScreenOcrPreferences();
 
-  bool _loading = true;
+  bool _scriptLoaded = false;
+  int _modelsRevision = 0;
   ScreenOcrScript _script = ScreenOcrScript.auto;
   List<ScreenOcrModelSelection> _activeModels = const [];
 
@@ -402,14 +403,47 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
   }
 
   Future<void> _load() async {
-    final script = await _preferences.readScript();
-    final activeModels = await _preferences.readActiveModels();
+    final script = await _readScript();
+    final revision = _modelsRevision;
+    final activeModels = await _readActiveModels();
     if (!mounted) return;
     setState(() {
-      _script = script;
-      _activeModels = activeModels;
-      _loading = false;
+      if (script != null) {
+        _script = script;
+        _scriptLoaded = true;
+      }
+      if (activeModels != null && revision == _modelsRevision) {
+        _activeModels = activeModels;
+      }
     });
+  }
+
+  Future<ScreenOcrScript?> _readScript() async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await _preferences.readScript();
+      } catch (_) {
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      }
+    }
+    return null;
+  }
+
+  /// A concurrent model activation can delete the legacy preference files
+  /// between the existence check and the read, so retry once before giving up.
+  Future<List<ScreenOcrModelSelection>?> _readActiveModels() async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await _preferences.readActiveModels();
+      } catch (_) {
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      }
+    }
+    return null;
   }
 
   Future<void> _setScript(ScreenOcrScript? script) async {
@@ -424,9 +458,12 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
   }
 
   Future<void> _refreshModels() async {
-    final activeModels = await _preferences.readActiveModels();
+    final activeModels = await _readActiveModels();
     if (!mounted) return;
-    setState(() => _activeModels = activeModels);
+    setState(() {
+      _modelsRevision++;
+      if (activeModels != null) _activeModels = activeModels;
+    });
   }
 
   String _scriptLabel(AppLocalizations locale, ScreenOcrScript script) =>
@@ -485,7 +522,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
                       child: Text(_scriptLabel(locale, script)),
                     ),
                 ],
-                onChanged: _loading ? null : _setScript,
+                onChanged: _scriptLoaded ? _setScript : null,
               ),
             ],
           ),
