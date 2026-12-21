@@ -70,10 +70,7 @@ String _shortenBase(String base, int maxBytes) {
 
 List<String> _roleHints(String value) {
   final lower = value.toLowerCase();
-  return [
-    if (lower.contains("det")) "det",
-    if (lower.contains("rec")) "rec",
-  ];
+  return [if (lower.contains("det")) "det", if (lower.contains("rec")) "rec"];
 }
 
 bool _containsAllHints(String value, List<String> hints) {
