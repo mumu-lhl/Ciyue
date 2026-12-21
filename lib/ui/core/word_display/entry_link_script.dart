@@ -138,7 +138,7 @@ function _openWordInNewTab(word) {
   if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
     window.flutter_inappwebview.callHandler('openInNewTab', word);
   } else {
-    window.location.href = 'ciyue-open-new-tab://' + encodeURIComponent(word);
+    window.location.href = 'ciyue-open-new-tab://localhost/' + _encodedWord(word);
   }
 }
 

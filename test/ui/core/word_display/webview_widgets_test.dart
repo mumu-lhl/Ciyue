@@ -390,6 +390,10 @@ void main() {
     });
 
     test("new-tab links keep their word", () {
+      final target = WebUri(
+        "ciyue-open-new-tab://localhost/Haus%3A%D8%A8%2FAb",
+      );
+      expect(wordFromEntryUrl(target).word, "Haus:ب/Ab");
       expect(
         wordFromEntryUrl(WebUri("ciyue-open-new-tab://haus")).word,
         "haus",

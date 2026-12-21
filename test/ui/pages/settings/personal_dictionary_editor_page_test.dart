@@ -22,8 +22,8 @@ class FakePersonalDictionaryService implements PersonalDictionaryService {
 
   /// Delay applied to listEntries, so the loading state can be observed
   /// instead of completing before the first frame.
-  Duration conflictDelay = Duration.zero;
   Duration listEntriesDelay = Duration.zero;
+  Duration conflictDelay = Duration.zero;
 
   @override
   AppDatabase get db => throw UnimplementedError("Fake has no database");
@@ -31,8 +31,13 @@ class FakePersonalDictionaryService implements PersonalDictionaryService {
   @override
   Future<void> Function(int)? get onDictionaryDeleted => null;
 
+  bool failCheck = false;
+
   @override
-  Future<bool> dictionaryExists(int id) async => _entries.containsKey(id);
+  Future<bool> dictionaryExists(int id) async {
+    if (failCheck) throw StateError("Unavailable");
+    return _entries.containsKey(id);
+  }
 
   @override
   Future<bool> dictionaryNameExists(String name, {int? exceptId}) async =>
@@ -233,6 +238,17 @@ void main() {
 
   TextField bodyField(WidgetTester tester) =>
       tester.widget<TextField>(find.byType(TextField).last);
+
+  testWidgets("a failed dictionary check can be retried", (tester) async {
+    fake.failCheck = true;
+    await pumpEditor(tester, articleId: 7);
+    expect(find.text("Failed to load entries"), findsOneWidget);
+    expect(find.text("No entries yet"), findsNothing);
+    fake.failCheck = false;
+    await tester.tap(find.text("Retry"));
+    await tester.pumpAndSettle();
+    expect(find.text("A round fruit."), findsOneWidget);
+  });
 
   testWidgets("saving a new entry calls createEntry with parsed headwords", (
     tester,

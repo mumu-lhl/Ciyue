@@ -85,7 +85,8 @@ class _PersonalDictionaryEntriesPageState
   final _searchController = TextEditingController();
   Timer? _debounceTimer;
 
-  Future<List<PersonalEntry>>? _entriesFuture;
+  late Future<List<PersonalEntry>> _entriesFuture;
+  bool _verified = false;
   String _query = "";
   bool _notFound = false;
 
@@ -96,19 +97,25 @@ class _PersonalDictionaryEntriesPageState
     // The clear button only shows while the field is non-empty; the
     // listener rebuilds so it appears and disappears with the text.
     _searchController.addListener(_onSearchTextChanged);
-    unawaited(_checkDictionary());
+    _entriesFuture = _loadEntries();
   }
 
-  /// A deep link can point at a dictionary that no longer exists; that is
-  /// a not-found page, not an empty entry list that only fails at save.
-  Future<void> _checkDictionary() async {
-    final exists = await _service.dictionaryExists(widget.dictionaryId);
-    if (!mounted) return;
-    if (!exists) {
-      setState(() => _notFound = true);
-      return;
+  // Keep the existence check inside the same future as the list query
+  // so transient failures reach the retry UI instead of showing an empty list.
+  Future<List<PersonalEntry>> _loadEntries() async {
+    if (!_verified) {
+      final exists = await _service.dictionaryExists(widget.dictionaryId);
+      if (!mounted) return const [];
+      if (!exists) {
+        setState(() => _notFound = true);
+        return const [];
+      }
+      _verified = true;
     }
-    _reload();
+    return _service.listEntries(
+      widget.dictionaryId,
+      query: _query.isEmpty ? null : _query,
+    );
   }
 
   @override
@@ -125,10 +132,7 @@ class _PersonalDictionaryEntriesPageState
 
   void _reload() {
     setState(() {
-      _entriesFuture = _service.listEntries(
-        widget.dictionaryId,
-        query: _query.isEmpty ? null : _query,
-      );
+      _entriesFuture = _loadEntries();
     });
   }
 

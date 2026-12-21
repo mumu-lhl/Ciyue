@@ -127,6 +127,16 @@ class DictionaryEntryLinksTest(unittest.TestCase):
 
     # --- #725: the displayed text is not the lookup key -----------------------
 
+    def test_new_tab_fallback_preserves_case_and_punctuation(self):
+        self.page.evaluate("""() => {
+            document.body.innerHTML = '<a href="entry://Haus:سلام/Ab">link</a>';
+        }""")
+        self.page.locator("a").click(modifiers=["Control"])
+        self.assertTrue(self.targets)
+        prefix = "ciyue-open-new-tab://localhost/"
+        self.assertTrue(self.targets[-1].startswith(prefix), self.targets[-1])
+        self.assertEqual(unquote(self.targets[-1][len(prefix):]), "Haus:سلام/Ab")
+
     def test_issue_725_targets(self):
         # Minimal links from the three supplied MDX files. The visible text is
         # not the key: one renders a full-width ～, another a CSS <tilde>.

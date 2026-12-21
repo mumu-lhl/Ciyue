@@ -193,7 +193,8 @@ final _entrySchemePrefix = RegExp(r"^(?:entry|bword)://", caseSensitive: false);
 @visibleForTesting
 EntryLinkTarget wordFromEntryUrl(WebUri url) {
   if (url.scheme == "ciyue-open-new-tab") {
-    final raw = url.host.isNotEmpty ? url.host : url.path;
+    // Older pages sent the headword as the host, without a path.
+    final raw = url.path.isNotEmpty && url.path != "/" ? url.path : url.host;
     return EntryLinkTarget(
       word: _decodeURIComponent(raw.replaceFirst(RegExp(r"^/"), "")),
     );
