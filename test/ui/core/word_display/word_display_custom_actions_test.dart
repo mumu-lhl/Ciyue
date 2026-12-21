@@ -168,6 +168,9 @@ void main() {
           audioModelProvider.overrideWith((ref) => AudioModel()),
           homeModelProvider.overrideWith((ref) => HomeModel()),
           validDictIdsProvider.overrideWith((ref, word) async => const []),
+          wordSplitsProvider.overrideWith((ref, word) async => const []),
+          phraseSuggestionsProvider.overrideWith((ref, word) async => const []),
+          longVowelSuggestionsProvider.overrideWith((ref, word) async => const []),
           missingWordSpellingSuggestionsProvider.overrideWith(
             (ref, word) async => const [],
           ),
