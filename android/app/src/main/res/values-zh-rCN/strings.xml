@@ -4,4 +4,27 @@
   <string name="search_widget_name">搜索</string>
   <string name="search_widget_hint">在词悦中搜索</string>
   <string name="search_widget_description">在词悦中快速搜索</string>
+
+  <string name="screen_ocr_bubble_description">识别屏幕文字查词</string>
+  <string name="screen_ocr_select_hint">点击单词查词，或拖动选择词组</string>
+  <string name="screen_ocr_recognizing">正在识别文字…</string>
+  <string name="screen_ocr_no_text">屏幕中没有识别到文字</string>
+  <string name="screen_ocr_error">文字查词失败</string>
+  <string name="screen_ocr_rescan">重新扫描</string>
+  <string name="screen_ocr_close">关闭</string>
+  <string name="screen_ocr_pin">查词后在屏幕上保留选词</string>
+  <string name="screen_ocr_unpin">查词后关闭选词</string>
+  <string name="screen_ocr_stop">停止</string>
+  <string name="screen_ocr_notification_channel">屏幕取词</string>
+  <string name="screen_ocr_notification_title">屏幕取词已开启</string>
+  <string name="screen_ocr_notification_text">点击悬浮按钮读取屏幕</string>
+  <string name="screen_ocr_permission_needed">请允许词悦显示在其他应用上层以使用屏幕取词</string>
+  <string name="screen_ocr_projection_denied">未授予屏幕截图权限</string>
+  <string name="screen_ocr_capture_failed">屏幕截图失败</string>
+  <string name="screen_ocr_start_failed">无法启动屏幕取词</string>
+  <string name="screen_ocr_model_missing_title">需要 OCR 模型</string>
+  <string name="screen_ocr_model_missing_message">屏幕取词需要识别模型。请先在资源仓下载模型，然后再次点击按钮。</string>
+  <string name="screen_ocr_model_open_store">打开资源仓</string>
+  <string name="screen_ocr_model_unavailable">没有可用的 OCR 模型。请先在资源仓下载。</string>
+  <string name="screen_ocr_accessibility_description">点击悬浮查词按钮时允许词悦截图，无需每次扫描都请求屏幕截图权限。该服务不读取窗口内容，也不接收无障碍事件。</string>
 </resources>

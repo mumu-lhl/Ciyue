@@ -91,8 +91,8 @@ class ActionButtons extends StatelessWidget {
                       word: pick.word,
                     );
                   },
-                  ),
-                  if (ImageOcr.isSupported) ...[
+                ),
+                if (ImageOcr.isSupported) ...[
                   const SizedBox(width: 8),
                   ActionChip(
                     avatar: Icon(
@@ -117,8 +117,8 @@ class ActionButtons extends StatelessWidget {
                       unawaited(context.push("/image_ocr", extra: path));
                     },
                   ),
-                  ],
-                  ],
+                ],
+              ],
             ),
           ),
         ),

@@ -14,7 +14,7 @@ void main() {
   test("returns recognized tokens from the platform channel", () async {
     messenger.setMockMethodCallHandler(channel, (call) async {
       expect(call.method, "ocrRecognizeImage");
-      expect(call.arguments, "/tmp/photo.jpg");
+      expect(call.arguments, {"path": "/tmp/photo.jpg", "rotation": 0});
       return {
         "previewPath": "/tmp/preview.jpg",
         "width": 100,
@@ -45,6 +45,20 @@ void main() {
     expect(result, isA<ImageOcrResult>());
     expect(result.previewPath, "/tmp/preview.jpg");
     expect(result.tokens.single.text, "word");
+  });
+
+  test("sends the normalized rotation to the platform channel", () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.arguments, {"path": "/tmp/photo.jpg", "rotation": 270});
+      return {
+        "previewPath": "/tmp/preview.jpg",
+        "width": 50,
+        "height": 100,
+        "tokens": [],
+      };
+    });
+
+    await ImageOcr.recognize("/tmp/photo.jpg", rotation: -90);
   });
 
   test("maps platform errors to typed exceptions", () async {

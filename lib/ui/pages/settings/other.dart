@@ -508,9 +508,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
           ),
           onTap: () => unawaited(_openModels()),
         ),
-        OcrModelImportTile(
-          onImported: (_) => _refreshModels(),
-        ),
+        OcrModelImportTile(onImported: (_) => _refreshModels()),
       ],
     );
   }

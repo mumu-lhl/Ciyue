@@ -32,11 +32,17 @@ class ImageOcr {
 
   static bool get isSupported => Platform.isAndroid;
 
-  static Future<ImageOcrResult> recognize(String imagePath) async {
+  /// Recognizes [imagePath], rotating it clockwise by [rotation] degrees on
+  /// top of its EXIF orientation first.
+  static Future<ImageOcrResult> recognize(
+    String imagePath, {
+    int rotation = 0,
+  }) async {
+    final normalized = ((rotation % 360) + 360) % 360;
     try {
       final result = await _platform.invokeMapMethod<Object?, Object?>(
         "ocrRecognizeImage",
-        imagePath,
+        {"path": imagePath, "rotation": normalized},
       );
       if (result == null) {
         throw const ImageOcrException("empty_result");

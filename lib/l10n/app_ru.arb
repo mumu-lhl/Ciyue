@@ -534,6 +534,7 @@
   "imageOcrSelectHint": "Нажмите на слово для поиска. Проведите, чтобы выбрать фразу.",
   "imageOcrModelMissingHint": "Сначала скачайте или включите модель OCR.",
   "ocrSectionTitle": "Распознавание текста",
+  "imageOcrRotate": "Повернуть на {degrees}°",
   "storeFilterOcrModels": "Модели OCR",
   "storeRecommended": "Рекомендуется",
   "storeOcrModelActive": "Активна",

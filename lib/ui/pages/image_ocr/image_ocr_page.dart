@@ -26,6 +26,7 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
   String? _errorCode;
   bool _loading = false;
   int _generation = 0;
+  int _rotationDegrees = 0;
   String? _previewPath;
 
   @override
@@ -47,8 +48,9 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
 
   Future<void> _recognize(String path) async {
     final generation = ++_generation;
+    final rotation = _rotationDegrees;
     try {
-      final result = await ImageOcr.recognize(path);
+      final result = await ImageOcr.recognize(path, rotation: rotation);
       if (!mounted || generation != _generation) {
         _deletePreview(result.previewPath);
         return;
@@ -86,8 +88,20 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
       _previewPath = null;
       _errorCode = null;
       _loading = true;
+      _rotationDegrees = 0;
     });
     _deletePreview(previous);
+    unawaited(_recognize(path));
+  }
+
+  void _rotate(int degrees) {
+    final path = _imagePath;
+    if (path == null || _loading) return;
+    setState(() {
+      _rotationDegrees = (_rotationDegrees + degrees) % 360;
+      _errorCode = null;
+      _loading = true;
+    });
     unawaited(_recognize(path));
   }
 
@@ -109,9 +123,7 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
 
   void _deletePreview(String? path) {
     if (path == null || path.isEmpty) return;
-    unawaited(
-      File(path).delete().then<void>((_) {}, onError: (Object _) {}),
-    );
+    unawaited(File(path).delete().then<void>((_) {}, onError: (Object _) {}));
   }
 
   @override
@@ -172,21 +184,44 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  hasTokens ? Icons.touch_app_outlined : Icons.search_off,
-                  size: 18,
-                  color: theme.colorScheme.onSurfaceVariant,
+                Row(
+                  children: [
+                    Icon(
+                      hasTokens ? Icons.touch_app_outlined : Icons.search_off,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        hasTokens
+                            ? l10n.imageOcrSelectHint
+                            : l10n.imageOcrNoText,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    hasTokens
-                        ? l10n.imageOcrSelectHint
-                        : l10n.imageOcrNoText,
-                    style: theme.textTheme.bodySmall,
-                  ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final degrees in const [90, 180, 270])
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          minimumSize: const Size(0, 36),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => _rotate(degrees),
+                        child: Text(l10n.imageOcrRotate(degrees)),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -196,11 +231,7 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
     );
   }
 
-  Widget _buildError(
-    BuildContext context,
-    AppLocalizations l10n,
-    String code,
-  ) {
+  Widget _buildError(BuildContext context, AppLocalizations l10n, String code) {
     final theme = Theme.of(context);
     final noModel = code == "no_model";
     return Center(
@@ -210,7 +241,9 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              noModel ? Icons.download_for_offline_outlined : Icons.error_outline,
+              noModel
+                  ? Icons.download_for_offline_outlined
+                  : Icons.error_outline,
               size: 48,
               color: theme.colorScheme.onSurfaceVariant,
             ),

@@ -69,24 +69,39 @@ object ImageOcr {
         ) : Outcome
     }
 
-    /** Runs off the main thread and calls [onResult] on the main thread. */
-    fun recognize(context: Context, path: String, onResult: (Outcome) -> Unit) {
+    /**
+     * Runs off the main thread and calls [onResult] on the main thread.
+     * [rotationDegrees] is applied clockwise on top of the picture's EXIF
+     * orientation, after the user corrects a sideways or upside-down photo.
+     */
+    fun recognize(
+        context: Context,
+        path: String,
+        rotationDegrees: Int = 0,
+        onResult: (Outcome) -> Unit,
+    ) {
         val appContext = context.applicationContext
         worker.execute {
-            val outcome = runCatching { recognizeBlocking(appContext, path) }
-                .getOrElse { error ->
-                    Outcome.Failure("recognize_failed", error.message)
-                }
+            val outcome = runCatching {
+                recognizeBlocking(appContext, path, rotationDegrees)
+            }.getOrElse { error ->
+                Outcome.Failure("recognize_failed", error.message)
+            }
             mainHandler.post { onResult(outcome) }
         }
     }
 
-    private fun recognizeBlocking(context: Context, path: String): Outcome {
+    private fun recognizeBlocking(
+        context: Context,
+        path: String,
+        rotationDegrees: Int,
+    ): Outcome {
         val models = ScreenOcrSettings.activeModels(context)
         if (models.isEmpty()) return Outcome.Failure("no_model")
         val file = File(path)
         if (!file.isFile) return Outcome.Failure("decode_failed")
-        val bitmap = decodeOriented(file) ?: return Outcome.Failure("decode_failed")
+        val bitmap = decodeOriented(file, rotationDegrees)
+            ?: return Outcome.Failure("decode_failed")
         val preview = writePreview(context, bitmap)
         if (preview == null) {
             bitmap.recycle()
@@ -130,7 +145,7 @@ object ImageOcr {
         return replacement
     }
 
-    private fun decodeOriented(file: File): Bitmap? {
+    private fun decodeOriented(file: File, rotationDegrees: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -139,7 +154,13 @@ object ImageOcr {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val decoded = BitmapFactory.decodeFile(file.path, options) ?: return null
-        val matrix = orientationMatrix(readOrientation(file.path)) ?: return decoded
+        val exif = orientationMatrix(readOrientation(file.path))
+        val rotation = ((rotationDegrees % 360) + 360) % 360
+        val matrix = when {
+            rotation == 0 -> exif
+            exif == null -> Matrix().apply { setRotate(rotation.toFloat()) }
+            else -> Matrix(exif).apply { postRotate(rotation.toFloat()) }
+        } ?: return decoded
         return try {
             val rotated = Bitmap.createBitmap(
                 decoded,

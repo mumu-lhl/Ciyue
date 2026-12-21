@@ -1743,6 +1743,8 @@
   "@imageOcrModelMissingHint": {},
   "ocrSectionTitle": "文字識別",
   "@ocrSectionTitle": {},
+  "imageOcrRotate": "旋轉 {degrees}°",
+  "@imageOcrRotate": {},
   "storeFilterOcrModels": "OCR 模型",
   "@storeFilterOcrModels": {},
   "storeRecommended": "推薦",

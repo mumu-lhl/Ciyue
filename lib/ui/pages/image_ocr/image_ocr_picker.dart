@@ -35,9 +35,8 @@ Future<String?> pickImageForOcr(BuildContext context) async {
     return picked?.path;
   } on Exception {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.imageOcrPickFailed)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.imageOcrPickFailed)));
     }
     return null;
   }

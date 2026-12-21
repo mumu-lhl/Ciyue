@@ -52,7 +52,13 @@ void main() {
       height: 100,
       tokens: [
         _token("hello", left: 0, right: 40),
-        _token("world", left: 50, right: 90, order: 1, hasWhitespaceBefore: true),
+        _token(
+          "world",
+          left: 50,
+          right: 90,
+          order: 1,
+          hasWhitespaceBefore: true,
+        ),
       ],
     );
     await tester.pumpWidget(

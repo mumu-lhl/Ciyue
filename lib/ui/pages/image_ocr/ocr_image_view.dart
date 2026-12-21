@@ -11,11 +11,7 @@ import "package:material_ui/material_ui.dart";
 /// word boxes are painted in image coordinates scaled to the displayed image,
 /// so they stay aligned with the picture under any aspect ratio.
 class OcrImageView extends StatefulWidget {
-  const OcrImageView({
-    super.key,
-    required this.result,
-    required this.onLookup,
-  });
+  const OcrImageView({super.key, required this.result, required this.onLookup});
 
   final ImageOcrResult result;
   final void Function(String text) onLookup;

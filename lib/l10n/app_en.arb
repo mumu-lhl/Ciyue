@@ -1864,6 +1864,14 @@
   "@imageOcrModelMissingHint": {},
   "ocrSectionTitle": "Text recognition",
   "@ocrSectionTitle": {},
+  "imageOcrRotate": "Rotate {degrees}°",
+  "@imageOcrRotate": {
+    "placeholders": {
+      "degrees": {
+        "type": "int"
+      }
+    }
+  },
   "storeTitle": "Resource Store",
   "@storeTitle": {},
   "storeSettings": "Store Settings",

@@ -211,11 +211,14 @@ class EngineConfigurator(context: Context) {
                     }
 
                     "ocrRecognizeImage" -> {
-                        val path = call.arguments as? String
+                        val arguments = call.arguments as? Map<*, *>
+                        val path = arguments?.get("path") as? String
+                        val rotation =
+                            (arguments?.get("rotation") as? Number)?.toInt() ?: 0
                         if (path.isNullOrBlank()) {
                             result.error("invalid_arguments", "Image path is required", null)
                         } else {
-                            ImageOcr.recognize(context, path) { outcome ->
+                            ImageOcr.recognize(context, path, rotation) { outcome ->
                                 when (outcome) {
                                     is ImageOcr.Outcome.Success ->
                                         result.success(outcome.toChannelMap())

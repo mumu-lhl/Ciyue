@@ -94,9 +94,7 @@ class ImageOcrResult {
       height: height,
       tokens: rawTokens
           .whereType<Map>()
-          .map(
-            (token) => ImageOcrToken.fromMap(token.cast<Object?, Object?>()),
-          )
+          .map((token) => ImageOcrToken.fromMap(token.cast<Object?, Object?>()))
           .toList(growable: false),
     );
   }
