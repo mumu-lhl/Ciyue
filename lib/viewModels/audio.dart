@@ -239,12 +239,12 @@ class AudioModel extends ChangeNotifier {
       try {
         final onlineBytes = await resolveOnlinePronunciation(word);
         if (onlineBytes != null && onlineBytes.isNotEmpty) {
-          await playAudioBytes(
+          final played = await playAudioBytes(
             onlineBytes,
             onlineAudioMimeType(onlineBytes),
             label: word,
           );
-          return PronunciationResult.online;
+          if (played) return PronunciationResult.online;
         }
       } catch (e) {
         talker.error("Failed to resolve online pronunciation", e);
@@ -270,7 +270,11 @@ class AudioModel extends ChangeNotifier {
 
     try {
       _setupTtsHandlers();
-      await flutterTts.speak(word);
+      final result = await flutterTts.speak(word);
+      if (Platform.isAndroid && result == 0) {
+        _onPlaybackComplete();
+        return PronunciationResult.unavailable;
+      }
       return PronunciationResult.tts;
     } catch (e) {
       talker.error("Failed to speak via TTS", e);

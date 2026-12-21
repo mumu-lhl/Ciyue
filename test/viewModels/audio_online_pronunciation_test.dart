@@ -1,6 +1,5 @@
 import "dart:io";
 
-import "package:audioplayers/audioplayers.dart";
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/models/audio.dart";
 import "package:ciyue/repositories/settings.dart";
@@ -69,48 +68,31 @@ class _NeverSpeaksLinuxTtsDriver implements LinuxTtsDriver {
   }) async => null;
 }
 
+class _PlaybackModel extends AudioModel {
+  bool canPlay = true;
+  int attempts = 0;
+
+  @override
+  Future<bool> playAudioBytes(
+    Uint8List audio,
+    String mimeType, {
+    String? label,
+  }) async {
+    attempts++;
+    return canPlay;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late Duration previousPreparationTimeout;
-
   setUpAll(() async {
-    // AudioPlayer completes its creation completer with the plugin
-    // error when no platform implementation exists, and flutter_test
-    // reports that as an unhandled async error even though
-    // playAudioBytes catches it. Mock the plugin channels so player
-    // creation succeeds and playback is a no-op in tests; the chain
-    // assertions only need playWord's result and the source call
-    // counts, not real audio output.
-    //
-    // The mocked platform never emits the "prepared" event that
-    // setSourceBytes waits for, so shorten the static preparation
-    // timeout: playback then fails fast inside playAudioBytes (which
-    // playWord already tolerates) instead of racing the 30s test
-    // timeout.
-    previousPreparationTimeout = AudioPlayer.preparationTimeout;
-    AudioPlayer.preparationTimeout = const Duration(milliseconds: 100);
-    final messenger = TestWidgetsFlutterBinding.instance.defaultBinaryMessenger;
-    for (final name in [
-      "xyz.luan/audioplayers",
-      "xyz.luan/audioplayers.global",
-    ]) {
-      messenger.setMockMethodCallHandler(
-        MethodChannel(name),
-        (MethodCall call) async => null,
-      );
-    }
-
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     // No allowList: the Settings singleton reads dozens of keys.
     prefs = await SharedPreferencesWithCache.create(
       cacheOptions: const SharedPreferencesWithCacheOptions(),
     );
-  });
-
-  tearDownAll(() {
-    AudioPlayer.preparationTimeout = previousPreparationTimeout;
   });
 
   late Directory tempDir;
@@ -142,8 +124,8 @@ void main() {
     await tempDir.delete(recursive: true);
   });
 
-  AudioModel newModel() {
-    final model = AudioModel();
+  _PlaybackModel newModel() {
+    final model = _PlaybackModel();
     addTearDown(model.dispose);
     return model;
   }
@@ -159,6 +141,20 @@ void main() {
     expect(wiktionary.calls, 1);
     expect(wiktionary.lastWord, "apple");
     expect(forvo.calls, 0);
+  });
+
+  test("rejected online audio does not report playback success", () async {
+    final model = newModel()..canPlay = false;
+    settings.wiktionaryPronunciationEnabled = true;
+    wiktionary.result = Uint8List.fromList([1, 2, 3]);
+    final previous = ttsDisabledByCommandLine;
+    addTearDown(() => ttsDisabledByCommandLine = previous);
+    ttsDisabledByCommandLine = true;
+
+    final result = await model.playWord("apple", mddList: []);
+
+    expect(model.attempts, 1);
+    expect(result, PronunciationResult.unavailable);
   });
 
   test(
