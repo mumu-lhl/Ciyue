@@ -58,4 +58,24 @@ void main() {
     expect(candidate, endsWith(".onnx"));
     expect(utf8.decode(utf8.encode(candidate)), candidate);
   });
+
+  test("caps names when the extension exhausts the byte budget", () {
+    final filename = "a.${"x" * 300}";
+    final candidate = stagedFilename(filename, 10);
+
+    expect(utf8.encode(candidate).length, lessThanOrEqualTo(255));
+    expect(candidate, startsWith("10_"));
+  });
+
+  test("preserves detector and recognizer role hints when shortening", () {
+    final detector = stagedFilename("${"篆" * 84}det.onnx", 0);
+    final recognizer = stagedFilename("${"篆" * 84}rec.onnx", 10);
+
+    expect(utf8.encode(detector).length, lessThanOrEqualTo(255));
+    expect(detector.endsWith(".onnx"), isTrue);
+    expect(detector.toLowerCase(), contains("det"));
+    expect(utf8.encode(recognizer).length, lessThanOrEqualTo(255));
+    expect(recognizer.endsWith(".onnx"), isTrue);
+    expect(recognizer.toLowerCase(), contains("rec"));
+  });
 }
