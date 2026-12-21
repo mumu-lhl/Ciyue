@@ -90,6 +90,7 @@ const Map<String, String> _wiktionarySectionNames = {
   "hu": "Hungarian",
   "tr": "Turkish",
   "ar": "Arabic",
+  "fa": "Persian",
   "he": "Hebrew",
   "hi": "Hindi",
   "th": "Thai",
@@ -128,6 +129,8 @@ const Map<String, String> _iso639Aliases = {
   "hun": "hu",
   "tur": "tr",
   "ara": "ar",
+  "fas": "fa",
+  "per": "fa",
   "heb": "he",
   "hin": "hi",
   "tha": "th",
@@ -379,15 +382,25 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
   @override
   Future<Uint8List?> fetchAudio(String word, String languageCode) async {
     try {
+      return await _fetchForCache(word, languageCode);
+    } on OnlinePronunciationTransientException {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> _fetchForCache(String word, String languageCode) async {
+    try {
       final key =
           await (_apiKeyReader?.call() ??
               SimpleSecureStorage.read(apiKeyStorageKey));
-      if (key == null || key.isEmpty) return null;
+      if (key == null || key.trim().isEmpty) {
+        throw const OnlinePronunciationTransientException(0);
+      }
       if (key != _lastObservedKey) {
         _lastObservedKey = key;
         _keyInvalid = false;
       }
-      if (_keyInvalid) return null;
+      if (_keyInvalid) throw const OnlinePronunciationTransientException(403);
 
       final store = _preferences ?? prefs;
       final today = _todayString();
@@ -397,7 +410,9 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
         await store.setString(quotaDateKey, today);
         await store.setInt(quotaCountKey, 0);
       }
-      if (count >= maxRequestsPerDay) return null;
+      if (count >= maxRequestsPerDay) {
+        throw const OnlinePronunciationTransientException(429);
+      }
       // The API call counts against the quota whether or not it
       // succeeds, so the count is incremented before requesting.
       await store.setInt(quotaCountKey, count + 1);
@@ -408,20 +423,25 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
       );
       if (response.statusCode == 401 || response.statusCode == 403) {
         _keyInvalid = true;
-        return null;
       }
-      if (response.statusCode != 200) return null;
+      if (response.statusCode != 200) {
+        throw OnlinePronunciationTransientException(response.statusCode);
+      }
       final mp3Url = mp3PathFromJson(response.data);
       if (mp3Url == null) return null;
 
       final audioResponse = await _fetcher(Uri.parse(mp3Url), asBytes: true);
-      if (audioResponse.statusCode != 200) return null;
       final bytes = audioResponse.bytes;
-      if (bytes == null || bytes.isEmpty) return null;
+      if (audioResponse.statusCode != 200 || bytes == null || bytes.isEmpty) {
+        throw OnlinePronunciationTransientException(audioResponse.statusCode);
+      }
       return bytes;
-    } catch (e, stackTrace) {
-      talker.error("Forvo pronunciation request failed", e, stackTrace);
-      return null;
+    } on OnlinePronunciationTransientException {
+      rethrow;
+    } catch (e) {
+      // The exception may include the complete request URL with the API key.
+      talker.error("Forvo pronunciation request failed (${e.runtimeType})");
+      throw const OnlinePronunciationTransientException(0);
     }
   }
 }
@@ -1029,7 +1049,9 @@ class OnlinePronunciationCoordinator {
     }
     Uint8List? bytes;
     try {
-      bytes = await source.fetchAudio(word, language);
+      bytes = source is ForvoPronunciationSource
+          ? await source._fetchForCache(word, language)
+          : await source.fetchAudio(word, language);
     } on OnlinePronunciationTransientException {
       // Refused/rate-limited: no audio, and no miss record.
       return null;
@@ -1038,11 +1060,7 @@ class OnlinePronunciationCoordinator {
       return null;
     }
     if (bytes == null || bytes.isEmpty) {
-      // A rejected Forvo key is not a property of this word: don't
-      // let a miss record suppress the retry after the key changes.
-      final keyRejected =
-          source is ForvoPronunciationSource && source.keyMarkedInvalid;
-      if (cache != null && !keyRejected) {
+      if (cache != null) {
         await cache.putMiss(source.id, language, word);
       }
       return null;

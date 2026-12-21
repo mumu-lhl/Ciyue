@@ -365,6 +365,7 @@ class _OnlinePronunciationSettingsState
     "hu",
     "tr",
     "ar",
+    "fa",
     "he",
     "hi",
     "th",

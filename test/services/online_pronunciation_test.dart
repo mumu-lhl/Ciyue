@@ -321,6 +321,21 @@ void main() {
       );
     });
 
+    test("Persian codes select Persian audio on multilingual pages", () {
+      const page = """
+==Arabic==
+{{audio|ar|Ar-salam.ogg}}
+==Persian==
+{{audio|fa|Fa-salam.ogg}}
+""";
+      for (final code in ["fa", "fa-IR", "fa_IR", "fas", "per"]) {
+        expect(
+          WiktionaryPronunciationSource.extractAudioFilename(page, code),
+          "Fa-salam.ogg",
+        );
+      }
+    });
+
     test("accepts the older filename-first argument order", () {
       const wikitext = """
 ==English==
@@ -1078,6 +1093,44 @@ A surname.
         [1],
       ]);
       expect(wiktionary.calls, 1);
+    });
+
+    test("Forvo retries missing keys and temporary failures", () async {
+      final dir = await _tempDir();
+      addTearDown(() => dir.delete(recursive: true));
+      String? key;
+      var status = 429;
+      final http = _FakeHttp((uri, {headers, required asBytes}) async {
+        if (asBytes) return _bytesResponse(200, [1, 2, 3]);
+        expect(uri.pathSegments, contains("سلام"));
+        expect(uri.pathSegments.last, "fa");
+        return _jsonResponse(status, {
+          "items": [
+            {"pathmp3": "https://example.org/salam.mp3"},
+          ],
+        });
+      });
+      final source = ForvoPronunciationSource(
+        fetcher: http.fetch,
+        preferences: prefs,
+        apiKeyReader: () async => key,
+      );
+      final coordinator = OnlinePronunciationCoordinator(
+        sources: [source],
+        cache: OnlinePronunciationCache(dir),
+      );
+      settings.forvoPronunciationEnabled = true;
+      settings.forvoPronunciationLanguage = "fa";
+
+      expect(await coordinator.resolve("سلام"), isNull);
+      expect(http.uris, isEmpty);
+      key = "test-key";
+      expect(await coordinator.resolve("سلام"), isNull);
+      expect(http.uris, hasLength(1));
+      status = 200;
+      expect(await coordinator.resolve("سلام"), [1, 2, 3]);
+      expect(await coordinator.resolve("سلام"), [1, 2, 3]);
+      expect(http.uris, hasLength(3));
     });
 
     test("a rejected Forvo key is not recorded as a miss", () async {
