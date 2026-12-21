@@ -1,29 +1,33 @@
-import "package:ciyue/ui/pages/settings/appearance/trailing_segmented_button.dart";
+import "package:ciyue/ui/core/adaptive_segmented_button.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 
 void main() {
+  const withIcons = [
+    ButtonSegment(value: 1, label: Text("Light"), icon: Icon(Icons.light_mode)),
+    ButtonSegment(value: 2, label: Text("Dark"), icon: Icon(Icons.dark_mode)),
+  ];
+  const labelsOnly = [
+    ButtonSegment(value: 1, label: Text("First")),
+    ButtonSegment(value: 2, label: Text("Second")),
+  ];
+
   Future<void> pumpButton(
     WidgetTester tester, {
     required double availableWidth,
+    List<ButtonSegment<int>> segments = withIcons,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ListTile(
-            title: const Text("title"),
-            trailing: TrailingSegmentedButton<int>(
-              availableWidth: availableWidth,
-              segments: const [
-                ButtonSegment(
-                  value: 1,
-                  label: Text("Light"),
-                  icon: Icon(Icons.light_mode),
-                ),
-                ButtonSegment(value: 2, label: Text("Dark")),
-              ],
-              selected: const {1},
-              onSelectionChanged: (_) {},
+          body: Center(
+            child: SizedBox(
+              width: availableWidth,
+              child: AdaptiveSegmentedButton<int>(
+                segments: segments,
+                selected: const {1},
+                onSelectionChanged: (_) {},
+              ),
             ),
           ),
         ),
@@ -41,7 +45,7 @@ void main() {
   });
 
   testWidgets("drops the icons when only the labels fit", (tester) async {
-    await pumpButton(tester, availableWidth: 300);
+    await pumpButton(tester, availableWidth: 200);
 
     expect(find.text("Light"), findsOneWidget);
     expect(find.byIcon(Icons.light_mode), findsNothing);
@@ -62,5 +66,18 @@ void main() {
     final label = tester.widget<Text>(find.text("Light"));
     expect(label.maxLines, 1);
     expect(label.overflow, TextOverflow.ellipsis);
+  });
+
+  testWidgets("stacks labels vertically when icons cannot replace them", (
+    tester,
+  ) async {
+    await pumpButton(tester, availableWidth: 100, segments: labelsOnly);
+
+    expect(find.text("First"), findsOneWidget);
+    expect(find.text("Second"), findsOneWidget);
+    final button = tester.widget<SegmentedButton<int>>(
+      find.byType(SegmentedButton<int>),
+    );
+    expect(button.direction, Axis.vertical);
   });
 }

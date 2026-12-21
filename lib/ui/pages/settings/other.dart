@@ -484,38 +484,17 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
   @override
   Widget build(BuildContext context) {
     final locale = AppLocalizations.of(context)!;
-    final colors = Theme.of(context).colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Column(
+        ListTile(
+          leading: const Icon(Icons.translate),
+          title: Text(locale.screenOcrScript),
+          subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.translate),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          locale.screenOcrScript,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          locale.screenOcrScriptDescription,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              Text(locale.screenOcrScriptDescription),
               const SizedBox(height: 8),
               AppDropdown<ScreenOcrScript>(
                 value: _script,
@@ -534,20 +513,32 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
         ListTile(
           leading: const Icon(Icons.memory_rounded),
           title: Text(locale.screenOcrModels),
-          subtitle: Text(
-            _activeModels.isEmpty
-                ? locale.screenOcrModelMissing
-                : _activeModels
-                      .map(
-                        (model) =>
-                            model.name.isNotEmpty ? model.name : model.id,
-                      )
-                      .where((name) => name.isNotEmpty)
-                      .join(", "),
-          ),
-          trailing: TextButton(
-            onPressed: () => unawaited(_openModels()),
-            child: Text(locale.screenOcrModelsManage),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _activeModels.isEmpty
+                    ? locale.screenOcrModelMissing
+                    : _activeModels
+                          .map(
+                            (model) =>
+                                model.name.isNotEmpty ? model.name : model.id,
+                          )
+                          .where((name) => name.isNotEmpty)
+                          .join(", "),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 40),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => unawaited(_openModels()),
+                child: Text(locale.screenOcrModelsManage),
+              ),
+            ],
           ),
           onTap: () => unawaited(_openModels()),
         ),
@@ -558,10 +549,6 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
 }
 
 /// Popup position row: shows the current direction and opens a nine-way menu.
-///
-/// The whole row is the tap target, so the menu is anchored to the row instead
-/// of to a trailing [PopupMenuButton], which would only respond on its own
-/// icon.
 class _PopupPositionTile extends StatelessWidget {
   const _PopupPositionTile({required this.position, required this.onSelected});
 
@@ -594,46 +581,28 @@ class _PopupPositionTile extends StatelessWidget {
     return ListTile(
       leading: const Icon(Icons.open_with),
       title: Text(locale.floatingWindowPosition),
-      subtitle: Text(locale.floatingWindowPositionHint),
-      trailing: Row(
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label(locale, position)),
-          const Icon(Icons.arrow_drop_down),
+          Text(locale.floatingWindowPositionHint),
+          const SizedBox(height: 8),
+          AppDropdown<FloatingWindowPosition>(
+            value: position,
+            items: [
+              for (final option in FloatingWindowPosition.values)
+                DropdownMenuItem(
+                  value: option,
+                  child: Text(label(locale, option)),
+                ),
+            ],
+            onChanged: (selected) {
+              if (selected != null) onSelected(selected);
+            },
+          ),
         ],
       ),
-      onTap: () => _showMenu(context, locale),
     );
-  }
-
-  Future<void> _showMenu(BuildContext context, AppLocalizations locale) async {
-    final row = context.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (row == null || overlay == null) return;
-
-    final selected = await showMenu<FloatingWindowPosition>(
-      context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromPoints(
-          row.localToGlobal(Offset.zero, ancestor: overlay),
-          row.localToGlobal(
-            row.size.bottomRight(Offset.zero),
-            ancestor: overlay,
-          ),
-        ),
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        for (final option in FloatingWindowPosition.values)
-          CheckedPopupMenuItem(
-            value: option,
-            checked: option == position,
-            child: Text(label(locale, option)),
-          ),
-      ],
-    );
-    if (selected != null) onSelected(selected);
   }
 }
 
@@ -978,34 +947,40 @@ class _LookupPopupSettingsState extends State<LookupPopupSettings> {
             // The modifier trigger never fires off X11, so it is not
             // offered there: AppDropdown ignores DropdownMenuItem.enabled,
             // and a listed-but-dead option would only mislead.
-            subtitle: modifierTriggerAvailable
-                ? null
-                : Text(locale.lookupBubbleTriggerModifierUnavailable),
-            trailing: AppDropdown<String>(
-              key: const Key("lookupBubbleTriggerDropdown"),
-              value: settings.lookupBubbleTrigger,
-              dense: true,
-              items: [
-                DropdownMenuItem(
-                  value: "selection",
-                  child: Text(locale.lookupBubbleTriggerSelection),
-                ),
-                if (modifierTriggerAvailable)
-                  DropdownMenuItem(
-                    value: "modifier",
-                    child: Text(locale.lookupBubbleTriggerModifier),
-                  ),
-                DropdownMenuItem(
-                  value: "doubleClick",
-                  child: Text(locale.lookupBubbleTriggerDoubleClick),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!modifierTriggerAvailable) ...[
+                  Text(locale.lookupBubbleTriggerModifierUnavailable),
+                  const SizedBox(height: 8),
+                ],
+                AppDropdown<String>(
+                  key: const Key("lookupBubbleTriggerDropdown"),
+                  value: settings.lookupBubbleTrigger,
+                  items: [
+                    DropdownMenuItem(
+                      value: "selection",
+                      child: Text(locale.lookupBubbleTriggerSelection),
+                    ),
+                    if (modifierTriggerAvailable)
+                      DropdownMenuItem(
+                        value: "modifier",
+                        child: Text(locale.lookupBubbleTriggerModifier),
+                      ),
+                    DropdownMenuItem(
+                      value: "doubleClick",
+                      child: Text(locale.lookupBubbleTriggerDoubleClick),
+                    ),
+                  ],
+                  onChanged: (value) async {
+                    if (value == null) return;
+                    await settings.setLookupBubbleTrigger(value);
+                    unawaited(restartLookupBubble());
+                    if (mounted) setState(() {});
+                  },
                 ),
               ],
-              onChanged: (value) async {
-                if (value == null) return;
-                await settings.setLookupBubbleTrigger(value);
-                unawaited(restartLookupBubble());
-                if (mounted) setState(() {});
-              },
             ),
           ),
           if (modifierTriggerAvailable &&
@@ -1013,10 +988,9 @@ class _LookupPopupSettingsState extends State<LookupPopupSettings> {
             ListTile(
               leading: const Icon(Icons.keyboard),
               title: Text(locale.lookupBubbleModifier),
-              trailing: AppDropdown<String>(
+              subtitle: AppDropdown<String>(
                 key: const Key("lookupBubbleModifierDropdown"),
                 value: settings.lookupBubbleModifier,
-                dense: true,
                 items: [
                   DropdownMenuItem(
                     value: "control",

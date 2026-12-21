@@ -46,24 +46,21 @@ class _FlashcardSettingsPageState extends ConsumerState<FlashcardSettingsPage> {
                   ListTile(
                     leading: const Icon(Icons.fiber_new_outlined),
                     title: Text(l10n.flashcardsNewCardsPerDay),
-                    subtitle: Text(l10n.flashcardsAllowedRange),
-                    trailing: SizedBox(
-                      width: 88,
-                      child: TextField(
-                        controller: _controller,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        textAlign: TextAlign.end,
-                        decoration: InputDecoration(
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                          suffixText: l10n.flashcardsCardsUnit,
-                        ),
-                        onSubmitted: (_) => _save(),
-                        onTapOutside: (_) => _save(),
-                      ),
+                    subtitle: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final fieldWidth = constraints.maxWidth >= 360
+                            ? constraints.maxWidth
+                            : 160.0;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(l10n.flashcardsAllowedRange),
+                            const SizedBox(height: 8),
+                            _buildLimitField(context, l10n, fieldWidth),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   ListTile(
@@ -76,6 +73,30 @@ class _FlashcardSettingsPageState extends ConsumerState<FlashcardSettingsPage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLimitField(
+    BuildContext context,
+    AppLocalizations l10n,
+    double width,
+  ) {
+    return SizedBox(
+      width: width,
+      child: TextField(
+        controller: _controller,
+        style: Theme.of(context).textTheme.bodyMedium,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        textAlign: TextAlign.end,
+        decoration: InputDecoration(
+          border: const OutlineInputBorder(),
+          isDense: true,
+          suffixText: l10n.flashcardsCardsUnit,
+        ),
+        onSubmitted: (_) => _save(),
+        onTapOutside: (_) => _save(),
       ),
     );
   }

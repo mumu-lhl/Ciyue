@@ -1,6 +1,6 @@
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
-import "package:ciyue/ui/pages/settings/appearance/trailing_segmented_button.dart";
+import "package:ciyue/ui/core/adaptive_segmented_button.dart";
 import "package:material_ui/material_ui.dart";
 
 /// Picks how the dictionary name in an expansion panel is drawn.
@@ -17,12 +17,12 @@ class _PanelHeaderStyleSelectorState extends State<PanelHeaderStyleSelector> {
   Widget build(BuildContext context) {
     final locale = AppLocalizations.of(context)!;
 
-    return LayoutBuilder(
-      builder: (context, constraints) => ListTile(
-        leading: const Icon(Icons.title),
-        title: Text(locale.panelHeaderStyle),
-        trailing: TrailingSegmentedButton<PanelHeaderStyle>(
-          availableWidth: constraints.maxWidth,
+    return ListTile(
+      leading: const Icon(Icons.title),
+      title: Text(locale.panelHeaderStyle),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: AdaptiveSegmentedButton<PanelHeaderStyle>(
           segments: [
             ButtonSegment(
               value: PanelHeaderStyle.plain,
