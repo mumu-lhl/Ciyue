@@ -4,7 +4,9 @@ import type {
   StreamChunkMessage,
 } from "../api/types";
 
-export async function proxyFetch<T = any>(req: ProxyFetchRequest): Promise<T> {
+export async function proxyFetch<T = unknown>(
+  req: ProxyFetchRequest,
+): Promise<T> {
   const res = (await chrome.runtime.sendMessage({
     type: "PROXY_FETCH",
     payload: req,
@@ -52,6 +54,8 @@ export function createAiStream(
   return () => {
     try {
       port.disconnect();
-    } catch {}
+    } catch {
+      // port may already be disconnected
+    }
   };
 }

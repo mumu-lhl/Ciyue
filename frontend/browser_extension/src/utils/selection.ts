@@ -53,7 +53,7 @@ export function checkModifierKey(
 }
 
 export function isEditableElement(
-  el: { isContentEditable?: boolean; tagName?: string } | null,
+  el: { isContentEditable?: boolean; tagName?: string } | null | undefined,
 ): boolean {
   if (!el) return false;
   if (el.isContentEditable) return true;

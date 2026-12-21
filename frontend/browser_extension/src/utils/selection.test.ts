@@ -108,7 +108,7 @@ describe("selection utilities", () => {
   describe("isEditableElement", () => {
     it("returns false for null or undefined", () => {
       expect(isEditableElement(null)).toBe(false);
-      expect(isEditableElement(undefined as any)).toBe(false);
+      expect(isEditableElement(undefined)).toBe(false);
     });
 
     it("returns true for contenteditable elements", () => {

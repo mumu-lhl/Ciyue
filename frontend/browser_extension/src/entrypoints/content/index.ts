@@ -18,7 +18,11 @@ export default defineContentScript({
   async main(ctx) {
     let settings: ExtensionSettings = await getSettings();
 
-    let popupInstance: any = null;
+    let popupInstance: {
+      hideTrigger: () => void;
+      displayTrigger: (x: number, y: number, text: string) => void;
+      openCard: (text: string, x: number, y: number) => void;
+    } | null = null;
 
     const ui = await createShadowRootUi(ctx, {
       name: "ciyue-extension-host",
@@ -33,7 +37,7 @@ export default defineContentScript({
             serverUrl: settings.serverUrl,
             themeColor: settings.themeColor,
           },
-        });
+        }) as unknown as typeof popupInstance;
         return popupInstance;
       },
       onRemove: (appInstance) => {
@@ -49,7 +53,9 @@ export default defineContentScript({
         const host = ui.shadow.host as HTMLElement;
         applyThemeColor(s.themeColor, host);
         applyThemeMode(s.themeMode, host);
-      } catch {}
+      } catch {
+        // ignore if shadow host is not yet available
+      }
     };
 
     ui.mount();

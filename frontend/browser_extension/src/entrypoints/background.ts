@@ -78,7 +78,9 @@ export default defineBackground(() => {
             try {
               const errJson = await res.json();
               if (errJson.error) errMsg = errJson.error;
-            } catch {}
+            } catch {
+              // ignore non-JSON error body
+            }
             port.postMessage({ error: errMsg });
             port.postMessage({ done: true });
             return;
@@ -113,7 +115,9 @@ export default defineBackground(() => {
                   if (parsed.chunk) {
                     port.postMessage({ chunk: parsed.chunk });
                   }
-                } catch {}
+                } catch {
+                  // ignore malformed SSE chunk
+                }
               }
             }
           }
@@ -121,9 +125,10 @@ export default defineBackground(() => {
           if (!aborted) {
             port.postMessage({ done: true });
           }
-        } catch (err: any) {
+        } catch (err: unknown) {
           if (!aborted) {
-            port.postMessage({ error: err.message || "网络连接异常" });
+            const message = err instanceof Error ? err.message : "网络连接异常";
+            port.postMessage({ error: message });
             port.postMessage({ done: true });
           }
         }
@@ -143,7 +148,7 @@ export async function handleProxyFetch(
     });
 
     const contentType = res.headers.get("content-type") || "";
-    let data: any;
+    let data: unknown;
     if (contentType.includes("application/json")) {
       data = await res.json();
     } else {
@@ -151,16 +156,26 @@ export async function handleProxyFetch(
     }
 
     if (!res.ok) {
-      const errMsg = data && data.error ? data.error : `HTTP ${res.status}`;
+      const errMsg =
+        typeof data === "object" &&
+        data !== null &&
+        "error" in data &&
+        typeof data.error === "string" &&
+        data.error
+          ? data.error
+          : `HTTP ${res.status}`;
       return { ok: false, status: res.status, error: errMsg };
     }
 
     return { ok: true, status: res.status, data };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       ok: false,
       status: 0,
-      error: err.message || "无法连接到词悦桌面端，请确认服务已开启",
+      error:
+        err instanceof Error
+          ? err.message
+          : "无法连接到词悦桌面端，请确认服务已开启",
     };
   }
 }

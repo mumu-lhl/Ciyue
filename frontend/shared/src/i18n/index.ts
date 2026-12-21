@@ -29,7 +29,9 @@ export function getStoredLocale(): LocalePreference {
     if (typeof localStorage === "undefined") return "auto";
     const val = localStorage.getItem("ciyue_locale");
     if (val === "zh" || val === "en" || val === "auto") return val;
-  } catch {}
+  } catch {
+    // localStorage may be unavailable in restricted contexts
+  }
   return "auto";
 }
 
@@ -38,7 +40,22 @@ export function setStoredLocale(pref: LocalePreference): void {
     if (typeof localStorage !== "undefined") {
       localStorage.setItem("ciyue_locale", pref);
     }
-  } catch {}
+  } catch {
+    // localStorage may be unavailable in restricted contexts
+  }
+}
+
+function lookupTranslation(
+  dict: Record<string, unknown>,
+  parts: string[],
+): unknown {
+  let cur: unknown = dict;
+  for (const part of parts) {
+    if (typeof cur !== "object" || cur === null) return undefined;
+    cur = (cur as Record<string, unknown>)[part];
+    if (cur === undefined) return undefined;
+  }
+  return cur;
 }
 
 export function t(
@@ -48,19 +65,17 @@ export function t(
 ): string {
   const dict = LOCALES[locale] ?? LOCALES.zh;
   const parts = key.split(".");
-  let cur: any = dict;
-  for (const part of parts) {
-    cur = cur?.[part];
-    if (cur === undefined) break;
-  }
+  let cur: unknown = lookupTranslation(
+    dict as unknown as Record<string, unknown>,
+    parts,
+  );
 
   // Fallback to zh if not found in target locale
   if (typeof cur !== "string" && locale !== "zh") {
-    let fallback: any = LOCALES.zh;
-    for (const part of parts) {
-      fallback = fallback?.[part];
-      if (fallback === undefined) break;
-    }
+    const fallback = lookupTranslation(
+      LOCALES.zh as unknown as Record<string, unknown>,
+      parts,
+    );
     if (typeof fallback === "string") cur = fallback;
   }
 

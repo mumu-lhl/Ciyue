@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
 export async function getSettings(): Promise<ExtensionSettings> {
   return new Promise((resolve) => {
     chrome.storage.sync.get(
-      DEFAULT_SETTINGS as unknown as { [key: string]: any },
+      DEFAULT_SETTINGS as unknown as { [key: string]: unknown },
       (items) => {
         const merged = { ...DEFAULT_SETTINGS, ...items };
         if (merged.serverUrl) {
