@@ -1,5 +1,9 @@
+import "dart:async";
+
+import "package:ciyue/services/image_ocr.dart";
 import "package:ciyue/services/reading.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/ui/pages/image_ocr/image_ocr_picker.dart";
 import "package:ciyue/ui/pages/main/main.dart" show MainPage;
 import "package:material_ui/material_ui.dart";
 import "package:go_router/go_router.dart";
@@ -88,6 +92,32 @@ class ActionButtons extends StatelessWidget {
                     );
                   },
                 ),
+                if (ImageOcr.isSupported) ...[
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    avatar: Icon(
+                      Icons.document_scanner_outlined,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    label: Text(l10n.imageOcrAction),
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerLow,
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant
+                          .withValues(alpha: 0.5),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    onPressed: () async {
+                      final path = await pickImageForOcr(context);
+                      if (path == null || !context.mounted) return;
+                      unawaited(context.push("/image_ocr", extra: path));
+                    },
+                  ),
+                ],
               ],
             ),
           ),

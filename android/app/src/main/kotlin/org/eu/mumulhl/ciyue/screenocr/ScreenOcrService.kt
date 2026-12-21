@@ -21,7 +21,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
-import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -69,7 +68,6 @@ class ScreenOcrService : Service() {
         private const val CAPTURE_GATE_TIMEOUT_MS = 1_600L
         private const val CAPTURE_POLL_MS = 50L
         private const val CAPTURE_SETTLE_MS = 220L
-        private val OCR_MODEL_FILES = listOf("det.onnx", "rec.onnx", "keys.txt")
 
         @Volatile
         var isRunning: Boolean = false
@@ -540,22 +538,7 @@ class ScreenOcrService : Service() {
         val preferredScript = ScreenOcrSettings.script(this).takeIf {
             it != ScreenOcrSettings.Script.AUTO
         }
-        val signature = buildString {
-            append(preferredScript?.value ?: "auto")
-            for (model in models) {
-                append('|')
-                append(model.directory.path)
-                append(':')
-                append(model.scripts.sorted().joinToString(","))
-                for (name in OCR_MODEL_FILES) {
-                    val file = File(model.directory, name)
-                    append(':')
-                    append(file.length())
-                    append('@')
-                    append(file.lastModified())
-                }
-            }
-        }
+        val signature = ScreenOcrSettings.modelSignature(models, preferredScript)
 
         val job = scope.launch {
             try {

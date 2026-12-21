@@ -4,4 +4,27 @@
   <string name="search_widget_name">搜尋</string>
   <string name="search_widget_hint">在詞悅中搜尋</string>
   <string name="search_widget_description">在詞悅中快速搜尋</string>
+
+  <string name="screen_ocr_bubble_description">識別屏幕文字查詞</string>
+  <string name="screen_ocr_select_hint">點擊單詞查詞，或拖動選中詞組</string>
+  <string name="screen_ocr_recognizing">正在識別文字…</string>
+  <string name="screen_ocr_no_text">屏幕中沒有識別到文字</string>
+  <string name="screen_ocr_error">文字查詞失敗</string>
+  <string name="screen_ocr_rescan">重新掃描</string>
+  <string name="screen_ocr_close">關閉</string>
+  <string name="screen_ocr_pin">查詞後在屏幕上保留選詞</string>
+  <string name="screen_ocr_unpin">查詞後關閉選詞</string>
+  <string name="screen_ocr_stop">停止</string>
+  <string name="screen_ocr_notification_channel">屏幕取詞</string>
+  <string name="screen_ocr_notification_title">屏幕取詞已開啟</string>
+  <string name="screen_ocr_notification_text">點擊懸浮按鈕讀取屏幕</string>
+  <string name="screen_ocr_permission_needed">請允許詞悦顯示在其他應用上層以使用屏幕取詞</string>
+  <string name="screen_ocr_projection_denied">未授予屏幕截圖權限</string>
+  <string name="screen_ocr_capture_failed">屏幕截圖失敗</string>
+  <string name="screen_ocr_start_failed">無法啟動屏幕取詞</string>
+  <string name="screen_ocr_model_missing_title">需要 OCR 模型</string>
+  <string name="screen_ocr_model_missing_message">屏幕取詞需要識別模型。請先在資源倉下載模型，然後再次點擊按鈕。</string>
+  <string name="screen_ocr_model_open_store">打開資源倉</string>
+  <string name="screen_ocr_model_unavailable">沒有可用的 OCR 模型。請先在資源倉下載。</string>
+  <string name="screen_ocr_accessibility_description">點擊懸浮查詞按鈕時允許詞悦截圖，無需每次掃描都要求屏幕截圖權限。該服務不讀取窗口內容，也不接收無障礙事件。</string>
 </resources>

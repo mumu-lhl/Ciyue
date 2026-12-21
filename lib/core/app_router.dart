@@ -45,6 +45,7 @@ import "package:ciyue/ui/pages/settings/storage_management.dart";
 import "package:ciyue/ui/pages/flashcards/settings.dart";
 import "package:ciyue/ui/pages/flashcards/study_page.dart";
 import "package:ciyue/ui/pages/full_text_search_page.dart";
+import "package:ciyue/ui/pages/image_ocr/image_ocr_page.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:talker_flutter/talker_flutter.dart";
 
@@ -122,6 +123,13 @@ final router = GoRouter(
       builder: (context, state) {
         final query = state.uri.queryParameters["query"] ?? "";
         return FullTextSearchPage(initialQuery: query);
+      },
+    ),
+    GoRoute(
+      path: "/image_ocr",
+      builder: (context, state) {
+        final extra = state.extra;
+        return ImageOcrPage(imagePath: extra is String ? extra : null);
       },
     ),
     GoRoute(

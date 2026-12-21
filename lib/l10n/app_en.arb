@@ -1844,6 +1844,34 @@
   "@screenOcrModelsManage": {},
   "screenOcrModelMissing": "No OCR model",
   "@screenOcrModelMissing": {},
+  "imageOcrAction": "Image lookup",
+  "@imageOcrAction": {},
+  "imageOcrChooseImage": "Choose image",
+  "@imageOcrChooseImage": {},
+  "imageOcrPickAnother": "Choose another image",
+  "@imageOcrPickAnother": {},
+  "imageOcrPickFailed": "Could not open the selected image.",
+  "@imageOcrPickFailed": {},
+  "imageOcrRecognizing": "Recognizing text…",
+  "@imageOcrRecognizing": {},
+  "imageOcrRecognizeFailed": "Could not recognize the text. Try another image.",
+  "@imageOcrRecognizeFailed": {},
+  "imageOcrNoText": "No text was found in this image.",
+  "@imageOcrNoText": {},
+  "imageOcrSelectHint": "Tap a word to look it up. Drag to select a phrase.",
+  "@imageOcrSelectHint": {},
+  "imageOcrModelMissingHint": "Download or enable an OCR model first.",
+  "@imageOcrModelMissingHint": {},
+  "ocrSectionTitle": "Text recognition",
+  "@ocrSectionTitle": {},
+  "imageOcrRotate": "Rotate {degrees}°",
+  "@imageOcrRotate": {
+    "placeholders": {
+      "degrees": {
+        "type": "int"
+      }
+    }
+  },
   "storeTitle": "Resource Store",
   "@storeTitle": {},
   "storeSettings": "Store Settings",

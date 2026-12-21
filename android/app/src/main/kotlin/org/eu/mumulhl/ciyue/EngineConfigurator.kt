@@ -14,6 +14,7 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.eu.mumulhl.ciyue.screenocr.ImageOcr
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrPermissions
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrService
 import java.io.BufferedInputStream
@@ -207,6 +208,25 @@ class EngineConfigurator(context: Context) {
                     "screenOcrOpenAccessibilitySettings" -> {
                         callback?.onOpenAccessibilitySettings()
                         result.success(0)
+                    }
+
+                    "ocrRecognizeImage" -> {
+                        val arguments = call.arguments as? Map<*, *>
+                        val path = arguments?.get("path") as? String
+                        val rotation =
+                            (arguments?.get("rotation") as? Number)?.toInt() ?: 0
+                        if (path.isNullOrBlank()) {
+                            result.error("invalid_arguments", "Image path is required", null)
+                        } else {
+                            ImageOcr.recognize(context, path, rotation) { outcome ->
+                                when (outcome) {
+                                    is ImageOcr.Outcome.Success ->
+                                        result.success(outcome.toChannelMap())
+                                    is ImageOcr.Outcome.Failure ->
+                                        result.error(outcome.code, outcome.message, null)
+                                }
+                            }
+                        }
                     }
 
                     "updateDictionaries" -> {
