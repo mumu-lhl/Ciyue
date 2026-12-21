@@ -23,30 +23,30 @@
 
 ## 🛠️ 开发与构建
 
-本项目使用 **pnpm** 作为包管理器。
+本项目使用 **bun** 作为包管理器。
 
 ```bash
 # 进入扩展目录
 cd browser_extension
 
 # 安装依赖
-pnpm install
+bun install
 
 # 启动开发服务器（支持 HMR 热更新）
-pnpm dev
+bun run dev
 
-# 代码格式化与校验 (oxfmt & oxlint)
-pnpm format
-pnpm lint
+# 代码格式化与校验 (bun fmt & bun lint)
+bun run format
+bun run lint
 
 # 运行单元测试 (vitest + wxt/testing)
-pnpm test
+bun run test
 
 # 编译生产版本（产物输出至 .output/chrome-mv3）
-pnpm build
+bun run build
 
 # 打包发布为 zip 压缩包
-pnpm zip
+bun run zip
 ```
 
 ---
@@ -58,7 +58,7 @@ pnpm zip
    - 打开「启用 Web 与 API 服务」开关（默认监听 `http://127.0.0.1:47117`）。
 
 2. **编译扩展产物**：
-   - 在 `browser_extension` 目录下执行 `pnpm build`。
+   - 在 `browser_extension` 目录下执行 `bun run build`。
 
 3. **在浏览器中加载扩展**：
    - 打开浏览器扩展管理页面：
