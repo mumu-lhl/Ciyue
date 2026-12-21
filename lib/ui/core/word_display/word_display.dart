@@ -13,6 +13,7 @@ import "package:ciyue/ui/core/word_display/ai_widgets.dart";
 import "package:ciyue/ui/core/word_display/audio_waveform.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
+import "package:ciyue/ui/core/word_display/entry_safe_area.dart";
 import "package:ciyue/ui/core/word_display/expansion_display.dart";
 import "package:ciyue/ui/core/word_display/missing_word_suggestions.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
@@ -450,8 +451,8 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                             floatingEntryActions,
                         showWordButtons: floatingEntryActions,
                       ),
-                body: SafeArea(
-                  top: false,
+                body: EntrySafeArea(
+                  hasFloatingActions: !isDesktopScreen && floatingEntryActions,
                   child: Stack(
                     children: [
                       showAIExplain
@@ -552,8 +553,9 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                                       floatingEntryActions,
                                   showWordButtons: floatingEntryActions,
                                 ),
-                          body: SafeArea(
-                            top: false,
+                          body: EntrySafeArea(
+                            hasFloatingActions:
+                                !isDesktopScreen && floatingEntryActions,
                             child: Stack(
                               children: [
                                 Column(
