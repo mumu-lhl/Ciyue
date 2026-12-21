@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 /// Keeps entry content clear of the end-floating pronunciation and bookmark
 /// buttons, including when the dictionary and the app use opposite directions.
