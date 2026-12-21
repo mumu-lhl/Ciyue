@@ -170,7 +170,9 @@ void main() {
           validDictIdsProvider.overrideWith((ref, word) async => const []),
           wordSplitsProvider.overrideWith((ref, word) async => const []),
           phraseSuggestionsProvider.overrideWith((ref, word) async => const []),
-          longVowelSuggestionsProvider.overrideWith((ref, word) async => const []),
+          longVowelSuggestionsProvider.overrideWith(
+            (ref, word) async => const [],
+          ),
           missingWordSpellingSuggestionsProvider.overrideWith(
             (ref, word) async => const [],
           ),
