@@ -13,6 +13,8 @@ import "package:ciyue/repositories/personal_dictionary.dart";
 import "package:ciyue/repositories/stardict.dart";
 import "package:ciyue/repositories/zim.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/services/bgl.dart";
+import "package:crypto/crypto.dart";
 import "package:ciyue/services/lookup_keys.dart";
 import "package:ciyue/services/media_tags.dart";
 import "package:ciyue/services/text_encoding.dart";
@@ -1492,6 +1494,18 @@ Future<void> selectMdx(
   }
 }
 
+Future<String> _importBabylon(String path) async {
+  final root = await getApplicationSupportDirectory();
+  final key = sha256.convert(utf8.encode(normalize(absolute(path))));
+  final destination = join(root.path, "babylon", key.toString());
+  final base = join(destination, "glossary");
+  if (!await dictionaryListDao.dictionaryExist(base)) {
+    final title = basenameWithoutExtension(path);
+    await Isolate.run(() => convertBgl(path, destination, title));
+  }
+  return base;
+}
+
 /// The StarDict counterpart of [selectMdx]: same registration rules — the
 /// extension-less path is the dictionary's identity, existing paths are
 /// skipped, failures surface the same toast.
@@ -1516,7 +1530,16 @@ Future<void> selectStardict(
   }
 
   for (final path in paths) {
-    final pathNoExtension = setExtension(path, "");
+    final String pathNoExtension;
+    try {
+      pathNoExtension = path.toLowerCase().endsWith(".bgl")
+          ? await _importBabylon(path)
+          : setExtension(path, "");
+    } catch (e, stack) {
+      talker.error("Failed to import Babylon glossary: $path", e, stack);
+      failures.add(classifyDictionaryImportFailure(e), name: basename(path));
+      continue;
+    }
 
     if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
       // A dictionary is identified by its extension-less path, so an MDX file
@@ -1816,12 +1839,12 @@ Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
 }
 
 /// Desktop file import for dictionaries: one picker accepting MDict
-/// (.mdx), StarDict (.ifo), and ZIM (.zim) files, each routed to its format's add
+/// (.mdx), StarDict (.ifo), Babylon (.bgl), and ZIM (.zim) files, each routed to its format's add
 /// pipeline.
 Future<void> importDictionaryFilesOnDesktop(BuildContext context) async {
   final XTypeGroup typeGroup = XTypeGroup(
     label: AppLocalizations.of(context)!.dictionaryFile,
-    extensions: <String>["mdx", "ifo", "zim"],
+    extensions: <String>["mdx", "ifo", "bgl", "zim"],
   );
 
   final files = await openFiles(acceptedTypeGroups: [typeGroup]);
@@ -1834,7 +1857,11 @@ Future<void> importDictionaryFilesOnDesktop(BuildContext context) async {
       .where((path) => path.toLowerCase().endsWith(".mdx"))
       .toList();
   final ifoPaths = paths
-      .where((path) => path.toLowerCase().endsWith(".ifo"))
+      .where(
+        (path) =>
+            path.toLowerCase().endsWith(".ifo") ||
+            path.toLowerCase().endsWith(".bgl"),
+      )
       .toList();
   final zimPaths = paths
       .where((path) => path.toLowerCase().endsWith(".zim"))
@@ -1964,6 +1991,11 @@ Future<List<String>> findStardictFilesInDirectories(
       filesInDirectory,
       "ifo",
     );
+    await findAllFileByExtension(
+      Directory(directoryPath),
+      filesInDirectory,
+      "bgl",
+    );
 
     for (final filePath in filesInDirectory) {
       if (seen.add(_normalizeScannedPath(filePath))) {
@@ -2018,7 +2050,7 @@ Future<List<String>> findZimFilesOnAndroid(String? directory) async {
 }
 
 /// Desktop folder import: scans the picked directories for MDict (.mdx),
-/// StarDict (.ifo), and ZIM (.zim) dictionaries and registers what it finds,
+/// StarDict (.ifo), Babylon (.bgl), and ZIM (.zim) dictionaries and registers what it finds,
 /// through each format's own add pipeline.
 Future<void> importDictionariesFromDirectoriesOnDesktop(
   BuildContext context,

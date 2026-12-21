@@ -7,11 +7,11 @@
 
 English | [中文](./README_CN.md) | [Türkçe](./README.tr.md)
 
-A dictionary for Android, Windows, Linux, and macOS, supporting MDX/MDD, StarDict, and ZIM dictionaries.
+A dictionary for Android, Windows, Linux, and macOS, supporting MDX/MDD, StarDict, Babylon (.bgl), and ZIM dictionaries.
 
 ## Features
 
-* Support MDX/MDD, StarDict, and ZIM dictionaries
+* Support MDX/MDD, StarDict, Babylon (.bgl), and ZIM dictionaries
 * Search across multiple dictionaries at once
 * Full-text search across dictionary content
 * Multi-source translation, including free services and AI providers (OpenAI, Gemini, DeepSeek, and more)
@@ -148,3 +148,15 @@ Free code signing provided by [SignPath.io](https://signpath.io/), certificate b
 ## License
 
 [MIT](./LICENSE)
+
+### Babylon glossary import
+
+Select a .bgl file on desktop or import its folder on Android. Ciyue converts
+headwords, aliases and HTML definitions to a local StarDict copy. Keep the
+original file for reimport. Conversion needs temporary space for the inflated
+glossary and space for the resulting dictionary.
+
+Supports UTF-8, Windows-1250 through 1257, Windows-874, GBK and Shift JIS.
+Embedded media, inline charset changes and Babylon-specific annotation fields
+are not converted. Limits are 1 GiB inflated, 16 MiB per parsed block and
+two million index entries.
