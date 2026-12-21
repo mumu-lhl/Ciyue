@@ -383,6 +383,15 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
               publishEntryAIActions(false);
               return Scaffold(
                 appBar: buildAppBar(context, false, title: searchBar),
+                // A local audio pack or TTS can pronounce a word even when
+                // none of the active dictionaries has a definition.
+                floatingActionButton:
+                    floatingEntryActions &&
+                        !widget.customEntryActions &&
+                        !app_utils.isLargeScreen(context) &&
+                        _word.trim().isNotEmpty
+                    ? Button(word: _word)
+                    : null,
                 bottomNavigationBar:
                     widget.bottomNavigationBar ??
                     ((!settings.searchBarInAppBar && searchBar != null)
