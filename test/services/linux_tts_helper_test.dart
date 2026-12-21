@@ -199,9 +199,10 @@ void main() {
   test("both backends failing clears the speaking state", () async {
     fake.speakResult = SsipSpeakResult.failure("daemon down");
     fake.wavResult = null;
+    var failures = 0;
+    await TtsHelper.toggleSpeak("Hello", onUnavailable: () => failures++);
 
-    await TtsHelper.toggleSpeak("Hello");
-
+    expect(failures, 1);
     expect(fake.speakCalls, 1);
     expect(fake.wavCalls, 1);
     expect(TtsHelper.isSpeaking, isFalse);

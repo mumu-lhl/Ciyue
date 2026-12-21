@@ -8,6 +8,7 @@ import "package:ciyue/services/linux_tts.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/toast.dart";
 import "package:ciyue/services/tts.dart";
+import "package:ciyue/ui/core/speech.dart";
 import "package:ciyue/ui/core/app_dropdown.dart";
 import "package:ciyue/ui/core/language_names.dart";
 import "package:ciyue/ui/core/title_text.dart";
@@ -1029,7 +1030,7 @@ class _TTSSpeechControlsState extends State<TTSSpeechControls> {
               final text = _previewController.text.trim();
               if (text.isEmpty) return;
               if (Platform.isLinux || Platform.isWindows) {
-                await TtsHelper.toggleSpeak(text);
+                await toggleSpeech(context, text);
                 return;
               }
               await applyTtsSettings(flutterTts);

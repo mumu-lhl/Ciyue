@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:ciyue/services/tts.dart";
+import "package:ciyue/ui/core/speech.dart";
 import "package:ciyue/utils.dart";
 import "package:ciyue/viewModels/quiz_view_model.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -191,7 +191,7 @@ class _QuizPageState extends State<QuizPage> {
                   IconButton(
                     icon: const Icon(Icons.volume_up_outlined),
                     tooltip: locale.readAloud,
-                    onPressed: () => TtsHelper.toggleSpeak(question.word),
+                    onPressed: () => toggleSpeech(context, question.word),
                   ),
               ],
             ),
@@ -342,7 +342,7 @@ class _QuizPageState extends State<QuizPage> {
                   IconButton(
                     icon: const Icon(Icons.volume_up_outlined),
                     tooltip: locale.readAloud,
-                    onPressed: () => TtsHelper.toggleSpeak(question.word),
+                    onPressed: () => toggleSpeech(context, question.word),
                   ),
                 ],
               ),

@@ -105,7 +105,10 @@ class TtsHelper {
   /// unhandled async error from a button tap. On Linux the native
   /// backends are used instead (see [_speakViaLinuxTts]); flutter_tts
   /// is never touched there.
-  static Future<void> toggleSpeak(String text) async {
+  static Future<void> toggleSpeak(
+    String text, {
+    void Function()? onUnavailable,
+  }) async {
     if (ttsDisabledByCommandLine) return;
     final clean = stripMarkdown(text);
     if (clean.isEmpty) return;
@@ -120,7 +123,7 @@ class TtsHelper {
         if (_generation != generation) return;
       }
       if (Platform.isLinux) {
-        await _speakViaLinuxTts(clean, generation);
+        await _speakViaLinuxTts(clean, generation, onUnavailable);
         return;
       }
       if (Platform.isWindows) {
@@ -138,6 +141,7 @@ class TtsHelper {
             if (_generation != generation) return;
             if (wav == null) {
               _speaking = null;
+              onUnavailable?.call();
               return;
             }
             await _playWav(generation, wav);
@@ -148,9 +152,15 @@ class TtsHelper {
       await _prepare();
       if (_generation != generation) return;
       _speaking = clean;
-      await flutterTts.speak(clean);
+      final result = await flutterTts.speak(clean);
+      if (result == 0 && _generation == generation) {
+        _speaking = null;
+        onUnavailable?.call();
+      }
     } catch (_) {
-      if (_generation == generation) _speaking = null;
+      if (_generation != generation) return;
+      _speaking = null;
+      onUnavailable?.call();
     }
   }
 
@@ -158,7 +168,11 @@ class TtsHelper {
   /// a throwaway player. Mirrors the word-pronunciation chain's
   /// backend order; the markdown-stripped text is spoken with the
   /// same rate/pitch/language/voice settings as word pronunciation.
-  static Future<void> _speakViaLinuxTts(String clean, int generation) async {
+  static Future<void> _speakViaLinuxTts(
+    String clean,
+    int generation,
+    void Function()? onUnavailable,
+  ) async {
     _speaking = clean;
     _linuxSpeechTimer?.cancel();
 
@@ -200,6 +214,7 @@ class TtsHelper {
       _linuxSpeechTimer?.cancel();
       _linuxSpeechTimer = null;
       _speaking = null;
+      onUnavailable?.call();
       return;
     }
     await _playWav(generation, wav);
@@ -223,6 +238,7 @@ class TtsHelper {
       if (!identical(_wavPlayer, player)) return;
       _speaking = null;
       await _stopWavPlayer();
+      rethrow;
     }
   }
 
@@ -235,7 +251,9 @@ class TtsHelper {
     if (player != null) {
       try {
         await player.stop();
-        await player.release();
+      } catch (_) {}
+      try {
+        await player.dispose();
       } catch (_) {}
     }
   }
