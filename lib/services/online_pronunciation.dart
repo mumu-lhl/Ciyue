@@ -534,15 +534,19 @@ class WiktionaryPronunciationSource implements OnlinePronunciationSource {
 
   /// The deterministic Commons transcode URL for [filename]:
   /// `.ogg`/`.oga` sources get an `.mp3` derivative, `.wav` sources
-  /// get an `.ogg` derivative. Returns null for other extensions
+  /// get an `.ogg` derivative by default or MP3 on Windows. Returns null
+  /// for other extensions
   /// (`.mp3` sources use the imageinfo API instead; see [_audioUrlFor]).
-  static String? commonsTranscodeUrl(String filename) {
+  static String? commonsTranscodeUrl(
+    String filename, {
+    bool preferMp3 = false,
+  }) {
     final lower = filename.toLowerCase();
     final String derivativeExtension;
     if (lower.endsWith(".ogg") || lower.endsWith(".oga")) {
       derivativeExtension = "mp3";
     } else if (lower.endsWith(".wav")) {
-      derivativeExtension = "ogg";
+      derivativeExtension = preferMp3 ? "mp3" : "ogg";
     } else {
       return null;
     }
@@ -756,7 +760,8 @@ class WiktionaryPronunciationSource implements OnlinePronunciationSource {
       if (response.statusCode != 200) return null;
       return imageInfoUrlFromJson(response.data);
     }
-    return commonsTranscodeUrl(filename);
+    // Windows Media Foundation does not always have a Vorbis decoder.
+    return commonsTranscodeUrl(filename, preferMp3: Platform.isWindows);
   }
 
   Future<Uint8List?> _fetchBytes(Uri url) async {
@@ -1042,7 +1047,13 @@ class OnlinePronunciationCoordinator {
     final cache = await _cacheInstance();
     if (cache != null) {
       final hit = await cache.get(source.id, language, word);
-      if (hit != null) return hit;
+      if (hit != null) {
+        final staleOgg =
+            Platform.isWindows &&
+            source is WiktionaryPronunciationSource &&
+            onlineAudioMimeType(hit) == "audio/ogg";
+        if (!staleOgg) return hit;
+      }
       if (await cache.hasRecentMiss(source.id, language, word)) {
         return null;
       }

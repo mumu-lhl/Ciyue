@@ -10,6 +10,7 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/mdd_reader_pool.dart";
 import "package:ciyue/services/online_pronunciation.dart";
+import "package:ciyue/services/windows_pronunciation.dart";
 import "package:ciyue/services/zip_archive_reader.dart";
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart";
@@ -148,6 +149,7 @@ class AudioModel extends ChangeNotifier {
   Map<int, int> mddAudioCounts = {};
   int mddAudioListState = 0;
 
+  int _speechGeneration = 0;
   bool _isPlaying = false;
   bool get isPlaying => _isPlaying;
 
@@ -258,6 +260,42 @@ class AudioModel extends ChangeNotifier {
 
     if (Platform.isLinux) {
       return _playWordViaLinuxTts(word);
+    }
+
+    final language = settings.ttsLanguage;
+    if (Platform.isWindows && language != null && language.isNotEmpty) {
+      final generation = _speechGeneration;
+      try {
+        final voices = await flutterTts.getLanguages as List;
+        if (generation != _speechGeneration) {
+          return PronunciationResult.unavailable;
+        }
+        final native = windowsVoiceTag(language, voices);
+        if (native == null) {
+          if (language.split(RegExp(r"[-_]")).first.toLowerCase() != "fa") {
+            return PronunciationResult.unavailable;
+          }
+          final wav = await windowsPersianSpeech(
+            word,
+            rate: settings.ttsSpeechRate,
+            pitch: settings.ttsPitch,
+          );
+          if (wav == null || generation != _speechGeneration) {
+            return PronunciationResult.unavailable;
+          }
+          final played = await playAudioBytes(wav, "audio/wav", label: word);
+          return played
+              ? PronunciationResult.tts
+              : PronunciationResult.unavailable;
+        }
+        if (await flutterTts.setLanguage(native) == 0 ||
+            generation != _speechGeneration) {
+          return PronunciationResult.unavailable;
+        }
+      } catch (e) {
+        talker.error("Failed to select Windows speech voice", e);
+        return PronunciationResult.unavailable;
+      }
     }
 
     _isPlaying = true;
@@ -431,6 +469,7 @@ class AudioModel extends ChangeNotifier {
   }
 
   Future<void> stopAudio() async {
+    _speechGeneration++;
     _safetyTimer?.cancel();
     _safetyTimer = null;
 
@@ -527,6 +566,7 @@ class AudioModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _speechGeneration++;
     _safetyTimer?.cancel();
     unawaited(_playerCompleteSub?.cancel());
     unawaited(_playerStateSub?.cancel());

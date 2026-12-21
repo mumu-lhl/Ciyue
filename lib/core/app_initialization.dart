@@ -23,6 +23,7 @@ import "package:ciyue/services/selection_watcher_x11.dart";
 import "package:ciyue/services/startup.dart";
 import "package:ciyue/services/updater.dart";
 import "package:ciyue/services/web_server_service.dart";
+import "package:ciyue/services/windows_pronunciation.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/changelog_dialog.dart";
 import "package:ciyue/utils.dart";
@@ -392,6 +393,10 @@ Future<void> initApp({bool isFloatingWindow = false}) async {
           if (language is String) {
             ttsLanguages.add(language);
           }
+        }
+        if (windowsEspeakPath() != null &&
+            windowsVoiceTag("fa-IR", ttsLanguages) == null) {
+          ttsLanguages.add("fa-IR");
         }
         ttsLanguages.sort((a, b) => a.toString().compareTo(b.toString()));
       } catch (e) {
