@@ -8,9 +8,7 @@ import "package:ciyue/database/app/app.dart";
 import "package:ciyue/models/audio.dart";
 import "package:ciyue/repositories/dictionary.dart";
 import "package:ciyue/repositories/settings.dart";
-import "package:ciyue/services/mdd_reader_pool.dart";
 import "package:ciyue/viewModels/audio.dart";
-import "package:mime/mime.dart";
 import "package:path/path.dart";
 import "package:path_provider/path_provider.dart";
 
@@ -80,69 +78,17 @@ Future<void> playSoundOfWord(
     return;
   }
 
-  if (settings.pronunciationMode != PronunciationMode.ttsOnly &&
-      mddAudioList.isNotEmpty) {
-    final player = AudioPlayer();
-
-    // Query all audio packages concurrently; results stay in list order so
-    // the first playable match (by package priority) still wins. Each
-    // package tries the candidate keys (.spx, then .mp3/.wav) in order.
-    final lookupResults = await Future.wait(
-      mddAudioList.map((mddAudio) async {
-        for (final key in pronunciationKeyCandidates(word)) {
-          final results = await mddAudioResourceDao.getByKeyAndMddAudioID(
-            key,
-            mddAudio.id,
-          );
-          if (results != null && results.isNotEmpty) {
-            return results;
-          }
-        }
-        return null;
-      }),
+  final hit = await findPackAudio(
+    word,
+    mddAudioList,
+    settings.pronunciationMode,
+  );
+  if (hit != null) {
+    await playSound(
+      hit.data,
+      pronunciationMimeType(hit.key, hit.data),
+      label: word,
     );
-    for (var i = 0; i < mddAudioList.length; i++) {
-      final mddAudio = mddAudioList[i];
-      final audios = lookupResults[i];
-      for (final audio in audios ?? <MddAudioResourceData>[]) {
-        if (resourceKeyStem(audio.key) != word.toLowerCase()) {
-          continue;
-        }
-
-        final reader = await mddReaderFor(mddAudio.path);
-        final info = await reader.locate(audio.key);
-        if (info == null) {
-          continue;
-        }
-
-        final Uint8List data = await reader.readOneMdd(info) as Uint8List;
-        final mimeType = lookupMimeType(audio.key);
-        await player.setSourceBytes(data, mimeType: mimeType);
-
-        await player.resume();
-
-        player.onPlayerComplete.listen((event) {
-          unawaited(player.release());
-        });
-
-        return;
-      }
-    }
-  }
-
-  // Zip packs are answered straight from the archive. They come after the
-  // `.mdd` packs above so the user's package order still decides who wins.
-  for (final mddAudio in mddAudioList) {
-    if (!isZipAudioPack(mddAudio.path)) continue;
-    final hit = await readZipAudioEntry(mddAudio.path, word);
-    if (hit == null) continue;
-
-    final player = AudioPlayer();
-    await player.setSourceBytes(hit.data, mimeType: lookupMimeType(hit.key));
-    await player.resume();
-    player.onPlayerComplete.listen((event) {
-      unawaited(player.release());
-    });
     return;
   }
 

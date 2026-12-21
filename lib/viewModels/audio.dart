@@ -12,7 +12,6 @@ import "package:ciyue/services/mdd_reader_pool.dart";
 import "package:ciyue/services/online_pronunciation.dart";
 import "package:ciyue/services/zip_archive_reader.dart";
 import "package:material_ui/material_ui.dart";
-import "package:mime/mime.dart";
 import "package:path/path.dart";
 import "package:path_provider/path_provider.dart";
 
@@ -85,13 +84,53 @@ Future<ZipAudioHit?> readZipAudioEntry(String path, String word) async {
   if (reader == null) return null;
   for (final key in pronunciationKeyCandidates(word)) {
     final data = await reader.readEntry(key);
-    if (data != null) return (data: data, key: key);
+    if (data != null && data.isNotEmpty) return (data: data, key: key);
   }
   return null;
 }
 
 void closeZipAudioReader(String path) {
   _zipAudioReaders.remove(path)?.close();
+}
+
+/// Keep the user-selected order across ZIP and MDD packs, including when
+/// the context menu is used before an AudioModel has been created.
+Future<({Uint8List data, String key})?> findPackAudio(
+  String word,
+  List<MddAudioListData> packs,
+  PronunciationMode mode,
+) async {
+  if (mode == PronunciationMode.ttsOnly) return null;
+  for (final pack in packs) {
+    try {
+      if (isZipAudioPack(pack.path)) {
+        final hit = await readZipAudioEntry(pack.path, word);
+        if (hit != null) return hit;
+        continue;
+      }
+      for (final key in pronunciationKeyCandidates(word)) {
+        final audios = await mddAudioResourceDao.getByKeyAndMddAudioID(
+          key,
+          pack.id,
+        );
+        for (final audio in audios ?? <MddAudioResourceData>[]) {
+          if (resourceKeyStem(audio.key) != word.toLowerCase()) continue;
+          final reader = await mddReaderFor(pack.path);
+          final info = await reader.locate(audio.key);
+          if (info == null) continue;
+          final data = await reader.readOneMdd(info) as Uint8List;
+          if (data.isNotEmpty) return (data: data, key: audio.key);
+        }
+      }
+    } catch (error, stack) {
+      talker.error(
+        "Could not read pronunciation pack ${pack.id}",
+        error,
+        stack,
+      );
+    }
+  }
+  return null;
 }
 
 class AudioModel extends ChangeNotifier {
@@ -180,47 +219,16 @@ class AudioModel extends ChangeNotifier {
 
     final mode = settings.pronunciationMode;
     final targetList = mddList ?? mddAudioList;
-    if (mode != PronunciationMode.ttsOnly && targetList.isNotEmpty) {
-      for (final mddAudio in targetList) {
-        if (isZipAudioPack(mddAudio.path)) {
-          // Zip packs are read straight out of the archive; there is no
-          // resource table to consult.
-          final hit = await readZipAudioEntry(mddAudio.path, word);
-          if (hit != null) {
-            await playAudioBytes(
-              hit.data,
-              lookupMimeType(hit.key) ?? "audio/mpeg",
-              label: word,
-            );
-            return PronunciationResult.pack;
-          }
-          continue;
-        }
-
-        for (final key in pronunciationKeyCandidates(word)) {
-          final audios = await mddAudioResourceDao.getByKeyAndMddAudioID(
-            key,
-            mddAudio.id,
-          );
-          for (final audio in audios ?? <MddAudioResourceData>[]) {
-            if (resourceKeyStem(audio.key) != word.toLowerCase()) {
-              continue;
-            }
-
-            final reader = await mddReaderFor(mddAudio.path);
-            final info = await reader.locate(audio.key);
-            if (info == null) {
-              continue;
-            }
-
-            final Uint8List data = await reader.readOneMdd(info) as Uint8List;
-            final mimeType = lookupMimeType(audio.key) ?? "audio/spx";
-
-            await playAudioBytes(data, mimeType, label: word);
-            return PronunciationResult.pack;
-          }
-        }
-      }
+    final hit = await findPackAudio(word, targetList, mode);
+    if (hit != null) {
+      final played = await playAudioBytes(
+        hit.data,
+        pronunciationMimeType(hit.key, hit.data),
+        label: word,
+      );
+      return played
+          ? PronunciationResult.pack
+          : PronunciationResult.unavailable;
     }
 
     // Online sources run before the Linux/TTS gate: online audio is
@@ -308,8 +316,8 @@ class AudioModel extends ChangeNotifier {
 
     // SSIP failed (or is absent): fall back to a synthesized WAV,
     // played like pack/online audio. The WAV bytes existing is the
-    // success signal, matching the pack and online paths, which
-    // likewise ignore playAudioBytes' result.
+    // success signal, matching the online path, which
+    // likewise ignores playAudioBytes' result.
     try {
       final wav = await linuxTtsDriver.synthesizeWav(
         word,

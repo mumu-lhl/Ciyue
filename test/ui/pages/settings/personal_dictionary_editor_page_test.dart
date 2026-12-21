@@ -22,6 +22,7 @@ class FakePersonalDictionaryService implements PersonalDictionaryService {
 
   /// Delay applied to listEntries, so the loading state can be observed
   /// instead of completing before the first frame.
+  Duration conflictDelay = Duration.zero;
   Duration listEntriesDelay = Duration.zero;
 
   @override
@@ -43,6 +44,7 @@ class FakePersonalDictionaryService implements PersonalDictionaryService {
     List<String> headwords, {
     int? exceptArticleId,
   }) async {
+    if (conflictDelay > Duration.zero) await Future.delayed(conflictDelay);
     final normalized = headwords.map((h) => h.trim().toLowerCase()).toSet();
     for (final entry in _entries[dictionaryId] ?? const []) {
       if (entry.articleId == exceptArticleId) continue;
@@ -254,6 +256,37 @@ void main() {
     expect(find.text("Entry saved"), findsOneWidget);
     // Let the toast's auto-dismiss timer fire; a pending timer fails the
     // test at teardown.
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets("a pending duplicate check prevents overlapping saves", (
+    tester,
+  ) async {
+    fake.conflictDelay = const Duration(seconds: 1);
+    await pumpEditorOnStack(tester);
+    await tester.enterText(find.byType(TextField).first, "pear");
+    await tester.enterText(find.byType(TextField).last, "Fruit");
+    await tester.tap(find.text("Save"));
+    await tester.tap(find.text("Save"));
+    await tester.pump();
+    expect(headwordsField(tester).readOnly, isTrue);
+    expect(bodyField(tester).readOnly, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(fake.created, hasLength(1));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets("editing a definition preserves imported punctuation", (
+    tester,
+  ) async {
+    final original = ["one, two", "سلام، دنیا", "a;b"];
+    final id = await fake.createEntry(1, headwords: original, body: "Old");
+    await pumpEditor(tester, articleId: id);
+    await tester.enterText(find.byType(TextField).last, "New");
+    await tester.tap(find.text("Save"));
+    await tester.pumpAndSettle();
+    expect(fake.updated.single.headwords, original);
     await tester.pump(const Duration(seconds: 3));
   });
 

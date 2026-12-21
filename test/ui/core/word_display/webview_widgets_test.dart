@@ -344,6 +344,13 @@ void main() {
       );
     });
 
+    test("invalid UTF-8 escapes do not break dictionary navigation", () {
+      final broken = WebUri("gdlookup://localhost/%FF");
+      expect(wordFromEntryUrl(broken).word, "%FF");
+      final link = WebUri("gdlookup://localhost/word?gdanchor=%FF");
+      expect(wordFromEntryUrl(link).word, "word");
+    });
+
     test("ZIM article links round-trip a UTF-8 headword and anchor", () {
       String encode(String value) => utf8
           .encode(value)
