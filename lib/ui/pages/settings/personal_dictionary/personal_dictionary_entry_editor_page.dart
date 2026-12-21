@@ -16,7 +16,7 @@ import "package:material_ui/material_ui.dart";
 List<String> parsePersonalHeadwords(String text) {
   final seen = <String>{};
   final headwords = <String>[];
-  for (final part in text.split(RegExp(r"[,，;；\n]"))) {
+  for (final part in text.split(RegExp(r"[,，،;；؛\n]"))) {
     final headword = part.trim();
     if (headword.isEmpty || !seen.add(headword)) continue;
     headwords.add(headword);

@@ -17,6 +17,7 @@
          HTTP; Android blocks cleartext traffic by default. -->
     <application
         android:name="${applicationName}"
+        android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"

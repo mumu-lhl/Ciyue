@@ -471,6 +471,11 @@ void main() {
     expect(parsePersonalHeadwords(" , \n "), isEmpty);
   });
 
+  test("Persian punctuation separates aliases without breaking ZWNJ", () {
+    final words = parsePersonalHeadwords("واژه‌نامه، فرهنگ؛ واژه‌نامه");
+    expect(words, ["واژه‌نامه", "فرهنگ"]);
+  });
+
   test("parsePersonalHeadwords also splits on semicolons", () {
     expect(parsePersonalHeadwords("apple; banana；cherry"), [
       "apple",
