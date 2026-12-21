@@ -168,6 +168,9 @@ void main() {
           audioModelProvider.overrideWith((ref) => AudioModel()),
           homeModelProvider.overrideWith((ref) => HomeModel()),
           validDictIdsProvider.overrideWith((ref, word) async => const []),
+          missingWordSpellingSuggestionsProvider.overrideWith(
+            (ref, word) async => const [],
+          ),
           dictionaryLookupProvider.overrideWith(
             (ref, word) async =>
                 const DictionaryLookupResult(entriesByDictionary: {}),
