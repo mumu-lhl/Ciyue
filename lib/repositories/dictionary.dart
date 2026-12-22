@@ -368,8 +368,18 @@ class DictManager {
 
     final failedIds = <int>[];
     for (final dictId in desiredIds) {
-      if (dicts.containsKey(dictId)) continue;
       try {
+        final loaded = dicts[dictId];
+        if (loaded != null) {
+          if (loaded is! Stardict || !await loaded.babylonCopyChanged()) {
+            continue;
+          }
+          // The floating engine keeps its own reader across lookups. A BGL
+          // refresh preserves the ID and path, but replaces the index files.
+          await loaded.close();
+          dicts.remove(dictId);
+          changed = true;
+        }
         await add(dictId, desiredPaths[dictId]!);
         changed = true;
       } catch (e, stackTrace) {
@@ -1528,8 +1538,12 @@ Future<void> _refreshBabylon(
           ),
         );
         if (await cache.exists()) await cache.delete();
-        await container.read(fullTextSearchServiceProvider).dropDictionary(id);
-        await publishBgl(staged, dirname(base));
+        await container
+            .read(fullTextSearchServiceProvider)
+            .replaceDictionaryFiles(
+              id,
+              () => publishBgl(staged, dirname(base)),
+            );
       } finally {
         // On publication failure the old directory is still in place.
         if (previous != null) await dictManager.add(id, base);

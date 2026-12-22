@@ -356,9 +356,10 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
           ? () => _viewModel.toggleSelection(usage.kind)
           : switch (usage.kind) {
               StorageCategoryKind.babylonCopies ||
-              StorageCategoryKind.dictionaries => () => context.push(
-                "/settings/dictionaries",
-              ),
+              StorageCategoryKind.dictionaries => () async {
+                await context.push("/settings/dictionaries");
+                if (mounted) await _viewModel.refresh();
+              },
               StorageCategoryKind.ocrModels => () async {
                 await context.push("/store?type=ocr_model");
                 if (mounted) await _viewModel.refresh();

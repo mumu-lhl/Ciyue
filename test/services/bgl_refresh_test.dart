@@ -1,6 +1,7 @@
 import "dart:io";
 
 import "package:ciyue/services/bgl.dart";
+import "package:ciyue/services/babylon_storage.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
@@ -37,13 +38,17 @@ void main() {
         final size = file.lengthSync();
         expect(await scan(), true);
         expect(article.readAsStringSync(), "x");
+        final revision = await readBabylonRevision("$dest/glossary");
+        expect(revision, isNotNull);
         expect(await scan(), false);
+        expect(await readBabylonRevision("$dest/glossary"), revision);
         write(121);
         file.setLastModifiedSync(originalTime);
         expect(file.lengthSync(), size);
         expect(await scan(), true);
         expect(article.readAsStringSync(), "y");
         expect(await scan(), false);
+        expect(await readBabylonRevision("$dest/glossary"), isNot(revision));
         metadata.deleteSync();
         expect(await scan(), true);
         metadata.writeAsStringSync('{"version":0}');

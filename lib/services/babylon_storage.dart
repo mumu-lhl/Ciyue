@@ -74,3 +74,21 @@ Future<({int registered, int unused})> babylonUsage(
   }
   return (registered: active, unused: unused);
 }
+
+/// Compare the small published source fingerprint, never the source BGL.
+/// A legacy copy has no revision until its first refresh.
+Future<String?> readBabylonRevision(String base) async {
+  final metadata = File("$base.json");
+  try {
+    if (await FileSystemEntity.type(metadata.path, followLinks: false) !=
+            FileSystemEntityType.file ||
+        await metadata.length() > 262144) {
+      return null;
+    }
+    return await metadata.readAsString();
+  } on FileSystemException {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}

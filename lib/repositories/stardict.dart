@@ -32,6 +32,16 @@ class Stardict extends BaseLoadedDictionary {
 
   Stardict({required super.path});
 
+  bool _isBabylon = false;
+  String? _loadedRevision;
+
+  Future<bool> babylonCopyChanged() async {
+    if (!_isBabylon) return false;
+    final revision = await readBabylonRevision(path);
+    // During the brief directory swap a missing sidecar is transient.
+    return revision != null && revision != _loadedRevision;
+  }
+
   void _ensureReader() {
     if (!_readerInitialized) {
       reader = StarDictReader(path);
@@ -46,6 +56,14 @@ class Stardict extends BaseLoadedDictionary {
   Future<void> _initializeMetadata() async {
     id = await dictionaryListDao.getId(path);
     type = await dictionaryListDao.getType(id);
+    if (basename(path) == "glossary") {
+      final support = await getApplicationSupportDirectory();
+      _isBabylon = isBabylonCopy(
+        Directory(join(support.path, "babylon")),
+        path,
+      );
+      if (_isBabylon) _loadedRevision = await readBabylonRevision(path);
+    }
     _ensureReader();
     await reader.initMetadata();
     setDefaultTitle();

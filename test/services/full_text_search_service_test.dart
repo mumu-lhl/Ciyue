@@ -334,6 +334,30 @@ void main() {
     expect(await service.search("苹果"), hasLength(1));
   });
 
+  test(
+    "file replacement drains the builder and blocks new builds until publish",
+    () async {
+      pauseForCancel = true;
+      final running = service.ensureBuilt(dictionary);
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (service.stateFor(1).status != FullTextIndexStatus.building &&
+          DateTime.now().isBefore(deadline)) {
+        await Future.delayed(const Duration(milliseconds: 5));
+      }
+      expect(service.stateFor(1).status, FullTextIndexStatus.building);
+      await service.replaceDictionaryFiles(1, () async {
+        expect(service.stateFor(1).status, FullTextIndexStatus.notBuilt);
+        await service.ensureBuilt(dictionary);
+        expect(buildCalls, 1);
+      });
+      await running;
+      pauseForCancel = false;
+      await service.ensureBuilt(dictionary);
+      expect(buildCalls, 2);
+      expect(service.stateFor(1).status, FullTextIndexStatus.ready);
+    },
+  );
+
   test("dropDictionary removes the index", () async {
     await service.ensureBuilt(dictionary);
     await service.dropDictionary(1);
