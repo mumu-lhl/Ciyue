@@ -1737,7 +1737,7 @@
   "@imageOcrRecognizeFailed": {},
   "imageOcrNoText": "图片中没有识别到文字。",
   "@imageOcrNoText": {},
-  "imageOcrSelectHint": "点击单词查词，拖动可选中词组。",
+  "imageOcrSelectHint": "点击单词查词，拖动可选中词组，双指捏合可缩放。",
   "@imageOcrSelectHint": {},
   "imageOcrModelMissingHint": "请先在模型商店下载或启用 OCR 模型。",
   "@imageOcrModelMissingHint": {},
