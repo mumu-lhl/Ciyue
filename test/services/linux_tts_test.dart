@@ -103,7 +103,7 @@ class _FakeTransportFactory {
 
   final List<List<int>> scripts;
   final Duration? connectDelay;
-  final bool connectFails;
+  bool connectFails;
   final List<int>? eventBytes;
   final List<_FakeTransport> created = [];
   int _next = 0;
@@ -751,6 +751,34 @@ void main() {
         expect(await service.languages(), ["en-US"]);
       },
     );
+
+    test("failed language discovery retries SSIP once it recovers", () async {
+      final factory = _FakeTransportFactory(
+        scripts: [_bytes("")],
+        connectFails: true,
+      );
+      final espeak = _FakeEspeak(
+        result: const EspeakResult(exitCode: 1, stdout: [], stderr: []),
+      );
+      final service = makeService(factory: factory, espeak: espeak);
+
+      expect(await service.languages(), isEmpty);
+
+      factory.connectFails = false;
+      factory.scripts
+        ..clear()
+        ..addAll([
+          _bytes(""),
+          _bytes("208 OK CLIENT NAME SET\r\n231 HAPPY HACKING\r\n"),
+          _bytes(
+            "$_handshake"
+            "249-Afrikaans\taf\tnone\r\n"
+            "249 OK VOICE LIST SENT\r\n",
+          ),
+        ]);
+
+      expect(await service.languages(), ["af"]);
+    });
 
     test(
       "language refresh re-probes backend availability with SSIP open",

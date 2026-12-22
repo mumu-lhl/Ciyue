@@ -716,7 +716,18 @@ class _LinuxTtsSettingsState extends ConsumerState<LinuxTtsSettings> {
       unawaited(_load());
       return;
     }
+    final savedVoice = settings.linuxTtsVoice;
     final capped = voices.take(_maxVoices).toList();
+    // Keep a valid saved voice in the menu even when it falls beyond
+    // the display cap, so the picker shows the voice that will speak.
+    if (savedVoice != null && !capped.any((voice) => voice.id == savedVoice)) {
+      for (final voice in voices) {
+        if (voice.id == savedVoice) {
+          capped.add(voice);
+          break;
+        }
+      }
+    }
     setState(() {
       _availability = availability;
       _voices = capped;
@@ -727,7 +738,6 @@ class _LinuxTtsSettingsState extends ConsumerState<LinuxTtsSettings> {
     // longer be offered): drop it when the full backend list no longer
     // contains it (not just the capped display list), so speaking falls
     // back to the backend default instead of a stale voice.
-    final savedVoice = settings.linuxTtsVoice;
     if (savedVoice != null &&
         voices.isNotEmpty &&
         !voices.any((voice) => voice.id == savedVoice)) {

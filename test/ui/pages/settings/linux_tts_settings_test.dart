@@ -229,6 +229,8 @@ void main() {
     await pumpSettings(tester);
 
     expect(settings.linuxTtsVoice, "Voice_50");
+    expect(find.text("Voice 50"), findsOneWidget);
+    expect(find.text("Default voice"), findsNothing);
   });
 
   testWidgets("clears old voice options while the new language loads", (

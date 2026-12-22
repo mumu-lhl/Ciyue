@@ -656,8 +656,12 @@ class LinuxTtsService {
       if (_disposed) return <String>[];
       final cached = _cachedLanguages;
       if (cached != null && !refresh) return cached;
+      // A previous discovery that found nothing cached a negative
+      // availability result. Re-probe when retrying so a backend that
+      // was started afterwards can recover.
+      final reprobe = refresh || cached == null;
       try {
-        if (await _ssipAvailable(refresh: refresh)) {
+        if (await _ssipAvailable(refresh: reprobe)) {
           final ssipLanguages = await _ssipLanguages();
           if (ssipLanguages != null && ssipLanguages.isNotEmpty) {
             _cachedLanguages = List.unmodifiable(ssipLanguages);
