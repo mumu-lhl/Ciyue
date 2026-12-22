@@ -48,6 +48,23 @@ class _LearningSettingsState extends ConsumerState<LearningSettings> {
     }
   }
 
+  /// The stored values stay in English so prompts keep working when the
+  /// user changes the interface language; only the menu labels are localized.
+  String _difficultyLabel(AppLocalizations locale, String value) {
+    switch (value) {
+      case "uncommon, academic, or idiomatic":
+        return locale.vocabularyDifficultyUncommonAcademicIdiomatic;
+      case "academic":
+        return locale.vocabularyDifficultyAcademic;
+      case "idiomatic":
+        return locale.vocabularyDifficultyIdiomatic;
+      case "advanced":
+        return locale.vocabularyDifficultyAdvanced;
+      default:
+        return value;
+    }
+  }
+
   String _typeLabel(AppLocalizations locale, String type) {
     switch (type) {
       case QuizQuestionType.choice:
@@ -141,7 +158,10 @@ class _LearningSettingsState extends ConsumerState<LearningSettings> {
               value: _difficulty,
               items: [
                 for (final d in difficulties)
-                  DropdownMenuItem(value: d, child: Text(d)),
+                  DropdownMenuItem(
+                    value: d,
+                    child: Text(_difficultyLabel(locale, d)),
+                  ),
               ],
               onChanged: (v) async {
                 if (v != null) {

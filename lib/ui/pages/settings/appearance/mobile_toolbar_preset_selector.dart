@@ -1,6 +1,6 @@
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
-import "package:ciyue/ui/pages/settings/appearance/trailing_segmented_button.dart";
+import "package:ciyue/ui/core/adaptive_segmented_button.dart";
 import "package:material_ui/material_ui.dart";
 
 /// Picks where the bookmark, pronunciation and paging buttons sit on a
@@ -20,12 +20,12 @@ class _MobileToolbarPresetSelectorState
   Widget build(BuildContext context) {
     final locale = AppLocalizations.of(context)!;
 
-    return LayoutBuilder(
-      builder: (context, constraints) => ListTile(
-        leading: const Icon(Icons.view_quilt_outlined),
-        title: Text(locale.mobileToolbarPreset),
-        trailing: TrailingSegmentedButton<MobileToolbarPreset>(
-          availableWidth: constraints.maxWidth,
+    return ListTile(
+      leading: const Icon(Icons.view_quilt_outlined),
+      title: Text(locale.mobileToolbarPreset),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: AdaptiveSegmentedButton<MobileToolbarPreset>(
           segments: [
             ButtonSegment(
               value: MobileToolbarPreset.floating,

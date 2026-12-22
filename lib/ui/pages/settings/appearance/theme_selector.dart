@@ -1,7 +1,7 @@
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
-import "package:ciyue/ui/pages/settings/appearance/trailing_segmented_button.dart";
+import "package:ciyue/ui/core/adaptive_segmented_button.dart";
 import "package:material_ui/material_ui.dart";
 
 class ThemeSelector extends StatefulWidget {
@@ -16,12 +16,12 @@ class _ThemeSelectorState extends State<ThemeSelector> {
   Widget build(BuildContext context) {
     final locale = AppLocalizations.of(context)!;
 
-    return LayoutBuilder(
-      builder: (context, constraints) => ListTile(
-        leading: const Icon(Icons.light_mode),
-        title: Text(locale.theme),
-        trailing: TrailingSegmentedButton<ThemeMode>(
-          availableWidth: constraints.maxWidth,
+    return ListTile(
+      leading: const Icon(Icons.light_mode),
+      title: Text(locale.theme),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: AdaptiveSegmentedButton<ThemeMode>(
           segments: [
             ButtonSegment(
               value: ThemeMode.light,

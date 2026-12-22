@@ -138,10 +138,12 @@ class _PromptTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         title: Text(promptTitle(locale, definition)),
-        subtitle: Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: Row(
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
+            Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
@@ -159,10 +161,9 @@ class _PromptTile extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 4),
-            const Icon(Icons.chevron_right, size: 20),
           ],
         ),
+        trailing: const Icon(Icons.chevron_right, size: 20),
         onTap: () {
           Navigator.push(
             context,

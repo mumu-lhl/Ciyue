@@ -118,21 +118,27 @@ class _HunspellSettingsPageState extends ConsumerState<HunspellSettingsPage> {
                   ListTile(
                     leading: const Icon(Icons.tune),
                     title: Text(l10n.hunspellLookupMode),
-                    subtitle: Text(l10n.hunspellLookupModeDescription),
-                    trailing: AppDropdown<HunspellLookupMode>(
-                      value: settings.hunspellLookupMode,
-                      dense: true,
-                      items: [
-                        DropdownMenuItem(
-                          value: HunspellLookupMode.fallback,
-                          child: Text(l10n.hunspellFallback),
-                        ),
-                        DropdownMenuItem(
-                          value: HunspellLookupMode.supplement,
-                          child: Text(l10n.hunspellSupplement),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(l10n.hunspellLookupModeDescription),
+                        const SizedBox(height: 8),
+                        AppDropdown<HunspellLookupMode>(
+                          value: settings.hunspellLookupMode,
+                          items: [
+                            DropdownMenuItem(
+                              value: HunspellLookupMode.fallback,
+                              child: Text(l10n.hunspellFallback),
+                            ),
+                            DropdownMenuItem(
+                              value: HunspellLookupMode.supplement,
+                              child: Text(l10n.hunspellSupplement),
+                            ),
+                          ],
+                          onChanged: _setLookupMode,
                         ),
                       ],
-                      onChanged: _setLookupMode,
                     ),
                   ),
                 ],
@@ -173,13 +179,25 @@ class _HunspellSettingsPageState extends ConsumerState<HunspellSettingsPage> {
                   ListTile(
                     leading: const Icon(Icons.collections_bookmark_rounded),
                     title: Text(l10n.dictionaryGroups),
-                    subtitle: Text(l10n.currentDictionaryGroup(groupName)),
-                    trailing: TextButton(
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => const GroupDialog(),
-                      ),
-                      child: Text(l10n.manageGroups),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(l10n.currentDictionaryGroup(groupName)),
+                        const SizedBox(height: 4),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 40),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (_) => const GroupDialog(),
+                          ),
+                          child: Text(l10n.manageGroups),
+                        ),
+                      ],
                     ),
                     onTap: () => showDialog<void>(
                       context: context,
