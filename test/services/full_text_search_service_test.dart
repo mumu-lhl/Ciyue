@@ -316,24 +316,6 @@ void main() {
     expect(await service.search("苹果"), hasLength(1));
   });
 
-  test("rebuildDictionary cancels an in-flight build first", () async {
-    pauseForCancel = true;
-    unawaited(service.ensureBuilt(dictionary));
-    // Same wall-time wait as the cancelBuildsExcept test below: opening
-    // the store is slow under full-suite load.
-    final deadline = DateTime.now().add(const Duration(seconds: 30));
-    while (service.stateFor(1).status != FullTextIndexStatus.building &&
-        DateTime.now().isBefore(deadline)) {
-      await Future.delayed(const Duration(milliseconds: 5));
-    }
-    expect(service.stateFor(1).status, FullTextIndexStatus.building);
-    pauseForCancel = false;
-    await service.rebuildDictionary(dictionary);
-    expect(buildCalls, 2);
-    expect(service.stateFor(1).status, FullTextIndexStatus.ready);
-    expect(await service.search("苹果"), hasLength(1));
-  });
-
   test(
     "file replacement drains the builder and blocks new builds until publish",
     () async {
@@ -374,6 +356,24 @@ void main() {
       expect(await service.search("apple"), isNotEmpty);
     },
   );
+
+  test("rebuildDictionary cancels an in-flight build first", () async {
+    pauseForCancel = true;
+    unawaited(service.ensureBuilt(dictionary));
+    // Same wall-time wait as the cancelBuildsExcept test below: opening
+    // the store is slow under full-suite load.
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    while (service.stateFor(1).status != FullTextIndexStatus.building &&
+        DateTime.now().isBefore(deadline)) {
+      await Future.delayed(const Duration(milliseconds: 5));
+    }
+    expect(service.stateFor(1).status, FullTextIndexStatus.building);
+    pauseForCancel = false;
+    await service.rebuildDictionary(dictionary);
+    expect(buildCalls, 2);
+    expect(service.stateFor(1).status, FullTextIndexStatus.ready);
+    expect(await service.search("苹果"), hasLength(1));
+  });
 
   test("dropDictionary removes the index", () async {
     await service.ensureBuilt(dictionary);
