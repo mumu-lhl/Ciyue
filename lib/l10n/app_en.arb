@@ -1,4 +1,8 @@
 {
+  "storageBabylonCopies": "Converted Babylon copies",
+  "@storageBabylonCopies": {},
+  "storageUnusedBabylonCopies": "Unused Babylon copies",
+  "@storageUnusedBabylonCopies": {},
   "@@locale": "en",
   "addDictionary": "Please add a dictionary in the settings first",
   "@addDictionary": {},

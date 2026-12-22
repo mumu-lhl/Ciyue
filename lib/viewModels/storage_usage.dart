@@ -178,6 +178,7 @@ class StorageUsageViewModel extends ChangeNotifier {
   Future<int> clearSelectedCache() async {
     var freed = 0;
     for (final kind in [
+      StorageCategoryKind.unusedBabylonCopies,
       StorageCategoryKind.fullTextIndex,
       StorageCategoryKind.dictionaryIndexCache,
       StorageCategoryKind.pronunciationCache,
@@ -196,6 +197,8 @@ class StorageUsageViewModel extends ChangeNotifier {
 
   Future<int> _clearOne(StorageCategoryKind kind) async {
     return switch (kind) {
+      StorageCategoryKind.unusedBabylonCopies =>
+        await _service.clearUnusedBabylonCopies(),
       StorageCategoryKind.fullTextIndex => await _clearFullTextIndex(),
       StorageCategoryKind.dictionaryIndexCache =>
         await _service.clearDictionaryIndexCache(),

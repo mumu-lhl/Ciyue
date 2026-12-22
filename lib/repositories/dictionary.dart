@@ -4,6 +4,7 @@ import "dart:io";
 import "dart:isolate";
 
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/services/babylon_storage.dart";
 import "package:ciyue/core/app_router.dart";
 import "package:ciyue/database/app/app.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
@@ -1494,16 +1495,11 @@ Future<void> selectMdx(
   }
 }
 
-Future<String> _importBabylon(String path) async {
+Future<String> _babylonBase(String path) async {
   final root = await getApplicationSupportDirectory();
   final key = sha256.convert(utf8.encode(_normalizeScannedPath(path)));
   final destination = join(root.path, "babylon", key.toString());
-  final base = join(destination, "glossary");
-  if (!await dictionaryListDao.dictionaryExist(base)) {
-    final title = basenameWithoutExtension(path);
-    await Isolate.run(() => convertBgl(path, destination, title));
-  }
-  return base;
+  return join(destination, "glossary");
 }
 
 /// The StarDict counterpart of [selectMdx]: same registration rules — the
@@ -1530,44 +1526,58 @@ Future<void> selectStardict(
   }
 
   for (final path in paths) {
-    final String pathNoExtension;
+    String? pending;
     try {
-      pathNoExtension = path.toLowerCase().endsWith(".bgl")
-          ? await _importBabylon(path)
-          : setExtension(path, "");
-    } catch (e, stack) {
-      talker.error("Failed to import Babylon glossary: $path", e, stack);
-      failures.add(classifyDictionaryImportFailure(e), name: basename(path));
-      continue;
-    }
+      final String pathNoExtension;
+      try {
+        if (path.toLowerCase().endsWith(".bgl")) {
+          final base = await _babylonBase(path);
+          if (!pendingBabylonImports.add(base)) continue;
+          pending = base;
+          if (await dictionaryListDao.dictionaryExist(base)) continue;
+          final destination = dirname(base);
+          final title = basenameWithoutExtension(path);
+          await Isolate.run(() => convertBgl(path, destination, title));
+          pathNoExtension = base;
+        } else {
+          pathNoExtension = setExtension(path, "");
+        }
+      } catch (e, stack) {
+        talker.error("Failed to import Babylon glossary: $path", e, stack);
+        failures.add(classifyDictionaryImportFailure(e), name: basename(path));
+        continue;
+      }
 
-    if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
-      // A dictionary is identified by its extension-less path, so an MDX file
-      // and a StarDict file that share a stem cannot both be registered. Say so
-      // instead of dropping the second one without a trace.
-      talker.warning(
-        "Skipping $path: $pathNoExtension is already registered by "
-        "another dictionary",
-      );
-      continue;
-    }
+      if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
+        // A dictionary is identified by its extension-less path, so an MDX file
+        // and a StarDict file that share a stem cannot both be registered. Say so
+        // instead of dropping the second one without a trace.
+        talker.warning(
+          "Skipping $path: $pathNoExtension is already registered by "
+          "another dictionary",
+        );
+        continue;
+      }
 
-    final dict = Stardict(path: pathNoExtension);
-    try {
-      await dict.add();
-      talker.info("Added dictionary: $pathNoExtension");
-    } catch (e) {
-      talker.error(
-        "Failed to add dictionary: $pathNoExtension, error: $e",
-        e,
-        StackTrace.current,
-      );
-      failures.add(
-        classifyDictionaryImportFailure(e),
-        name: basename(pathNoExtension),
-      );
+      final dict = Stardict(path: pathNoExtension);
+      try {
+        await dict.add();
+        talker.info("Added dictionary: $pathNoExtension");
+      } catch (e) {
+        talker.error(
+          "Failed to add dictionary: $pathNoExtension, error: $e",
+          e,
+          StackTrace.current,
+        );
+        failures.add(
+          classifyDictionaryImportFailure(e),
+          name: basename(pathNoExtension),
+        );
+      } finally {
+        await dict.close();
+      }
     } finally {
-      await dict.close();
+      if (pending != null) pendingBabylonImports.remove(pending);
     }
   }
 

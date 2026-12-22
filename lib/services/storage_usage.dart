@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:isolate";
 
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/services/babylon_storage.dart";
 import "package:ciyue/models/store.dart";
 import "package:ciyue/services/ocr_model_catalog.dart";
 import "package:ciyue/services/personal_dictionary_service.dart";
@@ -36,6 +37,8 @@ class StorageUsage {
 
 enum StorageCategoryKind {
   dictionaries,
+  babylonCopies,
+  unusedBabylonCopies,
   ocrModels,
   fullTextIndex,
   dictionaryIndexCache,
@@ -149,6 +152,15 @@ class StorageUsageService {
     return p.join(support.path, "dictionaries");
   }
 
+  Future<int> clearUnusedBabylonCopies() async {
+    final root = Directory(p.join((await _supportDirectory()).path, "babylon"));
+    return (await babylonUsage(
+      root,
+      (base) => dictionaryListDao.dictionaryExist(base),
+      clear: true,
+    )).unused;
+  }
+
   /// Measures every category. The order matches the page: dictionaries
   /// first, then the clearable caches, then the rest.
   Future<List<StorageUsage>> measure() async {
@@ -169,6 +181,10 @@ class StorageUsageService {
     }
     final database = await _databaseDirectory();
     final dictionaries = await _dictionariesDirectoryPath();
+    final copies = await babylonUsage(
+      Directory(p.join(support.path, "babylon")),
+      (base) => dictionaryListDao.dictionaryExist(base),
+    );
     final sizes = await Isolate.run(
       () => _measureSync({
         "cache": cache.path,
@@ -190,6 +206,18 @@ class StorageUsageService {
         bytes: bytesOf("dictionaries"),
         clearable: false,
       ),
+      if (copies.registered > 0)
+        StorageUsage(
+          kind: StorageCategoryKind.babylonCopies,
+          bytes: copies.registered,
+          clearable: false,
+        ),
+      if (copies.unused > 0)
+        StorageUsage(
+          kind: StorageCategoryKind.unusedBabylonCopies,
+          bytes: copies.unused,
+          clearable: true,
+        ),
       StorageUsage(
         kind: StorageCategoryKind.ocrModels,
         bytes: bytesOf("ocrModels"),

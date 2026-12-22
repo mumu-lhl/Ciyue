@@ -143,22 +143,32 @@ Future<void> _publish(Directory staged, String destination) async {
     await backup.rename(destination);
     rethrow;
   }
-  await backup.delete(recursive: true);
+  try {
+    await backup.delete(recursive: true);
+  } on FileSystemException {
+    // Publishing succeeded. Storage can retry removing the old copy later.
+  }
 }
 
 void _write(RandomAccessFile file, int end, String base, String title) {
   int? source, target;
   var fallback = 0x41;
   var unicode = false;
+  int? declaredEntries;
   for (final (type, b) in _records(file, end, const {0, 3})) {
     if (type == 0) {
-      if (b.left >= 2 && b.number(1) == 8) fallback = b.number(1);
-    } else if (b.left >= 3) {
+      if (b.left > 0 && b.number(1) == 8) fallback = b.number(1);
+    } else if (b.left >= 2) {
       switch (b.number(2)) {
+        case 0x0c:
+          if (b.left < 1 || b.left > 8)
+            throw const FormatException("Invalid entry count");
+          declaredEntries = b.number(b.left);
         case 0x11:
-          if (b.left >= 2) {
-            unicode = (b.bytes[b.bytes.length - 2] & 128) != 0;
-          }
+          // Big-endian metadata fields vary in width. Bit 15 signals UTF-8.
+          if (b.left < 1 || b.left > 8)
+            throw const FormatException("Invalid Babylon flags");
+          unicode = (b.number(b.left) & 0x8000) != 0;
         case 0x1a:
           source = b.number(1);
         case 0x1b:
@@ -168,11 +178,13 @@ void _write(RandomAccessFile file, int end, String base, String title) {
   }
   final from = unicode ? utf8 : _charset(source ?? fallback);
   final to = unicode ? utf8 : _charset(target ?? fallback);
-  final index = <(String, int, int)>[];
+  var entries = 0;
+  final index = <(Uint8List, int, int)>[];
   final articles = File("$base.dict").openSync(mode: FileMode.write);
   var offset = 0;
   try {
     for (final (type, b) in _records(file, end, const {1, 7, 10, 11, 13})) {
+      entries++;
       final long = type == 11;
       String key(int width) => from.decode(b.field(width)).trim();
       final words = {key(long ? 5 : 1)};
@@ -201,7 +213,7 @@ void _write(RandomAccessFile file, int end, String base, String title) {
         if (index.length >= 2000000) {
           throw const FormatException("Too many BGL keys");
         }
-        index.add((word, offset, html.length));
+        index.add((utf8.encode(word), offset, html.length));
       }
       articles.writeFromSync(html);
       offset += html.length;
@@ -210,10 +222,14 @@ void _write(RandomAccessFile file, int end, String base, String title) {
     articles.closeSync();
   }
   if (index.isEmpty) throw const FormatException("No Babylon entries");
+  // Some dictionaries under-report the count. Only a shortfall signals loss.
+  if (declaredEntries != null && entries < declaredEntries) {
+    throw const FormatException("Missing Babylon entries");
+  }
   index.sort((a, b) {
-    final order = a.$1.toLowerCase().compareTo(b.$1.toLowerCase());
+    final order = _compareKeys(a.$1, b.$1, true);
     if (order != 0) return order;
-    final exact = a.$1.compareTo(b.$1);
+    final exact = _compareKeys(a.$1, b.$1, false);
     return exact == 0 ? a.$2.compareTo(b.$2) : exact;
   });
   final idx = File("$base.idx");
@@ -223,7 +239,7 @@ void _write(RandomAccessFile file, int end, String base, String title) {
     for (final (key, start, length) in index) {
       tail.setUint32(1, start);
       tail.setUint32(5, length);
-      out.writeFromSync(utf8.encode(key));
+      out.writeFromSync(key);
       out.writeFromSync(tail.buffer.asUint8List());
     }
   } finally {
@@ -235,4 +251,14 @@ void _write(RandomAccessFile file, int end, String base, String title) {
     "wordcount=${index.length}\nidxfilesize=${idx.lengthSync()}\n"
     "bookname=$name\nsametypesequence=h\n",
   );
+}
+
+// StarDict compares UTF-8 bytes with ASCII-only folding, then raw bytes.
+int _compareKeys(Uint8List a, Uint8List b, bool fold) {
+  int value(int c) => fold && c >= 65 && c <= 90 ? c + 32 : c;
+  for (var i = 0; i < a.length && i < b.length; i++) {
+    final delta = value(a[i]) - value(b[i]);
+    if (delta != 0) return delta;
+  }
+  return a.length - b.length;
 }

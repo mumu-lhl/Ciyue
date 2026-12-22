@@ -1,4 +1,8 @@
 {
+  "storageBabylonCopies": "نسخه‌های تبدیل‌شدهٔ بابیلون",
+  "@storageBabylonCopies": {},
+  "storageUnusedBabylonCopies": "نسخه‌های بدون استفادهٔ بابیلون",
+  "@storageUnusedBabylonCopies": {},
   "@@locale": "fa",
   "addDictionary": "لطفا اول در تنظیمات یک دیکشنری اضافه کنید",
   "@addDictionary": {},

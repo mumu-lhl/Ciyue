@@ -297,6 +297,7 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
     final total = _viewModel.totalBytes;
     final share = bytes != null && total > 0 ? bytes / total : null;
     final navigates = switch (usage.kind) {
+      StorageCategoryKind.babylonCopies ||
       StorageCategoryKind.dictionaries ||
       StorageCategoryKind.ocrModels ||
       StorageCategoryKind.audioPacks => true,
@@ -354,6 +355,7 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
       onTap: usage.clearable
           ? () => _viewModel.toggleSelection(usage.kind)
           : switch (usage.kind) {
+              StorageCategoryKind.babylonCopies ||
               StorageCategoryKind.dictionaries => () => context.push(
                 "/settings/dictionaries",
               ),
@@ -658,6 +660,8 @@ String _percentLabel(double share) {
 
 IconData _iconForKind(StorageCategoryKind kind) {
   return switch (kind) {
+    StorageCategoryKind.babylonCopies => Icons.book,
+    StorageCategoryKind.unusedBabylonCopies => Icons.delete_outline,
     StorageCategoryKind.dictionaries => Icons.book,
     StorageCategoryKind.ocrModels => Icons.document_scanner_outlined,
     StorageCategoryKind.fullTextIndex => Icons.search,
@@ -672,6 +676,9 @@ IconData _iconForKind(StorageCategoryKind kind) {
 
 String _titleForKind(StorageCategoryKind kind, AppLocalizations locale) {
   return switch (kind) {
+    StorageCategoryKind.babylonCopies => locale.storageBabylonCopies,
+    StorageCategoryKind.unusedBabylonCopies =>
+      locale.storageUnusedBabylonCopies,
     StorageCategoryKind.dictionaries => locale.storageDictionaries,
     StorageCategoryKind.ocrModels => locale.storageOcrModels,
     StorageCategoryKind.fullTextIndex => locale.fullTextIndex,
@@ -700,6 +707,8 @@ String? _subtitleForKind(StorageCategoryKind kind, AppLocalizations locale) {
 /// so the segments stay distinct in both light and dark themes.
 Color _colorForKind(StorageCategoryKind kind) {
   return switch (kind) {
+    StorageCategoryKind.babylonCopies => const Color(0xFF00897B),
+    StorageCategoryKind.unusedBabylonCopies => const Color(0xFF827717),
     StorageCategoryKind.dictionaries => const Color(0xFF26A69A),
     StorageCategoryKind.ocrModels => const Color(0xFF5C6BC0),
     StorageCategoryKind.fullTextIndex => const Color(0xFFFF7043),

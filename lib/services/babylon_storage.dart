@@ -1,0 +1,74 @@
+import "dart:io";
+
+// The existing private path is also the ownership marker for older imports.
+// Never traverse links or recursively delete an entire source directory.
+final _key = RegExp(r"^[0-9a-f]{64}$");
+final _backup = RegExp(r"^import-[A-Za-z0-9_-]+\.previous$");
+final pendingBabylonImports = <String>{};
+
+String _child(Directory parent, String name) =>
+    parent.uri.resolve(name).toFilePath();
+
+bool _realDirectory(Directory d) =>
+    FileSystemEntity.typeSync(d.path, followLinks: false) ==
+    FileSystemEntityType.directory;
+
+bool isBabylonCopy(Directory root, String base) {
+  final dir = File(base).parent;
+  final name = dir.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull;
+  return name != null &&
+      _key.hasMatch(name) &&
+      _child(Directory(_child(root, name)), "glossary") == base;
+}
+
+int _files(Directory root, Directory dir, {required bool remove}) {
+  if (!_realDirectory(root) || !_realDirectory(dir)) return 0;
+  var bytes = 0;
+  for (final suffix in ["ifo", "idx", "dict"]) {
+    final file = File(_child(dir, "glossary.$suffix"));
+    if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
+        FileSystemEntityType.file)
+      continue;
+    final size = file.lengthSync();
+    if (remove) file.deleteSync();
+    bytes += size;
+  }
+  if (remove && dir.listSync(followLinks: false).isEmpty) dir.deleteSync();
+  return bytes;
+}
+
+void removeBabylonCopy(Directory root, String base) {
+  if (!isBabylonCopy(root, base) || pendingBabylonImports.contains(base))
+    return;
+  _files(root, File(base).parent, remove: true);
+}
+
+// Recheck registration at clear time. A disabled dictionary is still registered.
+// Do not yield between checking pending imports and removing the three files.
+Future<({int registered, int unused})> babylonUsage(
+  Directory root,
+  Future<bool> Function(String) registered, {
+  bool clear = false,
+}) async {
+  var active = 0, unused = 0;
+  if (_realDirectory(root)) {
+    await for (final dir in root.list(followLinks: false)) {
+      if (dir is! Directory) continue;
+      final name = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
+      if (!_key.hasMatch(name) && !_backup.hasMatch(name)) continue;
+      final base = _child(dir, "glossary");
+      final busy =
+          await registered(base) || pendingBabylonImports.contains(base);
+      try {
+        if (busy) {
+          active += _files(root, dir, remove: false);
+        } else {
+          unused += _files(root, dir, remove: clear);
+        }
+      } on FileSystemException {
+        // A locked copy can be retried on the next storage refresh.
+      }
+    }
+  }
+  return (registered: active, unused: unused);
+}
