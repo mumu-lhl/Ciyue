@@ -394,7 +394,9 @@ Future<void> initApp({bool isFloatingWindow = false}) async {
             ttsLanguages.add(language);
           }
         }
-        if (windowsEspeakPath() != null &&
+        // Keep the optional eSpeak NG setup hint reachable on fresh Windows
+        // installs, even before a Persian voice is available.
+        if (Platform.isWindows &&
             windowsVoiceTag("fa-IR", ttsLanguages) == null) {
           ttsLanguages.add("fa-IR");
         }
