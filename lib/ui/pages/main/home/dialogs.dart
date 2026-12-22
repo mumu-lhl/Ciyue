@@ -121,13 +121,8 @@ class _MoreOptionsDialogState extends ConsumerState<MoreOptionsDialog> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
-            value: settings.tapToLookup,
-            onChanged: (value) async {
-              settings.tapToLookup = value;
-              await prefs.setBool("tapToLookup", value);
-              if (mounted) ref.read(homeModelProvider).update();
-              setState(() {});
-            },
+            value: ref.watch(settingsProvider.select((s) => s.tapToLookup)),
+            onChanged: settings.setTapToLookup,
             title: Text(l10n.tapToLookup),
           ),
           const SizedBox(height: 4),

@@ -334,6 +334,25 @@ void main() {
     expect(await service.search("苹果"), hasLength(1));
   });
 
+  test("browse order is applied before store and service limits", () async {
+    cannedRows = [
+      for (var i = 0; i < 210; i++)
+        FullTextIndexRow(
+          rowid: i + 1,
+          headword: "${String.fromCharCode(0x4e00 + i)}龘",
+          body: "",
+        ),
+      const FullTextIndexRow(rowid: 211, headword: "龘龘", body: ""),
+    ];
+    await service.ensureBuilt(dictionary);
+    final expected = cannedRows.take(200).map((r) => r.headword);
+    final hits = await service.searchFuzzy("龘龘", limit: 200, browseOrder: true);
+    expect(hits.map((h) => h.headword), orderedEquals(expected));
+    expect((await service.searchFuzzy("龘龘")).first.headword, "龘龘");
+    final wildcard = await service.searchWildcard("?龘", limit: 200);
+    expect(wildcard.map((h) => h.headword), orderedEquals(expected));
+  });
+
   test("dropDictionary removes the index", () async {
     await service.ensureBuilt(dictionary);
     await service.dropDictionary(1);

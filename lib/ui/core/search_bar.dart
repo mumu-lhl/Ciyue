@@ -875,6 +875,7 @@ class _WordSearchBarWithSuggestionsState
               PopupMenuItem(value: site.value, child: Text(site.key)),
           ],
           onSelected: (uri) async {
+            if (!mounted) return;
             try {
               if (Platform.isAndroid) {
                 await Navigator.of(context).push<void>(

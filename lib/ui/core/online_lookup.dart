@@ -126,14 +126,14 @@ class _OnlineLookupState extends State<OnlineLookup> {
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.shield_outlined),
-            tooltip: "AdGuard DNS",
+            tooltip: "AdGuard DNS · ${l.dictionaryFilterNotice}",
             enabled: ready && !updating,
             onSelected: _choose,
             itemBuilder: (_) => [
               CheckedPopupMenuItem(
                 value: "https",
                 checked: dns.mode == DictionaryDnsMode.https,
-                child: const Text("DNS over HTTPS"),
+                child: Text(l.dictionaryDoh),
               ),
               CheckedPopupMenuItem(
                 value: "udp",
@@ -218,6 +218,8 @@ class _OnlineLookupState extends State<OnlineLookup> {
                           return NavigationActionPolicy.CANCEL;
                         return NavigationActionPolicy.ALLOW;
                       },
+                      // Android reports the initial resource URL only. The
+                      // shield explains this limitation for redirected loads.
                       shouldInterceptRequest: (_, request) async {
                         final url = request.url;
                         if (url.scheme != "https")

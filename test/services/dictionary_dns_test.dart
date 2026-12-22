@@ -52,6 +52,13 @@ void main() {
       isTrue,
     );
     expect(() => dnsBlocked(answer([1]), q), throwsFormatException);
+    for (final reply in [
+      answer([0, 0, 0, 0])..[2] = 137, // Non-query opcode.
+      answer([0, 0, 0, 0])..[20] = 19, // Self-referencing name.
+      answer([0, 0, 0, 0])..[30] = 3, // Invalid A record length.
+    ]) {
+      expect(() => dnsBlocked(reply, q), throwsFormatException);
+    }
     expect(() => dnsBlocked([], q), throwsFormatException);
   });
   test("local block list uses domain boundaries", () async {

@@ -32,7 +32,13 @@ if (__CIYUE_TAP__) {
     const node = pos.offsetNode || pos.startContainer;
     if (!node || node.nodeType !== 3 || !e.target.contains(node)) return;
     const offset = pos.offsetNode ? pos.offset : pos.startOffset;
-    const words = /[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c]*(?:['’-][\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c]*)*/gu;
+    // Compile lazily so older WebViews can still handle ordinary links.
+    let words;
+    try {
+      words = new RegExp(String.raw`[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c]*(?:['’-][\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c]*)*`, 'gu');
+    } catch (_) {
+      return;
+    }
     let match;
     while ((match = words.exec(node.data))) {
       if (match.index > offset) break;

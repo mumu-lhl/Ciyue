@@ -1,6 +1,10 @@
 {
   "dictionaryDnsOff": "DNS off · Local filter only",
   "@dictionaryDnsOff": {},
+  "dictionaryDoh": "DNS over HTTPS",
+  "@dictionaryDoh": {},
+  "dictionaryFilterNotice": "Redirects may bypass filtering.",
+  "@dictionaryFilterNotice": {},
   "dictionaryUdp": "Plain DNS (unencrypted UDP)",
   "@dictionaryUdp": {},
   "updateLocalAds": "Update local list",

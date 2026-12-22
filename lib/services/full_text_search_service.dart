@@ -536,14 +536,20 @@ class FullTextSearchService extends ChangeNotifier {
     );
   }
 
-  Future<List<FullTextHit>> searchFuzzy(String query, {int limit = 50}) =>
-      _searchReady(
-        (store, id) => store.searchFuzzyOne(id, query, limit: limit),
-      );
+  Future<List<FullTextHit>> searchFuzzy(
+    String query, {
+    int limit = 50,
+    bool browseOrder = false,
+  }) => _searchReady(
+    (store, id) =>
+        store.searchFuzzyOne(id, query, limit: limit, browseOrder: browseOrder),
+    headwordLimit: browseOrder ? limit : null,
+  );
 
   Future<List<FullTextHit>> searchWildcard(String query, {int limit = 50}) =>
       _searchReady(
         (store, id) => store.searchWildcardOne(id, query, limit: limit),
+        headwordLimit: limit,
       );
 
   /// Whether [error] shows the index tables do not match the query
@@ -559,7 +565,7 @@ class FullTextSearchService extends ChangeNotifier {
   }
 
   /// Runs [run] against every active dictionary with a ready index and
-  /// merges the hits, best rank first, capped at 100. A dictionary still
+  /// merges by headword up to [headwordLimit] or by rank up to 100. A dictionary still
   /// building, never built, or unreadable contributes nothing.
   ///
   /// The per-dictionary queries run concurrently ([Future.wait]): with the
@@ -571,8 +577,9 @@ class FullTextSearchService extends ChangeNotifier {
       FullTextIndexStore store,
       int dictionaryId,
     )
-    run,
-  ) async {
+    run, {
+    int? headwordLimit,
+  }) async {
     final generation = ++_searchGeneration;
     await _reconcileOnce();
     final FullTextIndexStore store;
@@ -596,6 +603,14 @@ class FullTextSearchService extends ChangeNotifier {
       return const [];
     }
     final hits = results.expand((list) => list).toList();
+    if (headwordLimit != null) {
+      hits.sort((a, b) => a.headword.compareTo(b.headword));
+      final seen = <String>{};
+      return hits
+          .where((hit) => seen.add(hit.headword))
+          .take(headwordLimit)
+          .toList();
+    }
     // bm25 ranks are per-table estimates, so cross-dictionary ordering is
     // approximate — good enough for a merged list.
     hits.sort((a, b) => a.rank.compareTo(b.rank));

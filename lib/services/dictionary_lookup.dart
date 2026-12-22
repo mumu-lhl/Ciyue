@@ -107,6 +107,7 @@ class DictionaryLookup {
   /// prefix results already in hand instead of doing the rest of the
   /// pipeline for a query the user has already moved past.
   int _prefixGen = 0;
+  int _indexedGen = 0;
 
   /// Prefix-suggestion answers by per-dictionary limit, then by query.
   ///
@@ -350,7 +351,12 @@ class DictionaryLookup {
     // still reach its half-width headwords.
     final hits = <FullTextHit>[];
     final seenHeadwords = <String>{};
-    for (final variant in widthVariants(query)) {
+    final generation = ++_indexedGen;
+    final variants = widthVariants(
+      query,
+      wildcard: mode == SearchMode.wildcard,
+    );
+    for (final variant in variants) {
       final variantHits = switch (mode) {
         SearchMode.suffix => await fullText.searchSuffix(
           variant,
@@ -362,7 +368,11 @@ class DictionaryLookup {
           limit: limit,
           browseOrder: browseOrder,
         ),
-        SearchMode.fuzzy => await fullText.searchFuzzy(variant, limit: limit),
+        SearchMode.fuzzy => await fullText.searchFuzzy(
+          variant,
+          limit: limit,
+          browseOrder: browseOrder,
+        ),
         SearchMode.wildcard => await fullText.searchWildcard(
           variant,
           limit: limit,
@@ -370,6 +380,9 @@ class DictionaryLookup {
         SearchMode.fullText => await fullText.search(variant),
         SearchMode.prefix => const <FullTextHit>[],
       };
+      // A stale width variant must never start another service search
+      // and supersede the user's newer query.
+      if (generation != _indexedGen) break;
       for (final hit in variantHits) {
         if (seenHeadwords.add(hit.headword)) hits.add(hit);
       }
@@ -401,7 +414,9 @@ class DictionaryLookup {
       );
     }
     return DictionarySearchSuggestions(
-      dictionarySuggestions: [for (final hit in hits) hit.headword],
+      dictionarySuggestions: [
+        for (final hit in (browseOrder ? hits.take(limit) : hits)) hit.headword,
+      ],
       spellingSuggestions: const [],
       fullTextIndexStatus: status,
     );

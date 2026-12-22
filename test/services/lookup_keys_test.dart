@@ -3,6 +3,10 @@ import "package:flutter_test/flutter_test.dart";
 
 void main() {
   group("widthVariants", () {
+    test("wildcard operators retain their meaning across widths", () {
+      expect(widthVariants("Ｔ*?", wildcard: true), ["Ｔ*?", "T*?"]);
+      expect(widthVariants("T＊？", wildcard: true), ["T＊？", "Ｔ＊？"]);
+    });
     test("ASCII full-width <-> half-width, both directions", () {
       expect(widthVariants("NHK"), containsAll(["NHK", "ＮＨＫ"]));
       expect(widthVariants("ＮＨＫ"), containsAll(["ＮＨＫ", "NHK"]));

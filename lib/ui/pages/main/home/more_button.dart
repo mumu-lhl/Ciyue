@@ -11,6 +11,7 @@ class MoreButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    ref.watch(settingsProvider.select((s) => s.tapToLookup));
     ref.watch(homeModelProvider.select((m) => m.state));
 
     return Padding(
@@ -32,9 +33,7 @@ class MoreButton extends ConsumerWidget {
             await prefs.setBool("autoFocusSearch", settings.autoFocusSearch);
             ref.read(homeModelProvider).update();
           } else if (value == "tapToLookup") {
-            settings.tapToLookup = !settings.tapToLookup;
-            await prefs.setBool("tapToLookup", settings.tapToLookup);
-            ref.read(homeModelProvider).update();
+            await settings.setTapToLookup(!settings.tapToLookup);
           }
         },
         itemBuilder: (context) => [

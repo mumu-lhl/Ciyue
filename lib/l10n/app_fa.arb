@@ -1,7 +1,11 @@
 {
   "dictionaryDnsOff": "DNS خاموش · فقط فیلتر محلی",
   "@dictionaryDnsOff": {},
-  "dictionaryUdp": "Plain DNS (بدون رمزنگاری، UDP)",
+  "dictionaryDoh": "DNS روی HTTPS",
+  "@dictionaryDoh": {},
+  "dictionaryFilterNotice": "ممکن است تغییرمسیرها فیلتر نشوند.",
+  "@dictionaryFilterNotice": {},
+  "dictionaryUdp": "DNS معمولی (UDP بدون رمزنگاری)",
   "@dictionaryUdp": {},
   "updateLocalAds": "به‌روزرسانی فهرست محلی",
   "@updateLocalAds": {},

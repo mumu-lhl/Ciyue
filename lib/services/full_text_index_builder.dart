@@ -108,9 +108,7 @@ class _Emitter {
   /// instead of re-reading and re-stripping everything it already has).
   ///
   /// Callers check this BEFORE doing a dictionary lookup or stripping any
-  /// body. A row whose stripped body turns out empty is counted
-  /// here but never emitted (see [addBody]); its row id stays unused,
-  /// which a resumed build reproduces because it counts the same way.
+  /// body. Image-only entries still need a searchable headword.
   bool needsBody(String headword) {
     if (headword.isEmpty) return false;
     seen++;
@@ -127,7 +125,6 @@ class _Emitter {
   /// body text.
   Future<void> addBody(String headword, String rawBody) async {
     var body = stripHtmlToText(rawBody);
-    if (body.isEmpty) return;
     if (body.length > _maxBodyChars) {
       // Cut on a rune boundary: splitting a surrogate pair would store a
       // lone surrogate, which the SQLite binding cannot encode.

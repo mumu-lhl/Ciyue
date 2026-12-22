@@ -81,6 +81,22 @@ class DictionaryEntryLinksTest(unittest.TestCase):
         self.targets = []
         self.cdp.on("Page.frameRequestedNavigation", lambda e: self.targets.append(e["url"]))
 
+    def test_persian_tap_is_opt_in_and_ignores_buttons(self):
+        for enabled in (False, True):
+            self.page.close()
+            source = script(use_bridge=True)
+            if enabled:
+                source = source.replace("var __CIYUE_TAP__ = false;", "var __CIYUE_TAP__ = true;")
+            self._open_page(BRIDGE_STUB + source)
+            self.page.evaluate("document.body.innerHTML = '<button>واژه</button><span>می‌رَوَم</span>'")
+            self.page.locator("button").click()
+            self.page.locator("span").click()
+            calls = self.page.evaluate("window.__ciyueCalls")
+            self.assertEqual(len(calls), int(enabled))
+            if enabled:
+                self.assertEqual(calls[0][0], "openEntry")
+                self.assertEqual(json.loads(calls[0][1])["word"], "می‌رَوَم")
+
     def tearDown(self):
         self.page.close()
 

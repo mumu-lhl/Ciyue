@@ -71,6 +71,22 @@ void main() {
     },
   );
 
+  test(
+    "fuzzy prefilter preserves Unicode swaps and literal punctuation",
+    () async {
+      await store.ensureDictionary(1, "fp1");
+      const words = ["A😃ب%_", "aب😃%_", "a😃%ب_", "A😃بXY", "ab"];
+      await store.insertBatch(1, [
+        for (var i = 0; i < words.length; i++)
+          FullTextIndexRow(rowid: i + 1, headword: words[i], body: ""),
+      ], words.length);
+      await store.markComplete(1, words.length);
+      final hits = await store.searchFuzzyOne(1, "a😃ب%_");
+      expect(hits.map((h) => h.headword), unorderedEquals(words.take(3)));
+      expect((await store.searchFuzzyOne(1, "ba")).single.headword, "ab");
+    },
+  );
+
   test("indexes and finds English and Chinese content", () async {
     expect(await store.ensureDictionary(1, "fp1"), isTrue);
     await store.insertBatch(1, const [

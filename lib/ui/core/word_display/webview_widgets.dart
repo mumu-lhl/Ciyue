@@ -865,7 +865,9 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
       // The theme only reaches a page through its user scripts, which run on
       // creation. Keying on it rebuilds the view so the new theme is applied
       // instead of leaving the old document in the previous colour scheme.
-      key: ValueKey("android-theme-${!isLightTheme}"),
+      key: ValueKey(
+        "android-theme-${!isLightTheme}-tap-${settings.tapToLookup}",
+      ),
       initialUserScripts: _cachedUserScripts,
       initialData: _initialData(),
       initialSettings: webviewSettings,
@@ -1415,7 +1417,7 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
           final darkReaderReady = useDarkReader && darkReaderSource.isNotEmpty;
           return InAppWebView(
             key: ValueKey(
-              "theme-${!isLightTheme}-dark-reader-$darkReaderReady",
+              "theme-${!isLightTheme}-dark-reader-$darkReaderReady-tap-${settings.tapToLookup}",
             ),
             // Mouse drags belong to the WebView (text selection); touch drags
             // only do so after a hold, otherwise an enclosing PageView is free
@@ -1599,7 +1601,7 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
               );
               return InAppWebView(
                 key: ValueKey(
-                  "theme-${!isLightTheme}-dark-reader-$darkReaderReady",
+                  "theme-${!isLightTheme}-dark-reader-$darkReaderReady-tap-${settings.tapToLookup}",
                 ),
                 initialUserScripts: dictionaryUserScripts(
                   customCss: settings.dictionaryCustomCss,

@@ -114,7 +114,14 @@ class Settings extends ChangeNotifier {
   late SearchMode searchMode;
 
   late bool autoRemoveSearchWord;
-  late bool tapToLookup;
+  bool tapToLookup = false;
+
+  Future<void> setTapToLookup(bool value) async {
+    tapToLookup = value;
+    notifyListeners();
+    await prefs.setBool("tapToLookup", value);
+  }
+
   late bool autoFocusSearch;
 
   late bool secureScreen;

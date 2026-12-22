@@ -13,7 +13,8 @@ import "package:drift/native.dart";
 /// without that, a suffix query would throw "no such column", which the
 /// service swallows per dictionary and suffix mode would come back
 /// silently empty for everyone who already had an index.
-const int fullTextIndexSchemaVersion = 2;
+/// Version 3 also indexes headwords without plain-text definitions.
+const int fullTextIndexSchemaVersion = 3;
 
 /// How a full-text match set is ordered for the caller.
 ///
@@ -552,6 +553,7 @@ class FullTextIndexStore {
     int dictionaryId,
     String query, {
     int limit = 50,
+    bool browseOrder = false,
   }) async {
     final word = query.trim();
     if (word.isEmpty || word.length > 96 || limit <= 0) return const [];
@@ -562,16 +564,31 @@ class FullTextIndexStore {
       patterns.length,
       "headword LIKE ? ESCAPE '!'",
     ).join(" OR ");
-    final n = word.runes.length;
+    final order = browseOrder ? "headword" : "score, headword";
+    final chars = word.runes.toList();
+    final n = chars.length;
+    // One edit must leave at least one edge intact. Leave a gap so even
+    // an adjacent swap cannot touch both edges. SQLite substr counts runes.
+    final edge = (n - 1) ~/ 2;
+    final prefilter = edge == 0
+        ? ""
+        : "AND (substr(headword, 1, ?) = ? COLLATE NOCASE "
+              "OR substr(headword, -?) = ? COLLATE NOCASE) ";
     final rows = await _db
         .customSelect(
           "SELECT DISTINCT headword, CASE WHEN headword = ? COLLATE NOCASE THEN 0 ELSE 1 END AS score "
           "FROM ${_contentTable(dictionaryId)} WHERE length(headword) BETWEEN ? AND ? "
-          "AND ($alternatives) ORDER BY score, headword LIMIT ?",
+          "$prefilter AND ($alternatives) ORDER BY $order LIMIT ?",
           variables: [
             Variable.withString(word),
             Variable.withInt(n - 1),
             Variable.withInt(n + 1),
+            if (edge > 0) ...[
+              Variable.withInt(edge),
+              Variable.withString(String.fromCharCodes(chars.take(edge))),
+              Variable.withInt(edge),
+              Variable.withString(String.fromCharCodes(chars.skip(n - edge))),
+            ],
             for (final pattern in patterns) Variable.withString(pattern),
             Variable.withInt(limit),
           ],

@@ -1188,6 +1188,30 @@ void main() {
       FullTextIndexRow(rowid: 10, headword: "動詞", body: "品詞の一つ"),
     ];
 
+    test("a stale width variant cannot cancel a newer search", () async {
+      final service = await makeFtsService(const [
+        FullTextIndexRow(rowid: 1, headword: "Test", body: ""),
+      ]);
+      final lookup = makeLookup(
+        dictionary: FakeDictionarySource(id: 1, entries: const {}),
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      for (final mode in [SearchMode.fuzzy, SearchMode.wildcard]) {
+        final results = await Future.wait([
+          lookup.searchSuggestions("Te", mode: mode, fullText: service),
+          lookup.searchSuggestions("Test", mode: mode, fullText: service),
+        ]);
+        expect(results.last.dictionarySuggestions, contains("Test"));
+      }
+      final result = await lookup.searchSuggestions(
+        "Ｔ*",
+        mode: SearchMode.wildcard,
+        fullText: service,
+      );
+      expect(result.dictionarySuggestions, contains("Test"));
+    });
+
     test("suffix mode returns headwords ending with the query", () async {
       final service = await makeFtsService(ftsRows);
       final lookup = makeLookup(
