@@ -97,6 +97,22 @@ class DictionaryEntryLinksTest(unittest.TestCase):
                 self.assertEqual(calls[0][0], "openEntry")
                 self.assertEqual(json.loads(calls[0][1])["word"], "می‌رَوَم")
 
+    def test_tap_joins_inline_fragments_only(self):
+        self.page.close()
+        source = script(use_bridge=True).replace(
+            "var __CIYUE_TAP__ = false;", "var __CIYUE_TAP__ = true;")
+        self._open_page(BRIDGE_STUB + source)
+        for html, expected in [
+            ("<div>other</div><span>run<b>ning</b></span><div>next</div>", "running"),
+            ("<span><b>run</b><i>ning</i></span>", "running"),
+            ("می‌<b>رَ</b>وَم", "می‌رَوَم"),
+            ("one<br><b>two</b><br>three", "two"),
+        ]:
+            self.page.evaluate("html => document.body.innerHTML = html", html)
+            self.page.locator("b").click()
+            calls = self.page.evaluate("window.__ciyueCalls.splice(0)")
+            self.assertEqual([json.loads(call[1])["word"] for call in calls], [expected])
+
     def tearDown(self):
         self.page.close()
 

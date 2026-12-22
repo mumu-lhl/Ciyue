@@ -171,9 +171,21 @@ class _OnlineLookupState extends State<OnlineLookup> {
             icon: const Icon(Icons.open_in_browser),
             tooltip: l.unfilteredBrowser,
             onPressed: () async {
+              Uri target = widget.uri;
+              try {
+                final current = await controller?.getUrl();
+                if (current != null &&
+                    current.scheme == "https" &&
+                    current.origin == widget.uri.origin) {
+                  target = current;
+                }
+              } catch (_) {
+                // The platform view may already have been disposed.
+              }
+              if (!context.mounted) return;
               try {
                 if (await launchUrl(
-                  widget.uri,
+                  target,
                   mode: LaunchMode.externalApplication,
                 )) {
                   return;

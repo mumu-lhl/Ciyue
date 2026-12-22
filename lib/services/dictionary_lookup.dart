@@ -349,8 +349,7 @@ class DictionaryLookup {
     }
     // Same width handling as the prefix path: a full-width query must
     // still reach its half-width headwords.
-    final hits = <FullTextHit>[];
-    final seenHeadwords = <String>{};
+    final byWord = <String, FullTextHit>{};
     final generation = ++_indexedGen;
     final variants = widthVariants(
       query,
@@ -384,9 +383,14 @@ class DictionaryLookup {
       // and supersede the user's newer query.
       if (generation != _indexedGen) break;
       for (final hit in variantHits) {
-        if (seenHeadwords.add(hit.headword)) hits.add(hit);
+        final previous = byWord[hit.headword];
+        if (previous == null ||
+            (mode == SearchMode.fuzzy && hit.rank < previous.rank)) {
+          byWord[hit.headword] = hit;
+        }
       }
     }
+    final hits = byWord.values.toList();
     // Each dictionary applied [limit] before the merge, so its own list is
     // already in browse order; sorting the union by the same key keeps the
     // result a prefix of the order a reader would see without the cap.
@@ -394,15 +398,21 @@ class DictionaryLookup {
       switch (mode) {
         case SearchMode.suffix:
           hits.sort(
-            (a, b) =>
-                reverseHeadword(a.headword)
-                    .compareTo(reverseHeadword(b.headword)),
+            (a, b) => compareHeadwords(
+              reverseHeadword(a.headword),
+              reverseHeadword(b.headword),
+            ),
           );
         case SearchMode.multiWord || SearchMode.wildcard || SearchMode.fuzzy:
-          hits.sort((a, b) => a.headword.compareTo(b.headword));
+          hits.sort((a, b) => compareHeadwords(a.headword, b.headword));
         case SearchMode.prefix || SearchMode.fullText:
           break;
       }
+    } else if (mode == SearchMode.fuzzy) {
+      hits.sort((a, b) {
+        final order = a.rank.compareTo(b.rank);
+        return order != 0 ? order : compareHeadwords(a.headword, b.headword);
+      });
     }
     final status = await fullText.indexStatus();
     if (mode == SearchMode.fullText) {

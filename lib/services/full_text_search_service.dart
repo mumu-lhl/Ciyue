@@ -604,7 +604,7 @@ class FullTextSearchService extends ChangeNotifier {
     }
     final hits = results.expand((list) => list).toList();
     if (headwordLimit != null) {
-      hits.sort((a, b) => a.headword.compareTo(b.headword));
+      hits.sort((a, b) => compareHeadwords(a.headword, b.headword));
       final seen = <String>{};
       return hits
           .where((hit) => seen.add(hit.headword))

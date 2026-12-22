@@ -39,13 +39,48 @@ if (__CIYUE_TAP__) {
     } catch (_) {
       return;
     }
+    // Caret offsets and RegExp indices both count UTF-16 units. Gather
+    // enough context to reject overlong words without scanning the page.
+    function adjacent(backward) {
+      const sibling = backward ? 'previousSibling' : 'nextSibling';
+      const child = backward ? 'lastChild' : 'firstChild';
+      function inline(el) {
+        return !el.matches('br,img,hr,a,button,input,textarea,select,[contenteditable]') &&
+          ['inline', 'contents'].includes(getComputedStyle(el).display);
+      }
+      let cursor = node, text = '';
+      while (text.length < 257) {
+        while (!cursor[sibling]) {
+          cursor = cursor.parentElement;
+          if (!cursor || !inline(cursor)) return text;
+        }
+        cursor = cursor[sibling];
+        while (cursor.nodeType === 1) {
+          if (!inline(cursor)) return text;
+          if (!cursor[child]) break;
+          cursor = cursor[child];
+        }
+        if (cursor.nodeType !== 3) continue;
+        const data = cursor.data;
+        const size = 257 - text.length;
+        text = backward ? data.slice(-size) + text : text + data.slice(0, size);
+        if (/\s/.test(data)) break;
+      }
+      return text;
+    }
+    const before = adjacent(true);
+    const text = before + node.data + adjacent(false);
+    const position = before.length + offset;
     let match;
-    while ((match = words.exec(node.data))) {
-      if (match.index > offset) break;
-      if (words.lastIndex < offset || match[0].length > 256) continue;
+    while ((match = words.exec(text))) {
+      if (match.index > position) break;
+      if (words.lastIndex < position || match[0].length > 256) continue;
       const range = document.createRange();
-      range.setStart(node, match.index);
-      range.setEnd(node, words.lastIndex);
+      const start = Math.max(0, match.index - before.length);
+      const end = Math.min(node.length, words.lastIndex - before.length);
+      if (start >= end) continue;
+      range.setStart(node, start);
+      range.setEnd(node, end);
       for (const rect of range.getClientRects()) {
         if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
         if (__CIYUE_BRIDGE__) _openEntry(match[0], '');

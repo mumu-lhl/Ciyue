@@ -237,3 +237,15 @@ List<String> _wordRuns(String text) {
   }
   return runs;
 }
+
+/// Match SQLite BINARY ordering of UTF-8 headwords before applying a limit.
+int compareHeadwords(String a, String b) {
+  final left = a.runes.iterator;
+  final right = b.runes.iterator;
+  while (left.moveNext()) {
+    if (!right.moveNext()) return 1;
+    final order = left.current.compareTo(right.current);
+    if (order != 0) return order;
+  }
+  return right.moveNext() ? -1 : 0;
+}

@@ -2,6 +2,11 @@ import "package:ciyue/services/full_text_search.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("headword caps follow SQLite order across Unicode planes", () {
+    final words = ["𠀀語", "﨎語", "﨎"]..sort(compareHeadwords);
+    expect(words, ["﨎", "﨎語", "𠀀語"]);
+  });
+
   group("stripHtmlToText", () {
     test("drops tags and decodes entities", () {
       expect(

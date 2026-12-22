@@ -1188,6 +1188,24 @@ void main() {
       FullTextIndexRow(rowid: 10, headword: "動詞", body: "品詞の一つ"),
     ];
 
+    test("fuzzy suggestions rank exact matches across widths first", () async {
+      final service = await makeFtsService(const [
+        FullTextIndexRow(rowid: 1, headword: "ｃｕｔ", body: ""),
+        FullTextIndexRow(rowid: 2, headword: "cat", body: ""),
+      ]);
+      final lookup = makeLookup(
+        dictionary: FakeDictionarySource(id: 1, entries: const {}),
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      final result = await lookup.searchSuggestions(
+        "ｃａｔ",
+        mode: SearchMode.fuzzy,
+        fullText: service,
+      );
+      expect(result.dictionarySuggestions, ["cat", "ｃｕｔ"]);
+    });
+
     test("a stale width variant cannot cancel a newer search", () async {
       final service = await makeFtsService(const [
         FullTextIndexRow(rowid: 1, headword: "Test", body: ""),
