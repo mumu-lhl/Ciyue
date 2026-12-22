@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:audioplayers/audioplayers.dart";
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/repositories/settings.dart";
@@ -15,6 +17,7 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   SsipSpeakResult speakResult = SsipSpeakResult.success(null);
   Uint8List? wavResult;
   Object? speakError;
+  Completer<SsipSpeakResult>? pending;
 
   int speakCalls = 0;
   int wavCalls = 0;
@@ -47,6 +50,7 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
     lastPitch = pitch;
     lastVoice = voice;
     if (speakError != null) throw speakError!;
+    if (pending != null) return pending!.future;
     return speakResult;
   }
 
@@ -64,6 +68,38 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   }) async {
     wavCalls++;
     return wavResult;
+  }
+}
+
+class _WavPlayer extends Fake implements AudioPlayer {
+  _WavPlayer({bool failCancel = false}) {
+    events = StreamController<void>(
+      sync: true,
+      onCancel: () async {
+        if (failCancel) throw StateError("cancel failed");
+      },
+    );
+  }
+
+  late final StreamController<void> events;
+  final disposing = Completer<void>();
+  final disposed = Completer<void>();
+  Completer<void>? delay;
+
+  @override
+  Stream<void> get onPlayerComplete => events.stream;
+  @override
+  Future<void> setSourceBytes(Uint8List bytes, {String? mimeType}) async {}
+  @override
+  Future<void> resume() async {}
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> dispose() async {
+    disposing.complete();
+    await delay?.future;
+    await events.close();
+    disposed.complete();
   }
 }
 
@@ -115,9 +151,84 @@ void main() {
 
   tearDown(() async {
     await TtsHelper.stop();
+    TtsHelper.wavPlayerFactory = null;
     linuxTtsDriverOverride = null;
     ttsDisabledByCommandLine = false;
   });
+
+  Future<void> play(_WavPlayer player, String text) async {
+    fake.speakResult = SsipSpeakResult.failure("daemon down");
+    fake.wavResult = Uint8List.fromList([82, 73, 70, 70]);
+    TtsHelper.wavPlayerFactory = () => player;
+    await TtsHelper.toggleSpeak(text);
+    expect(TtsHelper.isSpeaking, isTrue);
+  }
+
+  test(
+    "WAV stream error clears speech and disposes despite cancellation failure",
+    () async {
+      final player = _WavPlayer(failCancel: true);
+      await play(player, "first");
+      player.events.addError(StateError("playback failed"));
+      await player.disposed.future.timeout(const Duration(seconds: 3));
+      expect(TtsHelper.isSpeaking, isFalse);
+    },
+  );
+
+  test(
+    "native stop precedes delayed disposal and preserves replacement WAV",
+    () async {
+      final first = _WavPlayer()..delay = Completer<void>();
+      await play(first, "first");
+      var stops = 0;
+      final cleanup = TtsHelper.stopNativePlayback(() async => stops++);
+      await first.disposing.future.timeout(const Duration(seconds: 3));
+      expect(stops, 1);
+      final second = _WavPlayer();
+      await play(second, "second");
+      first.delay!.complete();
+      await cleanup;
+      expect(stops, 1);
+      expect(TtsHelper.isSpeaking, isTrue);
+      expect(second.disposing.isCompleted, isFalse);
+      second.events.add(null);
+      await second.disposed.future.timeout(const Duration(seconds: 3));
+      expect(TtsHelper.isSpeaking, isFalse);
+    },
+  );
+
+  test(
+    "Linux stop issues native stop before awaiting delayed WAV disposal",
+    () async {
+      final first = _WavPlayer()..delay = Completer<void>();
+      await play(first, "first");
+      final stopsBefore = fake.stopCalls;
+      final stopping = TtsHelper.stop();
+      await first.disposing.future.timeout(const Duration(seconds: 3));
+      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      while (fake.stopCalls == stopsBefore) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail("native stop was delayed by WAV disposal");
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(fake.stopCalls, stopsBefore + 1);
+
+      final second = _WavPlayer();
+      await play(second, "second");
+      final stopsAfterReplacement = fake.stopCalls;
+
+      first.delay!.complete();
+      await stopping;
+
+      expect(fake.stopCalls, stopsAfterReplacement);
+      expect(TtsHelper.isSpeaking, isTrue);
+      expect(second.disposing.isCompleted, isFalse);
+      second.events.add(null);
+      await second.disposed.future.timeout(const Duration(seconds: 3));
+      expect(TtsHelper.isSpeaking, isFalse);
+    },
+  );
 
   test("toggleSpeak speaks stripped text via SSIP", () async {
     await TtsHelper.toggleSpeak("**Hello** _world_");
@@ -165,6 +276,23 @@ void main() {
     expect(TtsHelper.isSpeaking, isFalse);
   });
 
+  test("stale speech cannot interrupt replay of identical text", () async {
+    final first = Completer<SsipSpeakResult>();
+    fake.pending = first;
+    final pending = TtsHelper.toggleSpeak("Hello");
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.speakCalls, 1);
+    await TtsHelper.stop();
+    fake.pending = null;
+    await TtsHelper.toggleSpeak("Hello");
+    first.complete(SsipSpeakResult.failure("late failure"));
+    await pending;
+
+    expect(fake.speakCalls, 2);
+    expect(fake.wavCalls, 0);
+    expect(TtsHelper.isSpeaking, isTrue);
+  });
+
   test("SSIP failure falls back to synthesized WAV", () async {
     fake.speakResult = SsipSpeakResult.failure("daemon down");
     fake.wavResult = Uint8List.fromList([0x52, 0x49, 0x46, 0x46, 1]);
@@ -178,9 +306,10 @@ void main() {
   test("both backends failing clears the speaking state", () async {
     fake.speakResult = SsipSpeakResult.failure("daemon down");
     fake.wavResult = null;
+    var failures = 0;
+    await TtsHelper.toggleSpeak("Hello", onUnavailable: () => failures++);
 
-    await TtsHelper.toggleSpeak("Hello");
-
+    expect(failures, 1);
     expect(fake.speakCalls, 1);
     expect(fake.wavCalls, 1);
     expect(TtsHelper.isSpeaking, isFalse);

@@ -10,9 +10,9 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/mdd_reader_pool.dart";
 import "package:ciyue/services/online_pronunciation.dart";
+import "package:ciyue/services/windows_pronunciation.dart";
 import "package:ciyue/services/zip_archive_reader.dart";
 import "package:material_ui/material_ui.dart";
-import "package:mime/mime.dart";
 import "package:path/path.dart";
 import "package:path_provider/path_provider.dart";
 
@@ -85,13 +85,53 @@ Future<ZipAudioHit?> readZipAudioEntry(String path, String word) async {
   if (reader == null) return null;
   for (final key in pronunciationKeyCandidates(word)) {
     final data = await reader.readEntry(key);
-    if (data != null) return (data: data, key: key);
+    if (data != null && data.isNotEmpty) return (data: data, key: key);
   }
   return null;
 }
 
 void closeZipAudioReader(String path) {
   _zipAudioReaders.remove(path)?.close();
+}
+
+/// Keep the user-selected order across ZIP and MDD packs, including when
+/// the context menu is used before an AudioModel has been created.
+Future<({Uint8List data, String key})?> findPackAudio(
+  String word,
+  List<MddAudioListData> packs,
+  PronunciationMode mode,
+) async {
+  if (mode == PronunciationMode.ttsOnly) return null;
+  for (final pack in packs) {
+    try {
+      if (isZipAudioPack(pack.path)) {
+        final hit = await readZipAudioEntry(pack.path, word);
+        if (hit != null) return hit;
+        continue;
+      }
+      for (final key in pronunciationKeyCandidates(word)) {
+        final audios = await mddAudioResourceDao.getByKeyAndMddAudioID(
+          key,
+          pack.id,
+        );
+        for (final audio in audios ?? <MddAudioResourceData>[]) {
+          if (resourceKeyStem(audio.key) != word.toLowerCase()) continue;
+          final reader = await mddReaderFor(pack.path);
+          final info = await reader.locate(audio.key);
+          if (info == null) continue;
+          final data = await reader.readOneMdd(info) as Uint8List;
+          if (data.isNotEmpty) return (data: data, key: audio.key);
+        }
+      }
+    } catch (error, stack) {
+      talker.error(
+        "Could not read pronunciation pack ${pack.id}",
+        error,
+        stack,
+      );
+    }
+  }
+  return null;
 }
 
 class AudioModel extends ChangeNotifier {
@@ -109,6 +149,7 @@ class AudioModel extends ChangeNotifier {
   Map<int, int> mddAudioCounts = {};
   int mddAudioListState = 0;
 
+  int _speechGeneration = 0;
   bool _isPlaying = false;
   bool get isPlaying => _isPlaying;
 
@@ -176,51 +217,27 @@ class AudioModel extends ChangeNotifier {
     String word, {
     List<MddAudioListData>? mddList,
   }) async {
-    await stopAudio();
+    final generation = ++_speechGeneration;
+    await _stopPlayback();
+    if (generation != _speechGeneration) return PronunciationResult.cancelled;
 
     final mode = settings.pronunciationMode;
     final targetList = mddList ?? mddAudioList;
-    if (mode != PronunciationMode.ttsOnly && targetList.isNotEmpty) {
-      for (final mddAudio in targetList) {
-        if (isZipAudioPack(mddAudio.path)) {
-          // Zip packs are read straight out of the archive; there is no
-          // resource table to consult.
-          final hit = await readZipAudioEntry(mddAudio.path, word);
-          if (hit != null) {
-            await playAudioBytes(
-              hit.data,
-              lookupMimeType(hit.key) ?? "audio/mpeg",
-              label: word,
-            );
-            return PronunciationResult.pack;
-          }
-          continue;
-        }
-
-        for (final key in pronunciationKeyCandidates(word)) {
-          final audios = await mddAudioResourceDao.getByKeyAndMddAudioID(
-            key,
-            mddAudio.id,
-          );
-          for (final audio in audios ?? <MddAudioResourceData>[]) {
-            if (resourceKeyStem(audio.key) != word.toLowerCase()) {
-              continue;
-            }
-
-            final reader = await mddReaderFor(mddAudio.path);
-            final info = await reader.locate(audio.key);
-            if (info == null) {
-              continue;
-            }
-
-            final Uint8List data = await reader.readOneMdd(info) as Uint8List;
-            final mimeType = lookupMimeType(audio.key) ?? "audio/spx";
-
-            await playAudioBytes(data, mimeType, label: word);
-            return PronunciationResult.pack;
-          }
-        }
+    final hit = await findPackAudio(word, targetList, mode);
+    if (generation != _speechGeneration) return PronunciationResult.cancelled;
+    if (hit != null) {
+      final played = await playAudioBytes(
+        hit.data,
+        pronunciationMimeType(hit.key, hit.data),
+        label: word,
+        requestGeneration: generation,
+      );
+      if (generation != _speechGeneration) {
+        return PronunciationResult.cancelled;
       }
+      return played
+          ? PronunciationResult.pack
+          : PronunciationResult.unavailable;
     }
 
     // Online sources run before the Linux/TTS gate: online audio is
@@ -230,19 +247,27 @@ class AudioModel extends ChangeNotifier {
     if (mode == PronunciationMode.packFirst) {
       try {
         final onlineBytes = await resolveOnlinePronunciation(word);
+        if (generation != _speechGeneration) {
+          return PronunciationResult.cancelled;
+        }
         if (onlineBytes != null && onlineBytes.isNotEmpty) {
-          await playAudioBytes(
+          final played = await playAudioBytes(
             onlineBytes,
             onlineAudioMimeType(onlineBytes),
             label: word,
+            requestGeneration: generation,
           );
-          return PronunciationResult.online;
+          if (generation != _speechGeneration) {
+            return PronunciationResult.cancelled;
+          }
+          if (played) return PronunciationResult.online;
         }
       } catch (e) {
         talker.error("Failed to resolve online pronunciation", e);
       }
     }
 
+    if (generation != _speechGeneration) return PronunciationResult.cancelled;
     if (mode == PronunciationMode.packOnly || ttsDisabledByCommandLine) {
       _onPlaybackComplete();
       return PronunciationResult.unavailable;
@@ -250,6 +275,51 @@ class AudioModel extends ChangeNotifier {
 
     if (Platform.isLinux) {
       return _playWordViaLinuxTts(word);
+    }
+
+    final language = settings.ttsLanguage;
+    if (Platform.isWindows && language != null && language.isNotEmpty) {
+      try {
+        final voices = await flutterTts.getLanguages as List;
+        if (generation != _speechGeneration) {
+          return PronunciationResult.cancelled;
+        }
+        final native = windowsVoiceTag(language, voices);
+        if (native == null) {
+          if (!isPersianVoice(language)) {
+            return PronunciationResult.unavailable;
+          }
+          final wav = await windowsPersianSpeech(
+            word,
+            rate: settings.ttsSpeechRate,
+            pitch: settings.ttsPitch,
+          );
+          if (generation != _speechGeneration) {
+            return PronunciationResult.cancelled;
+          }
+          if (wav == null) return PronunciationResult.unavailable;
+          final played = await playAudioBytes(
+            wav,
+            "audio/wav",
+            label: word,
+            requestGeneration: generation,
+          );
+          if (generation != _speechGeneration) {
+            return PronunciationResult.cancelled;
+          }
+          return played
+              ? PronunciationResult.tts
+              : PronunciationResult.unavailable;
+        }
+        final selected = await flutterTts.setLanguage(native);
+        if (generation != _speechGeneration) {
+          return PronunciationResult.cancelled;
+        }
+        if (selected == 0) return PronunciationResult.unavailable;
+      } catch (e) {
+        talker.error("Failed to select Windows speech voice", e);
+        return PronunciationResult.unavailable;
+      }
     }
 
     _isPlaying = true;
@@ -262,7 +332,11 @@ class AudioModel extends ChangeNotifier {
 
     try {
       _setupTtsHandlers();
-      await flutterTts.speak(word);
+      final result = await flutterTts.speak(word);
+      if (Platform.isAndroid && result == 0) {
+        _onPlaybackComplete();
+        return PronunciationResult.unavailable;
+      }
       return PronunciationResult.tts;
     } catch (e) {
       talker.error("Failed to speak via TTS", e);
@@ -306,10 +380,7 @@ class AudioModel extends ChangeNotifier {
       talker.error("Failed to speak via Linux TTS", e);
     }
 
-    // SSIP failed (or is absent): fall back to a synthesized WAV,
-    // played like pack/online audio. The WAV bytes existing is the
-    // success signal, matching the pack and online paths, which
-    // likewise ignore playAudioBytes' result.
+    // SSIP failed or is absent. Try a synthesized WAV.
     try {
       final wav = await linuxTtsDriver.synthesizeWav(
         word,
@@ -333,8 +404,13 @@ class AudioModel extends ChangeNotifier {
     Uint8List audio,
     String mimeType, {
     String? label,
+    int? requestGeneration,
   }) async {
-    await stopAudio();
+    // A word lookup already stopped the previous player. Keep the same
+    // request through preparation so an explicit stop also cancels fallback.
+    final generation = requestGeneration ?? ++_speechGeneration;
+    if (requestGeneration == null) await _stopPlayback();
+    if (generation != _speechGeneration) return false;
 
     _isPlaying = true;
     _playingWord = label;
@@ -363,6 +439,10 @@ class AudioModel extends ChangeNotifier {
       );
 
       await player.setSourceBytes(audio, mimeType: mimeType);
+      if (!identical(player, _activePlayer) ||
+          generation != _speechGeneration) {
+        return false;
+      }
       await player.resume();
       return true;
     } catch (e) {
@@ -418,7 +498,12 @@ class AudioModel extends ChangeNotifier {
     }
   }
 
-  Future<void> stopAudio() async {
+  Future<void> stopAudio() {
+    _speechGeneration++;
+    return _stopPlayback();
+  }
+
+  Future<void> _stopPlayback() async {
     _safetyTimer?.cancel();
     _safetyTimer = null;
 
@@ -515,6 +600,7 @@ class AudioModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _speechGeneration++;
     _safetyTimer?.cancel();
     unawaited(_playerCompleteSub?.cancel());
     unawaited(_playerStateSub?.cancel());

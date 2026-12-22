@@ -6,6 +6,8 @@ import "package:audioplayers/audioplayers.dart";
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
+import "package:ciyue/services/windows_pronunciation.dart";
+import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:flutter_tts/flutter_tts.dart";
 
 /// Applies the user's TTS settings (engine, language, speech rate, pitch)
@@ -30,11 +32,15 @@ class TtsHelper {
   TtsHelper._();
 
   static String? _speaking;
+  static int _generation = 0;
 
-  /// Linux-only player for the espeak WAV fallback (SSIP speech
-  /// needs no player). Stopped by [stop] and before a new utterance.
-  static AudioPlayer? _linuxPlayer;
-  static StreamSubscription<void>? _linuxPlayerSub;
+  /// Player shared by the Linux and Windows eSpeak fallbacks.
+  static AudioPlayer? _wavPlayer;
+
+  @visibleForTesting
+  static AudioPlayer Function()? wavPlayerFactory;
+
+  static StreamSubscription<void>? _wavPlayerSub;
 
   /// Linux-only estimate timer that clears [_speaking] after the
   /// speech has plausibly finished. SSIP END events are never
@@ -104,28 +110,68 @@ class TtsHelper {
   /// unhandled async error from a button tap. On Linux the native
   /// backends are used instead (see [_speakViaLinuxTts]); flutter_tts
   /// is never touched there.
-  static Future<void> toggleSpeak(String text) async {
+  static Future<void> toggleSpeak(
+    String text, {
+    void Function()? onUnavailable,
+    void Function()? onMissingPersianVoice,
+  }) async {
     if (ttsDisabledByCommandLine) return;
+    final clean = stripMarkdown(text);
+    if (clean.isEmpty) return;
+    if (_speaking == clean) {
+      await stop();
+      return;
+    }
+    final generation = ++_generation;
     try {
-      final clean = stripMarkdown(text);
-      if (clean.isEmpty) return;
-      if (_speaking == clean) {
-        await stop();
-        return;
+      if (Platform.isLinux || Platform.isWindows) {
+        await _stopPlayback();
+        if (_generation != generation) return;
       }
       if (Platform.isLinux) {
-        // Stop any in-flight Linux speech/WAV first, so speaking a
-        // different text interrupts the previous utterance instead
-        // of queueing behind it.
-        await stop();
-        await _speakViaLinuxTts(clean);
+        await _speakViaLinuxTts(clean, generation, onUnavailable);
         return;
       }
+      if (Platform.isWindows) {
+        final language = settings.ttsLanguage;
+        if (language != null && isPersianVoice(language)) {
+          _speaking = clean;
+          final voices = await flutterTts.getLanguages as List;
+          if (_generation != generation) return;
+          if (windowsVoiceTag(language, voices) == null) {
+            if (windowsEspeakPath() == null) {
+              _speaking = null;
+              (onMissingPersianVoice ?? onUnavailable)?.call();
+              return;
+            }
+            final wav = await windowsPersianSpeech(
+              clean,
+              rate: settings.ttsSpeechRate,
+              pitch: settings.ttsPitch,
+            );
+            if (_generation != generation) return;
+            if (wav == null) {
+              _speaking = null;
+              onUnavailable?.call();
+              return;
+            }
+            await _playWav(generation, wav);
+            return;
+          }
+        }
+      }
       await _prepare();
+      if (_generation != generation) return;
       _speaking = clean;
-      await flutterTts.speak(clean);
+      final result = await flutterTts.speak(clean);
+      if (result == 0 && _generation == generation) {
+        _speaking = null;
+        onUnavailable?.call();
+      }
     } catch (_) {
+      if (_generation != generation) return;
       _speaking = null;
+      onUnavailable?.call();
     }
   }
 
@@ -133,13 +179,13 @@ class TtsHelper {
   /// a throwaway player. Mirrors the word-pronunciation chain's
   /// backend order; the markdown-stripped text is spoken with the
   /// same rate/pitch/language/voice settings as word pronunciation.
-  static Future<void> _speakViaLinuxTts(String clean) async {
+  static Future<void> _speakViaLinuxTts(
+    String clean,
+    int generation,
+    void Function()? onUnavailable,
+  ) async {
     _speaking = clean;
     _linuxSpeechTimer?.cancel();
-    final seconds = (clean.length ~/ 8).clamp(3, 30);
-    _linuxSpeechTimer = Timer(Duration(seconds: seconds), () {
-      if (_speaking == clean) _speaking = null;
-    });
 
     final options = linuxTtsSpeakOptions();
     try {
@@ -150,11 +196,19 @@ class TtsHelper {
         pitch: options.pitch,
         voice: options.voice,
       );
-      if (spoken.success) return;
+      if (_generation != generation) return;
+      if (spoken.success) {
+        final seconds = (clean.length ~/ 8).clamp(3, 30);
+        _linuxSpeechTimer = Timer(Duration(seconds: seconds), () {
+          if (_generation == generation) _speaking = null;
+        });
+        return;
+      }
     } catch (_) {
       // Fall through to the WAV fallback below.
     }
 
+    if (_generation != generation) return;
     Uint8List? wav;
     try {
       wav = await linuxTtsDriver.synthesizeWav(
@@ -166,46 +220,70 @@ class TtsHelper {
     } catch (_) {
       wav = null;
     }
+    if (_generation != generation) return;
     if (wav == null || wav.isEmpty) {
       _linuxSpeechTimer?.cancel();
       _linuxSpeechTimer = null;
       _speaking = null;
+      onUnavailable?.call();
       return;
     }
-    await _playLinuxWav(clean, wav);
+    await _playWav(generation, wav);
   }
 
-  static Future<void> _playLinuxWav(String clean, Uint8List wav) async {
-    await _stopLinuxPlayer();
+  static Future<void> _playWav(int generation, Uint8List wav) async {
+    if (_generation != generation) return;
+    await _stopWavPlayer();
+    if (_generation != generation) return;
+    final player = wavPlayerFactory?.call() ?? AudioPlayer();
     try {
-      final player = AudioPlayer();
-      _linuxPlayer = player;
-      _linuxPlayerSub = player.onPlayerComplete.listen((_) {
-        if (_speaking == clean) _speaking = null;
-        unawaited(_stopLinuxPlayer());
-      });
+      _wavPlayer = player;
+      void finish() {
+        if (!identical(_wavPlayer, player)) return;
+        if (_generation == generation) _speaking = null;
+        unawaited(_stopWavPlayer());
+      }
+
+      _wavPlayerSub = player.onPlayerComplete.listen(
+        (_) => finish(),
+        onError: (Object error, StackTrace stack) => finish(),
+      );
       await player.setSourceBytes(wav, mimeType: "audio/wav");
-      await player.resume();
+      if (identical(_wavPlayer, player)) await player.resume();
     } catch (_) {
+      if (!identical(_wavPlayer, player)) return;
       _speaking = null;
-      await _stopLinuxPlayer();
+      await _stopWavPlayer();
+      rethrow;
     }
   }
 
-  static Future<void> _stopLinuxPlayer() async {
-    await _linuxPlayerSub?.cancel();
-    _linuxPlayerSub = null;
-    final player = _linuxPlayer;
-    _linuxPlayer = null;
+  static Future<void> _stopWavPlayer() async {
+    final cancellation = _wavPlayerSub?.cancel();
+    _wavPlayerSub = null;
+    final player = _wavPlayer;
+    _wavPlayer = null;
+    try {
+      await cancellation;
+    } catch (_) {
+      // A stream error must not prevent disposal of the underlying player.
+    }
     if (player != null) {
       try {
         await player.stop();
-        await player.release();
+      } catch (_) {}
+      try {
+        await player.dispose();
       } catch (_) {}
     }
   }
 
-  static Future<void> stop() async {
+  static Future<void> stop() {
+    _generation++;
+    return _stopPlayback();
+  }
+
+  static Future<void> _stopPlayback() async {
     _speaking = null;
     _linuxSpeechTimer?.cancel();
     _linuxSpeechTimer = null;
@@ -213,15 +291,29 @@ class TtsHelper {
       // Stop both: the WAV player (if the espeak fallback is
       // playing) and the SSIP speech (if speech-dispatcher is
       // speaking), so tap-again-to-stop works on either backend.
-      await _stopLinuxPlayer();
-      try {
-        await linuxTtsDriver.stop();
-      } catch (_) {}
+      await stopNativePlayback(linuxTtsDriver.stop);
+      return;
+    }
+    if (Platform.isWindows) {
+      await stopNativePlayback(flutterTts.stop);
       return;
     }
     try {
       await flutterTts.stop();
     } catch (_) {}
+  }
+
+  /// Issue native stop before awaiting WAV disposal. Otherwise a slow
+  /// disposal can stop the next utterance after it has started.
+  @visibleForTesting
+  static Future<void> stopNativePlayback(
+    Future<dynamic> Function() stopNative,
+  ) async {
+    final disposing = _stopWavPlayer();
+    try {
+      await stopNative();
+    } catch (_) {}
+    await disposing;
   }
 
   static bool get isSpeaking => _speaking != null;

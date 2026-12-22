@@ -3,7 +3,7 @@ import "dart:async";
 import "package:ciyue/repositories/chat_scenarios.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/ai.dart";
-import "package:ciyue/services/tts.dart";
+import "package:ciyue/ui/core/speech.dart";
 import "package:ciyue/ui/core/e_ink.dart";
 import "package:ciyue/ui/pages/chat/chat_image_viewer.dart";
 import "package:ciyue/ui/pages/chat/chat_sessions_page.dart";
@@ -774,7 +774,7 @@ class ChatBubble extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       tooltip: AppLocalizations.of(context)!.readAloud,
                       icon: const Icon(Icons.volume_up_outlined),
-                      onPressed: () => TtsHelper.toggleSpeak(message),
+                      onPressed: () => toggleSpeech(context, message),
                     ),
                     IconButton(
                       iconSize: 16,

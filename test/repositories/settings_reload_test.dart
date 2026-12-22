@@ -87,4 +87,14 @@ void main() {
     expect(settings.mobileToolbarPreset, MobileToolbarPreset.bottomDouble);
     expect(Settings().mobileToolbarPreset, MobileToolbarPreset.bottomDouble);
   });
+
+  test("action button labels default to on and persist", () async {
+    final settings = Settings();
+    expect(settings.showActionButtonLabels, isTrue);
+
+    await settings.setShowActionButtonLabels(false);
+
+    expect(settings.showActionButtonLabels, isFalse);
+    expect(Settings().showActionButtonLabels, isFalse);
+  });
 }

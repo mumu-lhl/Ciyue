@@ -165,11 +165,8 @@ class PersonalDictionaryService {
   /// Whether [id] is the id of an existing personal dictionary. A
   /// missing row or a row of another type is not one.
   Future<bool> dictionaryExists(int id) async {
-    try {
-      return await _dictionaryListDao.getType(id) == DictionaryType.personal;
-    } catch (_) {
-      return false;
-    }
+    final row = await _dictionaryListDao.getById(id);
+    return row?.type == DictionaryType.personal;
   }
 
   /// Whether a personal dictionary named [name] already exists

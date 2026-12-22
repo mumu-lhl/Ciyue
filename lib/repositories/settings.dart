@@ -90,6 +90,9 @@ class Settings extends ChangeNotifier {
   late bool showSearchPane;
   late double searchPaneWidth;
   late bool showMoreOptionsButton;
+
+  /// Whether the home page action chips show their labels next to the icons.
+  late bool showActionButtonLabels;
   late bool showSearchBarInWordDisplay;
 
   /// Whether an entry page offers "read from here", which switches to reading
@@ -298,6 +301,7 @@ class Settings extends ChangeNotifier {
     showSearchPane = prefs.getBool("showSearchPane") ?? true;
     searchPaneWidth = prefs.getDouble("searchPaneWidth") ?? 360;
     showMoreOptionsButton = prefs.getBool("showMoreOptionsButton") ?? true;
+    showActionButtonLabels = prefs.getBool("showActionButtonLabels") ?? true;
     showSearchBarInWordDisplay =
         prefs.getBool("showSearchBarInWordDisplay") ?? true;
     showReadFromHereButton = prefs.getBool("showReadFromHereButton") ?? true;
@@ -622,6 +626,26 @@ class Settings extends ChangeNotifier {
     showGroupNameInAppBar = value;
     await prefs.setBool("showGroupNameInAppBar", value);
     notifyListeners();
+  }
+
+  bool _updatingActionButtonLabels = false;
+
+  Future<void> setShowActionButtonLabels(bool value) async {
+    // Ignore taps that race an in-flight save; otherwise an older failed
+    // write could roll back a newer value that already succeeded.
+    if (_updatingActionButtonLabels) return;
+    _updatingActionButtonLabels = true;
+    final previous = showActionButtonLabels;
+    showActionButtonLabels = value;
+    try {
+      await prefs.setBool("showActionButtonLabels", value);
+    } catch (_) {
+      showActionButtonLabels = previous;
+      rethrow;
+    } finally {
+      _updatingActionButtonLabels = false;
+      notifyListeners();
+    }
   }
 
   Future<void> setShowSearchPane(bool value) async {

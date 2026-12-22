@@ -90,6 +90,7 @@ const Map<String, String> _wiktionarySectionNames = {
   "hu": "Hungarian",
   "tr": "Turkish",
   "ar": "Arabic",
+  "fa": "Persian",
   "he": "Hebrew",
   "hi": "Hindi",
   "th": "Thai",
@@ -128,6 +129,8 @@ const Map<String, String> _iso639Aliases = {
   "hun": "hu",
   "tur": "tr",
   "ara": "ar",
+  "fas": "fa",
+  "per": "fa",
   "heb": "he",
   "hin": "hi",
   "tha": "th",
@@ -303,7 +306,12 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
     OnlineHttpFetcher? fetcher,
     this._preferences,
     this._apiKeyReader,
-  }) : _fetcher = fetcher ?? _plainDioFetcher();
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now,
+       _fetcher = fetcher ?? _plainDioFetcher();
+
+  final DateTime Function() _now;
+  final _retryAfter = <(String, String), DateTime>{};
 
   @override
   String get id => "forvo";
@@ -379,15 +387,33 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
   @override
   Future<Uint8List?> fetchAudio(String word, String languageCode) async {
     try {
+      return await _fetchForCache(word, languageCode);
+    } on OnlinePronunciationTransientException {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> _fetchForCache(String word, String languageCode) async {
+    try {
       final key =
           await (_apiKeyReader?.call() ??
               SimpleSecureStorage.read(apiKeyStorageKey));
-      if (key == null || key.isEmpty) return null;
+      if (key == null || key.trim().isEmpty) {
+        throw const OnlinePronunciationTransientException(0);
+      }
       if (key != _lastObservedKey) {
+        _retryAfter.clear();
         _lastObservedKey = key;
         _keyInvalid = false;
       }
-      if (_keyInvalid) return null;
+      if (_keyInvalid) throw const OnlinePronunciationTransientException(403);
+
+      final lookup = (languageCode, word);
+      final now = _now();
+      _retryAfter.removeWhere((_, until) => !until.isAfter(now));
+      if (_retryAfter.containsKey(lookup)) {
+        throw const OnlinePronunciationTransientException(429);
+      }
 
       final store = _preferences ?? prefs;
       final today = _todayString();
@@ -397,7 +423,9 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
         await store.setString(quotaDateKey, today);
         await store.setInt(quotaCountKey, 0);
       }
-      if (count >= maxRequestsPerDay) return null;
+      if (count >= maxRequestsPerDay) {
+        throw const OnlinePronunciationTransientException(429);
+      }
       // The API call counts against the quota whether or not it
       // succeeds, so the count is incremented before requesting.
       await store.setInt(quotaCountKey, count + 1);
@@ -406,22 +434,35 @@ class ForvoPronunciationSource implements OnlinePronunciationSource {
         apiUri(apiKey: key, word: word, languageCode: languageCode),
         asBytes: false,
       );
-      if (response.statusCode == 401 || response.statusCode == 403) {
-        _keyInvalid = true;
-        return null;
+      if (response.statusCode != 200) {
+        // An older response must not disable a replacement API key.
+        if (key == _lastObservedKey) {
+          if (response.statusCode == 401 || response.statusCode == 403) {
+            _keyInvalid = true;
+          } else {
+            _retryAfter[lookup] = _now().add(const Duration(seconds: 30));
+          }
+        }
+        throw OnlinePronunciationTransientException(response.statusCode);
       }
-      if (response.statusCode != 200) return null;
       final mp3Url = mp3PathFromJson(response.data);
       if (mp3Url == null) return null;
 
       final audioResponse = await _fetcher(Uri.parse(mp3Url), asBytes: true);
-      if (audioResponse.statusCode != 200) return null;
       final bytes = audioResponse.bytes;
-      if (bytes == null || bytes.isEmpty) return null;
+      if (audioResponse.statusCode != 200 || bytes == null || bytes.isEmpty) {
+        if (key == _lastObservedKey) {
+          _retryAfter[lookup] = _now().add(const Duration(seconds: 30));
+        }
+        throw OnlinePronunciationTransientException(audioResponse.statusCode);
+      }
       return bytes;
-    } catch (e, stackTrace) {
-      talker.error("Forvo pronunciation request failed", e, stackTrace);
-      return null;
+    } on OnlinePronunciationTransientException {
+      rethrow;
+    } catch (e) {
+      // The exception may include the complete request URL with the API key.
+      talker.error("Forvo pronunciation request failed (${e.runtimeType})");
+      throw const OnlinePronunciationTransientException(0);
     }
   }
 }
@@ -514,15 +555,19 @@ class WiktionaryPronunciationSource implements OnlinePronunciationSource {
 
   /// The deterministic Commons transcode URL for [filename]:
   /// `.ogg`/`.oga` sources get an `.mp3` derivative, `.wav` sources
-  /// get an `.ogg` derivative. Returns null for other extensions
+  /// get an `.ogg` derivative by default or MP3 on Windows. Returns null
+  /// for other extensions
   /// (`.mp3` sources use the imageinfo API instead; see [_audioUrlFor]).
-  static String? commonsTranscodeUrl(String filename) {
+  static String? commonsTranscodeUrl(
+    String filename, {
+    bool preferMp3 = false,
+  }) {
     final lower = filename.toLowerCase();
     final String derivativeExtension;
     if (lower.endsWith(".ogg") || lower.endsWith(".oga")) {
       derivativeExtension = "mp3";
     } else if (lower.endsWith(".wav")) {
-      derivativeExtension = "ogg";
+      derivativeExtension = preferMp3 ? "mp3" : "ogg";
     } else {
       return null;
     }
@@ -736,7 +781,8 @@ class WiktionaryPronunciationSource implements OnlinePronunciationSource {
       if (response.statusCode != 200) return null;
       return imageInfoUrlFromJson(response.data);
     }
-    return commonsTranscodeUrl(filename);
+    // Windows Media Foundation does not always have a Vorbis decoder.
+    return commonsTranscodeUrl(filename, preferMp3: Platform.isWindows);
   }
 
   Future<Uint8List?> _fetchBytes(Uri url) async {
@@ -1022,14 +1068,28 @@ class OnlinePronunciationCoordinator {
     final cache = await _cacheInstance();
     if (cache != null) {
       final hit = await cache.get(source.id, language, word);
-      if (hit != null) return hit;
+      if (hit != null) {
+        final staleOgg =
+            Platform.isWindows &&
+            source is WiktionaryPronunciationSource &&
+            onlineAudioMimeType(hit) == "audio/ogg";
+        if (!staleOgg) return hit;
+        // A stale hit would prevent putMiss from recording a definitive 404.
+        try {
+          await cache._hitFile(source.id, language, word).delete();
+        } on FileSystemException {
+          // Cache eviction may already have removed this file.
+        }
+      }
       if (await cache.hasRecentMiss(source.id, language, word)) {
         return null;
       }
     }
     Uint8List? bytes;
     try {
-      bytes = await source.fetchAudio(word, language);
+      bytes = source is ForvoPronunciationSource
+          ? await source._fetchForCache(word, language)
+          : await source.fetchAudio(word, language);
     } on OnlinePronunciationTransientException {
       // Refused/rate-limited: no audio, and no miss record.
       return null;
@@ -1038,11 +1098,7 @@ class OnlinePronunciationCoordinator {
       return null;
     }
     if (bytes == null || bytes.isEmpty) {
-      // A rejected Forvo key is not a property of this word: don't
-      // let a miss record suppress the retry after the key changes.
-      final keyRejected =
-          source is ForvoPronunciationSource && source.keyMarkedInvalid;
-      if (cache != null && !keyRejected) {
+      if (cache != null) {
         await cache.putMiss(source.id, language, word);
       }
       return null;
