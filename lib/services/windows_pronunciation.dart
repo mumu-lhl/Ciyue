@@ -23,8 +23,9 @@ String? findWindowsEspeak(
     }
     dir = dir.replaceAll("/", "\\").replaceFirst(RegExp(r"\\+$"), "");
     if (!RegExp(r"^[A-Za-z]:\\").hasMatch(dir) ||
-        dir.split("\\").contains(".."))
+        dir.split("\\").contains("..")) {
       continue;
+    }
     final path = "$dir\\espeak-ng.exe";
     if (exists(path)) return path;
   }
