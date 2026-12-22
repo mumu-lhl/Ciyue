@@ -3,6 +3,8 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:charset/charset.dart";
+import "package:crypto/crypto.dart";
+import "package:ciyue/services/babylon_storage.dart";
 
 class _Block {
   _Block(this.bytes);
@@ -63,9 +65,61 @@ Encoding _charset(int code) => switch (code) {
   _ => throw FormatException("Unsupported Babylon charset $code"),
 };
 
-/// Invoke on a worker isolate. Stage all three files before publishing.
+const _converterVersion = 2;
+
+Future<String> _fingerprint(File input) async {
+  final before = await input.stat();
+  final digest = await sha256.bind(input.openRead()).first;
+  final after = await input.stat();
+  if (before.modified != after.modified || before.size != after.size) {
+    throw const FileSystemException("Babylon source changed while reading");
+  }
+  return jsonEncode({
+    "version": _converterVersion,
+    "source": input.absolute.path,
+    "modified": after.modified.microsecondsSinceEpoch,
+    "size": after.size,
+    "sha256": digest.toString(),
+  });
+}
+
 Future<void> convertBgl(String source, String destination, String title) async {
+  final staged = await stageBgl(source, destination, title, force: true);
+  if (staged == null) return;
+  await publishBgl(staged, destination);
+}
+
+/// Run on the worker. Never close an active reader just to check the source.
+Future<String?> stageBgl(
+  String source,
+  String destination,
+  String title, {
+  bool force = false,
+}) async {
   final input = File(source);
+  final signature = await _fingerprint(input);
+  final metadata = File("$destination/glossary.json");
+  if (await FileSystemEntity.isLink(destination)) {
+    throw FileSystemException("Unexpected Babylon directory link", destination);
+  }
+  if (!force &&
+      await FileSystemEntity.type(metadata.path, followLinks: false) ==
+          FileSystemEntityType.file &&
+      await metadata.length() == utf8.encode(signature).length &&
+      utf8.decode(await metadata.readAsBytes(), allowMalformed: true) ==
+          signature) {
+    var complete = true;
+    for (final suffix in ["ifo", "idx", "dict"]) {
+      final file = File("$destination/glossary.$suffix");
+      if (await FileSystemEntity.type(file.path, followLinks: false) !=
+              FileSystemEntityType.file ||
+          await file.length() == 0) {
+        complete = false;
+        break;
+      }
+    }
+    if (complete) return null;
+  }
   final header = await input.open();
   late final int offset;
   try {
@@ -110,14 +164,34 @@ Future<void> convertBgl(String source, String destination, String title) async {
       file.closeSync();
     }
     raw.deleteSync();
-    await _publish(dir, destination);
-  } finally {
+    if (await _fingerprint(input) != signature) {
+      throw const FileSystemException(
+        "Babylon source changed during conversion",
+      );
+    }
+    await File("${dir.path}/glossary.json")
+        .writeAsString(signature, flush: true);
+    return dir.path;
+  } catch (_) {
     if (await dir.exists()) await dir.delete(recursive: true);
+    rethrow;
   }
 }
 
 // A removed registration or interrupted import may leave a partial copy.
 // Never recursively remove a destination containing unrelated files.
+Future<void> publishBgl(String path, String destination) async {
+  final staged = Directory(path);
+  final backupBase = File("$path.previous/glossary").uri.toFilePath();
+  pendingBabylonImports.add(backupBase);
+  try {
+    await _publish(staged, destination);
+  } finally {
+    pendingBabylonImports.remove(backupBase);
+    if (await staged.exists()) await staged.delete(recursive: true);
+  }
+}
+
 Future<void> _publish(Directory staged, String destination) async {
   final current = Directory(destination);
   if (!await current.exists()) {
@@ -127,7 +201,12 @@ Future<void> _publish(Directory staged, String destination) async {
   if (await FileSystemEntity.isLink(destination)) {
     throw FileSystemException("Unexpected Babylon directory link", destination);
   }
-  const generated = {"glossary.ifo", "glossary.idx", "glossary.dict"};
+  const generated = {
+    "glossary.ifo",
+    "glossary.idx",
+    "glossary.dict",
+    "glossary.json",
+  };
   await for (final entity in current.list(followLinks: false)) {
     if (entity is! File || !generated.contains(entity.uri.pathSegments.last)) {
       throw FileSystemException(
@@ -161,13 +240,15 @@ void _write(RandomAccessFile file, int end, String base, String title) {
     } else if (b.left >= 2) {
       switch (b.number(2)) {
         case 0x0c:
-          if (b.left < 1 || b.left > 8)
+          if (b.left < 1 || b.left > 8) {
             throw const FormatException("Invalid entry count");
+          }
           declaredEntries = b.number(b.left);
         case 0x11:
           // Big-endian metadata fields vary in width. Bit 15 signals UTF-8.
-          if (b.left < 1 || b.left > 8)
+          if (b.left < 1 || b.left > 8) {
             throw const FormatException("Invalid Babylon flags");
+          }
           unicode = (b.number(b.left) & 0x8000) != 0;
         case 0x1a:
           source = b.number(1);

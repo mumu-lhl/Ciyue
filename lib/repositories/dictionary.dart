@@ -1502,6 +1502,47 @@ Future<String> _babylonBase(String path) async {
   return join(destination, "glossary");
 }
 
+// Keep the worker closure independent of the UI and database handles.
+Future<String?> _stageBabylon(String source, String destination) => Isolate.run(
+  () => stageBgl(source, destination, basenameWithoutExtension(source)),
+);
+
+Future<void> _refreshBabylon(
+  ProviderContainer container,
+  String base,
+  String staged,
+) async {
+  try {
+    await dictManager._enqueueGroupOperation(() async {
+      final id = await dictionaryListDao.getId(base);
+      final previous = dictManager.dicts[id];
+      if (previous != null) {
+        await previous.close();
+        dictManager.dicts.remove(id);
+      }
+      try {
+        final cache = File(
+          join(
+            (await getApplicationCacheDirectory()).path,
+            "dict_reader_${id}_stardict.cidx",
+          ),
+        );
+        if (await cache.exists()) await cache.delete();
+        await container.read(fullTextSearchServiceProvider).dropDictionary(id);
+        await publishBgl(staged, dirname(base));
+      } finally {
+        // On publication failure the old directory is still in place.
+        if (previous != null) await dictManager.add(id, base);
+        container.read(dictManagerModelProvider).onDictionariesChanged?.call();
+        container.read(dictManagerModelProvider).update();
+      }
+    });
+  } finally {
+    final dir = Directory(staged);
+    if (await dir.exists()) await dir.delete(recursive: true);
+  }
+}
+
 /// The StarDict counterpart of [selectMdx]: same registration rules — the
 /// extension-less path is the dictionary's identity, existing paths are
 /// skipped, failures surface the same toast.
@@ -1534,10 +1575,16 @@ Future<void> selectStardict(
           final base = await _babylonBase(path);
           if (!pendingBabylonImports.add(base)) continue;
           pending = base;
-          if (await dictionaryListDao.dictionaryExist(base)) continue;
+          if (!context.mounted) return;
+          final container = ProviderScope.containerOf(context, listen: false);
+          final registered = await dictionaryListDao.dictionaryExist(base);
           final destination = dirname(base);
-          final title = basenameWithoutExtension(path);
-          await Isolate.run(() => convertBgl(path, destination, title));
+          final staged = await _stageBabylon(path, destination);
+          if (registered) {
+            if (staged != null) await _refreshBabylon(container, base, staged);
+            continue;
+          }
+          if (staged != null) await publishBgl(staged, destination);
           pathNoExtension = base;
         } else {
           pathNoExtension = setExtension(path, "");

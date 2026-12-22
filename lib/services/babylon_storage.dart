@@ -24,11 +24,12 @@ bool isBabylonCopy(Directory root, String base) {
 int _files(Directory root, Directory dir, {required bool remove}) {
   if (!_realDirectory(root) || !_realDirectory(dir)) return 0;
   var bytes = 0;
-  for (final suffix in ["ifo", "idx", "dict"]) {
+  for (final suffix in ["ifo", "idx", "dict", "json"]) {
     final file = File(_child(dir, "glossary.$suffix"));
     if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
-        FileSystemEntityType.file)
+        FileSystemEntityType.file) {
       continue;
+    }
     final size = file.lengthSync();
     if (remove) file.deleteSync();
     bytes += size;
@@ -38,8 +39,9 @@ int _files(Directory root, Directory dir, {required bool remove}) {
 }
 
 void removeBabylonCopy(Directory root, String base) {
-  if (!isBabylonCopy(root, base) || pendingBabylonImports.contains(base))
+  if (!isBabylonCopy(root, base) || pendingBabylonImports.contains(base)) {
     return;
+  }
   _files(root, File(base).parent, remove: true);
 }
 
