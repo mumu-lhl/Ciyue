@@ -725,6 +725,65 @@ void main() {
       },
     );
 
+    test(
+      "failed language discovery is retried once a backend recovers",
+      () async {
+        final factory = _FakeTransportFactory(
+          scripts: [_bytes("")],
+          connectFails: true,
+        );
+        final espeak = _FakeEspeak(
+          result: const EspeakResult(exitCode: 1, stdout: [], stderr: []),
+        );
+        final service = makeService(factory: factory, espeak: espeak);
+
+        expect(await service.languages(), isEmpty);
+
+        espeak.result = EspeakResult(
+          exitCode: 0,
+          stdout: _bytes(
+            "Pty Language Age/Gender VoiceName File Other\n"
+            " 2 en-us --/M English_(America) gmw/en-US\n",
+          ),
+          stderr: const [],
+        );
+
+        expect(await service.languages(), ["en-US"]);
+      },
+    );
+
+    test("refresh bypasses a cached language list", () async {
+      final factory = _FakeTransportFactory(
+        scripts: [_bytes("")],
+        connectFails: true,
+      );
+      final espeak = _FakeEspeak(
+        result: EspeakResult(
+          exitCode: 0,
+          stdout: _bytes(
+            "Pty Language Age/Gender VoiceName File Other\n"
+            " 2 en-us --/M English_(America) gmw/en-US\n",
+          ),
+          stderr: const [],
+        ),
+      );
+      final service = makeService(factory: factory, espeak: espeak);
+
+      expect(await service.languages(), ["en-US"]);
+
+      espeak.result = EspeakResult(
+        exitCode: 0,
+        stdout: _bytes(
+          "Pty Language Age/Gender VoiceName File Other\n"
+          " 5 de --/M German gmw/de\n",
+        ),
+        stderr: const [],
+      );
+
+      expect(await service.languages(), ["en-US"]);
+      expect(await service.languages(refresh: true), ["de"]);
+    });
+
     test("SSIP 304 returns an empty list", () async {
       final factory = _FakeTransportFactory(
         scripts: [

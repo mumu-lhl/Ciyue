@@ -47,7 +47,7 @@ class _NeverSpeaksLinuxTtsDriver implements LinuxTtsDriver {
       const LinuxTtsAvailability(ssip: false, espeak: false);
 
   @override
-  Future<List<String>> languages() async => [];
+  Future<List<String>> languages({bool refresh = false}) async => [];
 
   @override
   Future<List<LinuxVoice>> voices({String? language}) async => [];

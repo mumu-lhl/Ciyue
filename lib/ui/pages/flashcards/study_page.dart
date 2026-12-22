@@ -168,7 +168,9 @@ class _FlashcardStudyPageState extends ConsumerState<FlashcardStudyPage> {
         IconButton(
           icon: const Icon(Icons.volume_up),
           onPressed: () {
-            unawaited(TtsHelper.toggleSpeak(word));
+            // The card word is a plain headword, not Markdown: keep
+            // punctuation such as underscores intact when speaking it.
+            unawaited(TtsHelper.toggleSpeak(word, stripMarkdown: false));
           },
         ),
       ],

@@ -43,7 +43,7 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
       availability;
 
   @override
-  Future<List<String>> languages() async => [];
+  Future<List<String>> languages({bool refresh = false}) async => [];
 
   @override
   Future<List<LinuxVoice>> voices({String? language}) async => voiceList;

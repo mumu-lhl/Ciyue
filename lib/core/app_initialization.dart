@@ -15,13 +15,13 @@ import "package:ciyue/services/global_hotkey.dart";
 import "package:ciyue/services/lookup_bubble.dart";
 import "package:ciyue/services/lookup_hotkey.dart";
 import "package:ciyue/services/hunspell.dart";
-import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/changelog.dart";
 import "package:ciyue/services/platform.dart";
 import "package:ciyue/services/selection_text_provider.dart";
 import "package:ciyue/services/selection_watcher.dart";
 import "package:ciyue/services/selection_watcher_x11.dart";
 import "package:ciyue/services/startup.dart";
+import "package:ciyue/services/tts.dart";
 import "package:ciyue/services/updater.dart";
 import "package:ciyue/services/web_server_service.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -391,12 +391,7 @@ Future<void> initApp({bool isFloatingWindow = false}) async {
 
     try {
       if (Platform.isLinux) {
-        final linuxLanguages = await linuxTtsDriver.languages();
-        for (final language in linuxLanguages) {
-          if (!ttsLanguages.contains(language)) {
-            ttsLanguages.add(language);
-          }
-        }
+        await refreshLinuxTtsLanguages();
       } else {
         final List<dynamic> originalTTSLanguages =
             await flutterTts.getLanguages;
@@ -405,18 +400,7 @@ Future<void> initApp({bool isFloatingWindow = false}) async {
             ttsLanguages.add(language);
           }
         }
-      }
-      ttsLanguages.sort((a, b) => a.toString().compareTo(b.toString()));
-      if (Platform.isLinux && ttsLanguages.isNotEmpty) {
-        // The settings page may be built before this background load
-        // completes; notify it so the language list appears.
-        if (settings.ttsLanguage == null || settings.ttsLanguage!.isEmpty) {
-          final defaultLanguage = ttsLanguages.contains("en-US")
-              ? "en-US"
-              : ttsLanguages.first.toString();
-          await settings.setTTSLanguage(defaultLanguage);
-        }
-        settings.refresh();
+        ttsLanguages.sort((a, b) => a.toString().compareTo(b.toString()));
       }
     } catch (e) {
       talker.error("Failed to get TTS languages: $e");

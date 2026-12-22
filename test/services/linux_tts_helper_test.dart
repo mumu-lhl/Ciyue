@@ -15,7 +15,9 @@ import "package:shared_preferences_platform_interface/shared_preferences_async_p
 /// Fake Linux TTS driver: no processes, network, or audio.
 class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   SsipSpeakResult speakResult = SsipSpeakResult.success(null);
+  List<String> languageList = [];
   Uint8List? wavResult;
+  Completer<Uint8List?>? wavCompleter;
   Object? speakError;
   Completer<SsipSpeakResult>? pending;
 
@@ -34,7 +36,7 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
       const LinuxTtsAvailability(ssip: true, espeak: true);
 
   @override
-  Future<List<String>> languages() async => [];
+  Future<List<String>> languages({bool refresh = false}) async => languageList;
 
   @override
   Future<List<LinuxVoice>> voices({String? language}) async => [];
@@ -73,6 +75,7 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   }) async {
     wavCalls++;
     lastWavLanguage = language;
+    if (wavCompleter != null) return wavCompleter!.future;
     return wavResult;
   }
 }
@@ -302,13 +305,54 @@ void main() {
   test("SSIP failure falls back to synthesized WAV", () async {
     fake.speakResult = SsipSpeakResult.failure("daemon down");
     fake.wavResult = Uint8List.fromList([0x52, 0x49, 0x46, 0x46, 1]);
+    final playbackBefore = TtsHelper.linuxWavPlaybackStarts;
 
     await TtsHelper.toggleSpeak("Hello");
 
     expect(fake.speakCalls, 1);
     expect(fake.wavCalls, 1);
     expect(fake.lastWavLanguage, "en-US");
+    expect(TtsHelper.linuxWavPlaybackStarts, playbackBefore + 1);
   });
+
+  test("canceling during WAV synthesis prevents stale playback", () async {
+    fake.speakResult = SsipSpeakResult.failure("daemon down");
+    fake.wavCompleter = Completer<Uint8List?>();
+    final playbackBefore = TtsHelper.linuxWavPlaybackStarts;
+
+    final speaking = TtsHelper.toggleSpeak("Hello");
+    while (fake.wavCalls == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    await TtsHelper.stop();
+    fake.wavCompleter!.complete(
+      Uint8List.fromList([0x52, 0x49, 0x46, 0x46, 1]),
+    );
+    await speaking;
+
+    expect(TtsHelper.linuxWavPlaybackStarts, playbackBefore);
+    expect(TtsHelper.isSpeaking, isFalse);
+  });
+
+  test("plain text speaking keeps headword punctuation", () async {
+    await TtsHelper.toggleSpeak("a_b", stripMarkdown: false);
+
+    expect(fake.lastText, "a_b");
+  });
+
+  test(
+    "refreshLinuxTtsLanguages updates the list and default language",
+    () async {
+      fake.languageList = ["cmn", "en-US"];
+      settings.ttsLanguage = null;
+      ttsLanguages.clear();
+
+      await refreshLinuxTtsLanguages();
+
+      expect(ttsLanguages, ["cmn", "en-US"]);
+      expect(settings.ttsLanguage, "en-US");
+    },
+  );
 
   test("both backends failing clears the speaking state", () async {
     fake.speakResult = SsipSpeakResult.failure("daemon down");

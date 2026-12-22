@@ -26,6 +26,29 @@ Future<void> applyTtsSettings(FlutterTts tts) async {
   await tts.setPitch(settings.ttsPitch);
 }
 
+/// Refreshes the Linux TTS language list from the active native backend
+/// (SSIP voice list, falling back to `espeak-ng --voices`), updates
+/// [ttsLanguages], and picks a default language when none is saved.
+/// Failures leave the previous language list untouched.
+Future<void> refreshLinuxTtsLanguages({bool refresh = false}) async {
+  final languages = await linuxTtsDriver.languages(refresh: refresh);
+  if (languages.isNotEmpty) {
+    ttsLanguages
+      ..clear()
+      ..addAll(languages)
+      ..sort((a, b) => a.toString().compareTo(b.toString()));
+    if (settings.ttsLanguage == null || settings.ttsLanguage!.isEmpty) {
+      final defaultLanguage = ttsLanguages.contains("en-US")
+          ? "en-US"
+          : ttsLanguages.first.toString();
+      await settings.setTTSLanguage(defaultLanguage);
+    }
+  }
+  // The settings page may be built before the background language load
+  // completes; notify it so the list appears.
+  settings.refresh();
+}
+
 /// Small wrapper around the shared flutter_tts instance for reading text
 /// aloud in learning features (chat messages, quiz words). Strips markdown
 /// formatting so the spoken text sounds natural.
@@ -113,11 +136,12 @@ class TtsHelper {
   /// is never touched there.
   static Future<void> toggleSpeak(
     String text, {
+    bool stripMarkdown = true,
     void Function()? onUnavailable,
     void Function()? onMissingPersianVoice,
   }) async {
     if (ttsDisabledByCommandLine) return;
-    final clean = stripMarkdown(text);
+    final clean = stripMarkdown ? TtsHelper.stripMarkdown(text) : text.trim();
     if (clean.isEmpty) return;
     if (_speaking == clean) {
       await stop();

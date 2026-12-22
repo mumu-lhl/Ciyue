@@ -648,14 +648,16 @@ class LinuxTtsService {
   /// full SSIP voice list when speech-dispatcher is reachable (the
   /// daemon has no language-list command), falling back to
   /// `espeak-ng --voices`. Returns `[]` when neither backend can list
-  /// languages. Cached for the lifetime of the service.
-  Future<List<String>> languages() {
+  /// languages. Successful results are cached; failures are not cached
+  /// so a later retry can recover after a backend starts. Pass
+  /// [refresh] to bypass a cached list and probe again.
+  Future<List<String>> languages({bool refresh = false}) {
     return _serialize(() async {
       if (_disposed) return <String>[];
       final cached = _cachedLanguages;
-      if (cached != null) return cached;
+      if (cached != null && !refresh) return cached;
       try {
-        if (await _ssipAvailable()) {
+        if (await _ssipAvailable(refresh: refresh)) {
           final ssipLanguages = await _ssipLanguages();
           if (ssipLanguages != null && ssipLanguages.isNotEmpty) {
             _cachedLanguages = List.unmodifiable(ssipLanguages);
@@ -663,17 +665,19 @@ class LinuxTtsService {
           }
         }
         final espeakLanguages = await _espeakLanguages();
-        _cachedLanguages = List.unmodifiable(espeakLanguages);
-        return _cachedLanguages!;
+        if (espeakLanguages.isNotEmpty) {
+          _cachedLanguages = List.unmodifiable(espeakLanguages);
+        }
+        return espeakLanguages;
       } catch (_) {
         return <String>[];
       }
     });
   }
 
-  Future<bool> _ssipAvailable() async {
+  Future<bool> _ssipAvailable({bool refresh = false}) async {
     if (_transport != null && _transport!.isOpen) return true;
-    return (await detect()).ssip;
+    return (await detect(refresh: refresh)).ssip;
   }
 
   /// Languages extracted from an unfiltered SSIP voice list, or `null`

@@ -9,20 +9,10 @@ import "package:flutter/foundation.dart";
 /// Voice selection: when [settings.linuxTtsVoice] is set, its id is
 /// passed as the voice; otherwise `null` is passed and the backend
 /// picks its default for [language]. On the SSIP path the language
-/// itself selects the voice (`SET SELF LANGUAGE`, and the daemon's
-/// configured default voice for that language); on the espeak WAV
-/// path an unset voice means espeak-ng's own default voice — the
-/// language is not separately passed to `espeak-ng` (see
-/// [LinuxTtsService.synthesizeWav], which takes no language), so an
-/// explicit voice choice is the only way to get a non-default
-/// language out of the WAV fallback.
-///
-/// One SSIP caveat: [LinuxTtsService] remembers the last parameters
-/// it applied and a `null` voice leaves the connection's current
-/// voice untouched, so switching back to the default voice after
-/// speaking with an explicit voice may keep that voice on the SSIP
-/// path until the process (or connection) restarts. The WAV path
-/// has no such stickiness.
+/// selects the daemon's default voice for that language, and clearing
+/// an explicit voice reconnects so the default applies. On the espeak
+/// WAV path `espeak-ng` receives the selected voice, or the language
+/// as its `-v` fallback when no voice is set.
 ({String? language, double rate, double pitch, String? voice})
 linuxTtsSpeakOptions() => (
   language: settings.ttsLanguage,
@@ -40,7 +30,7 @@ linuxTtsSpeakOptions() => (
 abstract class LinuxTtsDriver {
   Future<LinuxTtsAvailability> detect({bool refresh = false});
 
-  Future<List<String>> languages();
+  Future<List<String>> languages({bool refresh = false});
 
   Future<List<LinuxVoice>> voices({String? language});
 
@@ -73,7 +63,8 @@ class _RealLinuxTtsDriver implements LinuxTtsDriver {
       _service.detect(refresh: refresh);
 
   @override
-  Future<List<String>> languages() => _service.languages();
+  Future<List<String>> languages({bool refresh = false}) =>
+      _service.languages(refresh: refresh);
 
   @override
   Future<List<LinuxVoice>> voices({String? language}) =>
