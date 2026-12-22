@@ -344,6 +344,13 @@ void main() {
       );
     });
 
+    test("invalid UTF-8 escapes do not break dictionary navigation", () {
+      final broken = WebUri("gdlookup://localhost/%FF");
+      expect(wordFromEntryUrl(broken).word, "%FF");
+      final link = WebUri("gdlookup://localhost/word?gdanchor=%FF");
+      expect(wordFromEntryUrl(link).word, "word");
+    });
+
     test("ZIM article links round-trip a UTF-8 headword and anchor", () {
       String encode(String value) => utf8
           .encode(value)
@@ -382,7 +389,21 @@ void main() {
       expect(literal.anchor, isNull);
     });
 
+    test("new-tab queries preserve dots and ignore empty targets", () {
+      for (final word in [".", "..", "A+B/سلام"]) {
+        final encoded = Uri.encodeComponent(word);
+        final url = WebUri("ciyue-open-new-tab://localhost/?word=$encoded");
+        expect(wordFromEntryUrl(url).word, word);
+      }
+      final empty = WebUri("ciyue-open-new-tab://localhost/");
+      expect(wordFromEntryUrl(empty).word, isEmpty);
+    });
+
     test("new-tab links keep their word", () {
+      final target = WebUri(
+        "ciyue-open-new-tab://localhost/Haus%3A%D8%A8%2FAb",
+      );
+      expect(wordFromEntryUrl(target).word, "Haus:ب/Ab");
       expect(
         wordFromEntryUrl(WebUri("ciyue-open-new-tab://haus")).word,
         "haus",

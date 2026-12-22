@@ -216,7 +216,8 @@ class FloatingWindowActivity : FlutterActivity() {
         val top = bandTop + ((bandHeight - height) * ((position.dy + 1f) / 2f)).toInt()
 
         window.setLayout(width, height)
-        window.setGravity(Gravity.TOP or Gravity.START)
+        // The reader supplies physical screen coordinates, even in RTL.
+        window.setGravity(Gravity.TOP or Gravity.LEFT)
 
         // Offsets are measured inside the area this window may occupy, which is
         // what [displayArea] reports, so the clamp is enough to keep an

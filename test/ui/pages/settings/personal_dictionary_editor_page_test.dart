@@ -23,6 +23,7 @@ class FakePersonalDictionaryService implements PersonalDictionaryService {
   /// Delay applied to listEntries, so the loading state can be observed
   /// instead of completing before the first frame.
   Duration listEntriesDelay = Duration.zero;
+  Duration conflictDelay = Duration.zero;
 
   @override
   AppDatabase get db => throw UnimplementedError("Fake has no database");
@@ -30,8 +31,13 @@ class FakePersonalDictionaryService implements PersonalDictionaryService {
   @override
   Future<void> Function(int)? get onDictionaryDeleted => null;
 
+  bool failCheck = false;
+
   @override
-  Future<bool> dictionaryExists(int id) async => _entries.containsKey(id);
+  Future<bool> dictionaryExists(int id) async {
+    if (failCheck) throw StateError("Unavailable");
+    return _entries.containsKey(id);
+  }
 
   @override
   Future<bool> dictionaryNameExists(String name, {int? exceptId}) async =>
@@ -43,6 +49,7 @@ class FakePersonalDictionaryService implements PersonalDictionaryService {
     List<String> headwords, {
     int? exceptArticleId,
   }) async {
+    if (conflictDelay > Duration.zero) await Future.delayed(conflictDelay);
     final normalized = headwords.map((h) => h.trim().toLowerCase()).toSet();
     for (final entry in _entries[dictionaryId] ?? const []) {
       if (entry.articleId == exceptArticleId) continue;
@@ -232,6 +239,17 @@ void main() {
   TextField bodyField(WidgetTester tester) =>
       tester.widget<TextField>(find.byType(TextField).last);
 
+  testWidgets("a failed dictionary check can be retried", (tester) async {
+    fake.failCheck = true;
+    await pumpEditor(tester, articleId: 7);
+    expect(find.text("Failed to load entries"), findsOneWidget);
+    expect(find.text("No entries yet"), findsNothing);
+    fake.failCheck = false;
+    await tester.tap(find.text("Retry"));
+    await tester.pumpAndSettle();
+    expect(find.text("A round fruit."), findsOneWidget);
+  });
+
   testWidgets("saving a new entry calls createEntry with parsed headwords", (
     tester,
   ) async {
@@ -254,6 +272,37 @@ void main() {
     expect(find.text("Entry saved"), findsOneWidget);
     // Let the toast's auto-dismiss timer fire; a pending timer fails the
     // test at teardown.
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets("a pending duplicate check prevents overlapping saves", (
+    tester,
+  ) async {
+    fake.conflictDelay = const Duration(seconds: 1);
+    await pumpEditorOnStack(tester);
+    await tester.enterText(find.byType(TextField).first, "pear");
+    await tester.enterText(find.byType(TextField).last, "Fruit");
+    await tester.tap(find.text("Save"));
+    await tester.tap(find.text("Save"));
+    await tester.pump();
+    expect(headwordsField(tester).readOnly, isTrue);
+    expect(bodyField(tester).readOnly, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(fake.created, hasLength(1));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets("editing a definition preserves imported punctuation", (
+    tester,
+  ) async {
+    final original = ["one, two", "سلام، دنیا", "a;b"];
+    final id = await fake.createEntry(1, headwords: original, body: "Old");
+    await pumpEditor(tester, articleId: id);
+    await tester.enterText(find.byType(TextField).last, "New");
+    await tester.tap(find.text("Save"));
+    await tester.pumpAndSettle();
+    expect(fake.updated.single.headwords, original);
     await tester.pump(const Duration(seconds: 3));
   });
 
@@ -469,6 +518,11 @@ void main() {
       "banana",
     ]);
     expect(parsePersonalHeadwords(" , \n "), isEmpty);
+  });
+
+  test("Persian punctuation separates aliases without breaking ZWNJ", () {
+    final words = parsePersonalHeadwords("واژه‌نامه، فرهنگ؛ واژه‌نامه");
+    expect(words, ["واژه‌نامه", "فرهنگ"]);
   });
 
   test("parsePersonalHeadwords also splits on semicolons", () {

@@ -534,6 +534,8 @@
   "@audioPackAlreadyAdded": {},
   "audioPackUnreadable": "The file could not be read. Please make sure it is a valid .mdd, .zip or .zips pronunciation pack.",
   "@audioPackUnreadable": {},
+  "windowsPersianVoiceMissing": "No Persian voice was found. Install a Persian Windows voice or use Audio settings to download eSpeak NG.",
+  "@windowsPersianVoiceMissing": {},
   "pronunciationUnavailable": "No pronunciation is available for this word.",
   "@pronunciationUnavailable": {},
   "apiUrl": "API Url",

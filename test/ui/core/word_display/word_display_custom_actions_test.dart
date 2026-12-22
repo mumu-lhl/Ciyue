@@ -9,6 +9,7 @@ import "package:ciyue/ui/core/word_display/pager_context.dart";
 import "package:ciyue/ui/core/word_display/paging_buttons.dart";
 import "package:ciyue/ui/core/word_display/word_display.dart";
 import "package:ciyue/viewModels/home.dart";
+import "package:ciyue/viewModels/audio.dart";
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -143,6 +144,62 @@ void main() {
       find.widgetWithIcon(IconButton, Icons.arrow_forward_rounded),
       findsNothing,
     );
+  });
+
+  testWidgets("mobile pronunciation remains available without a definition", (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 440);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: "/",
+          builder: (_, _) => const WordDisplay(word: "hello"),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          audioModelProvider.overrideWith((ref) => AudioModel()),
+          homeModelProvider.overrideWith((ref) => HomeModel()),
+          validDictIdsProvider.overrideWith((ref, word) async => const []),
+          wordSplitsProvider.overrideWith((ref, word) async => const []),
+          phraseSuggestionsProvider.overrideWith((ref, word) async => const []),
+          longVowelSuggestionsProvider.overrideWith(
+            (ref, word) async => const [],
+          ),
+          missingWordSpellingSuggestionsProvider.overrideWith(
+            (ref, word) async => List.generate(40, (i) => "suggestion-$i"),
+          ),
+          dictionaryLookupProvider.overrideWith(
+            (ref, word) async =>
+                const DictionaryLookupResult(entriesByDictionary: {}),
+          ),
+          openRecordsRepositoryProvider.overrideWithValue(
+            _FakeOpenRecordsRepository(),
+          ),
+        ],
+        child: MaterialApp.router(
+          routerConfig: router,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text("Not found"), findsOneWidget);
+    final speaker = find.byTooltip("Read Aloud");
+    expect(speaker, findsOneWidget);
+    final last = find.text("suggestion-39");
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(last).right, lessThan(tester.getRect(speaker).left));
   });
 
   testWidgets("onlyDictId draws the entry even when the lookup is empty", (

@@ -8,6 +8,8 @@ import "package:ciyue/services/linux_tts.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/toast.dart";
 import "package:ciyue/services/tts.dart";
+import "package:ciyue/services/windows_pronunciation.dart";
+import "package:ciyue/ui/core/speech.dart";
 import "package:ciyue/ui/core/app_dropdown.dart";
 import "package:ciyue/ui/core/language_names.dart";
 import "package:ciyue/ui/core/title_text.dart";
@@ -365,6 +367,7 @@ class _OnlinePronunciationSettingsState
     "hu",
     "tr",
     "ar",
+    "fa",
     "he",
     "hi",
     "th",
@@ -785,6 +788,30 @@ class TTSLanguages extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TitleText(locale.ttsLanguages),
+        if (Platform.isWindows &&
+            isPersianVoice(settings.ttsLanguage) &&
+            windowsEspeakPath() == null)
+          FutureBuilder<dynamic>(
+            future: flutterTts.getLanguages,
+            builder: (context, snapshot) {
+              final languages = snapshot.data;
+              if (languages is! List ||
+                  windowsVoiceTag(settings.ttsLanguage ?? "fa", languages) !=
+                      null) {
+                return const SizedBox.shrink();
+              }
+              return ListTile(
+                title: const Text("eSpeak NG"),
+                subtitle: Text(locale.windowsPersianVoiceMissing),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: () => launchUrl(
+                  Uri.parse(
+                    "https://github.com/espeak-ng/espeak-ng/releases/latest",
+                  ),
+                ),
+              );
+            },
+          ),
         const SizedBox(height: 12),
         ReorderableListView.builder(
           shrinkWrap: true,
@@ -904,9 +931,12 @@ class TTSLanguages extends ConsumerWidget {
 
   Future<void> _addFavorite(BuildContext context) async {
     final currentFavorites = _favorites();
-    final available = ttsLanguages
-        .where((item) => !currentFavorites.contains(item))
-        .toList();
+    // Keep setup-only options out of the installed voices used for defaults.
+    final available = [
+      ...ttsLanguages.whereType<String>(),
+      if (Platform.isWindows && windowsVoiceTag("fa-IR", ttsLanguages) == null)
+        "fa-IR",
+    ].where((item) => !currentFavorites.contains(item)).toList();
     if (available.isEmpty) return;
 
     final selected = await showDialog<String>(
@@ -1027,10 +1057,8 @@ class _TTSSpeechControlsState extends State<TTSSpeechControls> {
             onPressed: () async {
               final text = _previewController.text.trim();
               if (text.isEmpty) return;
-              if (Platform.isLinux) {
-                // Preview through the Linux path (SSIP, then the
-                // espeak WAV fallback) with the current settings.
-                await TtsHelper.toggleSpeak(text);
+              if (Platform.isLinux || Platform.isWindows) {
+                await toggleSpeech(context, text);
                 return;
               }
               await applyTtsSettings(flutterTts);

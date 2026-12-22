@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Ciyue</string>
+  <string name="search_widget_name">جستجو</string>
+  <string name="search_widget_hint">جستجو در Ciyue</string>
+  <string name="search_widget_description">جستجوی سریع در Ciyue</string>
+
+  <string name="screen_ocr_bubble_description">جستجوی متن روی صفحه</string>
+  <string name="screen_ocr_select_hint">روی واژه بزنید یا برای انتخاب عبارت انگشتتان را بکشید</string>
+  <string name="screen_ocr_recognizing">در حال تشخیص متن…</string>
+  <string name="screen_ocr_no_text">متنی روی صفحه پیدا نشد</string>
+  <string name="screen_ocr_error">جستجوی متن ممکن نشد</string>
+  <string name="screen_ocr_rescan">اسکن دوباره</string>
+  <string name="screen_ocr_close">بستن</string>
+  <string name="screen_ocr_pin">نگه داشتن متن انتخابی روی صفحه پس از جستجو</string>
+  <string name="screen_ocr_unpin">بستن لایهٔ انتخاب پس از جستجو</string>
+  <string name="screen_ocr_stop">توقف</string>
+  <string name="screen_ocr_notification_channel">جستجو روی صفحه</string>
+  <string name="screen_ocr_notification_title">جستجو روی صفحه فعال است</string>
+  <string name="screen_ocr_notification_text">برای خواندن متن صفحه روی دکمهٔ شناور بزنید</string>
+  <string name="screen_ocr_permission_needed">برای جستجو روی صفحه به Ciyue اجازهٔ نمایش روی برنامه‌های دیگر را بدهید</string>
+  <string name="screen_ocr_projection_denied">مجوز ثبت تصویر صفحه داده نشد</string>
+  <string name="screen_ocr_capture_failed">ثبت تصویر صفحه ممکن نشد</string>
+  <string name="screen_ocr_start_failed">راه‌اندازی جستجو روی صفحه ممکن نشد</string>
+  <string name="screen_ocr_model_missing_title">مدل تشخیص متن لازم است</string>
+  <string name="screen_ocr_model_missing_message">برای جستجو روی صفحه به مدل تشخیص متن نیاز دارید. یک مدل از فروشگاه منابع دانلود کنید و دوباره روی دکمه بزنید.</string>
+  <string name="screen_ocr_model_open_store">باز کردن فروشگاه منابع</string>
+  <string name="screen_ocr_model_unavailable">مدل تشخیص متن در دسترس نیست. یک مدل از فروشگاه منابع دانلود کنید.</string>
+  <string name="screen_ocr_accessibility_description">به Ciyue اجازه می‌دهد با لمس دکمهٔ شناور جستجو، بدون درخواست مجوز در هر اسکن، از صفحه عکس بگیرد. این سرویس محتوای پنجره‌ها را نمی‌خواند و رویدادهای دسترس‌پذیری را دریافت نمی‌کند.</string>
+</resources>

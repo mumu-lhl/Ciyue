@@ -1,7 +1,7 @@
 import "dart:async";
 
 import "package:ciyue/database/app/app.dart";
-import "package:ciyue/services/tts.dart";
+import "package:ciyue/ui/core/speech.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/language_names.dart";
 import "package:ciyue/ui/core/language_picker.dart";
@@ -263,7 +263,7 @@ class _SourceResultCard extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     tooltip: locale.readAloud,
                     icon: const Icon(Icons.volume_up_outlined),
-                    onPressed: () => TtsHelper.toggleSpeak(entry.result!.text),
+                    onPressed: () => toggleSpeech(context, entry.result!.text),
                   ),
                   IconButton(
                     iconSize: 18,

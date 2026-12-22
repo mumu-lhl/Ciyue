@@ -16,7 +16,7 @@ import "package:material_ui/material_ui.dart";
 List<String> parsePersonalHeadwords(String text) {
   final seen = <String>{};
   final headwords = <String>[];
-  for (final part in text.split(RegExp(r"[,，;；\n]"))) {
+  for (final part in text.split(RegExp(r"[,，،;；؛\n]"))) {
     final headword = part.trim();
     if (headword.isEmpty || !seen.add(headword)) continue;
     headwords.add(headword);
@@ -52,7 +52,7 @@ class _PersonalDictionaryEntryEditorPageState
   final _bodyController = TextEditingController();
 
   bool _isPreview = false;
-  bool _isLoading = false;
+  bool _isLoading = true;
   bool _isSaving = false;
   bool _loadFailed = false;
   bool _notFound = false;
@@ -62,6 +62,7 @@ class _PersonalDictionaryEntryEditorPageState
 
   /// Field contents as last loaded or saved: leaving with anything else
   /// unsaved asks first.
+  List<String>? _loadedHeadwords;
   String _initialHeadwords = "";
   String _initialBody = "";
 
@@ -91,13 +92,24 @@ class _PersonalDictionaryEntryEditorPageState
   /// A deep link can point at a dictionary that no longer exists; that is
   /// a not-found page, not an empty entry list that only fails at save.
   Future<void> _checkDictionary() async {
-    final exists = await _service.dictionaryExists(widget.dictionaryId);
-    if (!mounted) return;
-    if (!exists) {
-      setState(() => _notFound = true);
-      return;
+    setState(() {
+      _isLoading = true;
+      _loadFailed = false;
+    });
+    try {
+      final exists = await _service.dictionaryExists(widget.dictionaryId);
+      if (!mounted) return;
+      if (!exists) {
+        setState(() => _notFound = true);
+        return;
+      }
+      if (!_isNewEntry) await _loadEntry();
+    } catch (e, stackTrace) {
+      talker.error("Failed to load personal dictionary entry", e, stackTrace);
+      if (mounted) setState(() => _loadFailed = true);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
-    if (!_isNewEntry) unawaited(_loadEntry());
   }
 
   /// Asks before discarding unsaved changes. Returns after the user picks
@@ -137,40 +149,26 @@ class _PersonalDictionaryEntryEditorPageState
   }
 
   Future<void> _loadEntry() async {
-    setState(() {
-      _isLoading = true;
-      _loadFailed = false;
-    });
-    try {
-      // The contract has no get-by-article lookup; the entry is found in
-      // the dictionary's entry list.
-      final entries = await _service.listEntries(widget.dictionaryId);
-      final entry = entries.firstWhere((e) => e.articleId == widget.articleId);
-      if (!mounted) return;
-      setState(() {
-        _headwordsController.text = entry.headwords.join(", ");
-        _bodyController.text = entry.body;
-        _initialHeadwords = _headwordsController.text;
-        _initialBody = _bodyController.text;
-        _isLoading = false;
-      });
-    } catch (e, stackTrace) {
-      talker.error(
-        "Failed to load personal entry ${widget.articleId}",
-        e,
-        stackTrace,
-      );
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _loadFailed = true;
-      });
-    }
+    final entries = await _service.listEntries(widget.dictionaryId);
+    final entry = entries.firstWhere((e) => e.articleId == widget.articleId);
+    if (!mounted) return;
+    _loadedHeadwords = entry.headwords;
+    _initialHeadwords = entry.headwords.join(", ");
+    _initialBody = entry.body;
+    _headwordsController.text = _initialHeadwords;
+    _bodyController.text = _initialBody;
   }
 
   Future<void> _save() async {
+    if (_isSaving || _isLoading || _loadFailed) return;
     final l10n = AppLocalizations.of(context)!;
-    final headwords = parsePersonalHeadwords(_headwordsController.text);
+    // Imported headwords can contain literal separators. Editing only the
+    // definition must not turn one such headword into several aliases.
+    final original = _loadedHeadwords;
+    final headwords =
+        original != null && _headwordsController.text == _initialHeadwords
+        ? original
+        : parsePersonalHeadwords(_headwordsController.text);
     final body = _bodyController.text.trim();
 
     setState(() {
@@ -181,26 +179,23 @@ class _PersonalDictionaryEntryEditorPageState
     });
     if (_headwordsError != null || _bodyError != null) return;
 
-    // A headword owned by another entry is an inline field error, not a
-    // raw exception toast; the entry being edited keeps its own headwords.
-    final conflict = await _service.findConflictingHeadword(
-      widget.dictionaryId,
-      headwords,
-      exceptArticleId: _isNewEntry ? null : widget.articleId,
-    );
-    if (!mounted) return;
-    if (conflict != null) {
-      setState(() {
-        _headwordsError = l10n.personalDictionaryHeadwordAlreadyExists(
-          conflict,
-        );
-      });
-      return;
-    }
-    setState(() => _headwordsError = null);
-
     setState(() => _isSaving = true);
     try {
+      final conflict = await _service.findConflictingHeadword(
+        widget.dictionaryId,
+        headwords,
+        exceptArticleId: widget.articleId,
+      );
+      if (!mounted) return;
+      if (conflict != null) {
+        setState(() {
+          _isSaving = false;
+          _headwordsError = l10n.personalDictionaryHeadwordAlreadyExists(
+            conflict,
+          );
+        });
+        return;
+      }
       if (_isNewEntry) {
         await _service.createEntry(
           widget.dictionaryId,
@@ -243,9 +238,9 @@ class _PersonalDictionaryEntryEditorPageState
     if (_notFound) return const PersonalDictionaryNotFoundPage();
 
     return PopScope(
-      canPop: !_isDirty || _allowPop,
+      canPop: (!_isSaving && !_isDirty) || _allowPop,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _isDirty) unawaited(_confirmDiscard());
+        if (!didPop && !_isSaving && _isDirty) unawaited(_confirmDiscard());
       },
       child: Scaffold(
         appBar: AppBar(
@@ -265,7 +260,7 @@ class _PersonalDictionaryEntryEditorPageState
               // While the entry is still loading there is nothing to
               // preview yet, and the tap would silently do nothing (the
               // body branch checks _isLoading first).
-              onPressed: _isLoading
+              onPressed: _isLoading || _loadFailed || _isSaving
                   ? null
                   : () {
                       setState(() => _isPreview = !_isPreview);
@@ -274,7 +269,9 @@ class _PersonalDictionaryEntryEditorPageState
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: FilledButton(
-                onPressed: _isSaving || _isLoading ? null : _save,
+                onPressed: _isSaving || _isLoading || _loadFailed
+                    ? null
+                    : _save,
                 child: Text(l10n.save),
               ),
             ),
@@ -305,7 +302,7 @@ class _PersonalDictionaryEntryEditorPageState
                           ),
                           const SizedBox(height: 16),
                           FilledButton(
-                            onPressed: _loadEntry,
+                            onPressed: _checkDictionary,
                             child: Text(l10n.retry),
                           ),
                         ],
@@ -340,6 +337,7 @@ class _PersonalDictionaryEntryEditorPageState
                       children: [
                         TextField(
                           controller: _headwordsController,
+                          readOnly: _isSaving,
                           decoration: InputDecoration(
                             labelText: l10n.personalDictionaryHeadwords,
                             hintText: l10n.personalDictionaryHeadwordsHint,
@@ -354,6 +352,7 @@ class _PersonalDictionaryEntryEditorPageState
                         Expanded(
                           child: TextField(
                             controller: _bodyController,
+                            readOnly: _isSaving,
                             decoration: InputDecoration(
                               labelText: l10n.personalDictionaryBody,
                               hintText: l10n.personalDictionaryBodyHint,

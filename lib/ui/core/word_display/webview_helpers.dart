@@ -1,9 +1,11 @@
 import "dart:async";
 import "dart:convert";
 import "dart:io";
+import "dart:typed_data";
 
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/app_router.dart";
+import "package:ciyue/models/audio.dart";
 import "package:ciyue/models/dictionary_links.dart";
 import "package:ciyue/repositories/base_dictionary.dart";
 import "package:ciyue/repositories/dictionary.dart";
@@ -17,7 +19,6 @@ import "package:flutter/rendering.dart" show RenderAbstractViewport, RenderBox;
 import "package:material_ui/material_ui.dart";
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
 import "package:go_router/go_router.dart";
-import "package:mime/mime.dart";
 import "package:path/path.dart";
 import "package:ciyue/core/providers.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -192,17 +193,28 @@ final _entrySchemePrefix = RegExp(r"^(?:entry|bword)://", caseSensitive: false);
 @visibleForTesting
 EntryLinkTarget wordFromEntryUrl(WebUri url) {
   if (url.scheme == "ciyue-open-new-tab") {
-    final raw = url.host.isNotEmpty ? url.host : url.path;
+    if (url.host == "localhost" && (url.path == "/" || url.path.isEmpty)) {
+      final query = url.query;
+      final raw = query.startsWith("word=") ? query.substring(5) : "";
+      return EntryLinkTarget(word: _decodeURIComponent(raw));
+    }
+    // Older pages sent the headword as the host, without a path.
+    final raw = url.path.isNotEmpty && url.path != "/" ? url.path : url.host;
     return EntryLinkTarget(
-      word: Uri.decodeComponent(raw.replaceFirst(RegExp(r"^/"), "")),
+      word: _decodeURIComponent(raw.replaceFirst(RegExp(r"^/"), "")),
     );
   }
 
   if (url.scheme == "gdlookup") {
     final encodedWord = url.path.replaceFirst(RegExp(r"^/"), "");
-    final anchor = url.queryParameters["gdanchor"];
+    String? anchor;
+    try {
+      anchor = url.queryParameters["gdanchor"];
+    } on FormatException {
+      // A malformed fragment must not prevent lookup of the word itself.
+    }
     return EntryLinkTarget(
-      word: Uri.decodeComponent(encodedWord),
+      word: _decodeURIComponent(encodedWord),
       anchor: (anchor == null || anchor.isEmpty) ? null : anchor,
     );
   }
@@ -314,15 +326,13 @@ onLoadResourceWithCustomSchemeWarpper(int dictId) {
   return (controller, request) async {
     final url = request.url;
     if (url.scheme == "sound") {
-      final dict = dictManager.dicts[dictId];
-      if (dict == null) return null;
       final filename = _soundFileName(url);
 
-      final data = await dict.readResourceFile(filename);
+      final data = await _readSound(dictId, filename);
       if (data == null) return null;
       talker.info("Playing sound (2): $filename");
       return CustomSchemeResponse(
-        contentType: lookupMimeType(filename) ?? "application/octet-stream",
+        contentType: pronunciationMimeType(filename, data),
         data: data,
       );
     }
@@ -449,6 +459,23 @@ String? _fragmentOf(WebUri url) {
   return _decodeURIComponent(fragment);
 }
 
+Future<Uint8List?> _readSound(int dictId, String filename) async {
+  final dict = dictManager.dicts[dictId];
+  if (dict == null) return null;
+  Uint8List? data;
+  try {
+    data = await dict.readResourceFile(filename);
+  } catch (error, stack) {
+    talker.error("Failed to read sound resource", error, stack);
+    return null;
+  }
+  if (data == null || data.isEmpty) {
+    talker.info("Sound resource not found: $filename");
+    return null;
+  }
+  return data;
+}
+
 /// Plays a pronunciation resource referenced by a `sound://` link.
 ///
 /// Shared by the WebView navigation handler (macOS/Linux, where
@@ -464,21 +491,20 @@ Future<void> playDictionarySound({
       ?.pronunciationUnsupportedFormat;
   final messenger = ScaffoldMessenger.maybeOf(context);
 
-  final dict = dictManager.dicts[dictId];
-  if (dict == null) return;
-  final data = await dict.readResourceFile(filename);
-  if (data == null) {
-    talker.info("Sound resource not found: $filename");
-    return;
-  }
+  final data = await _readSound(dictId, filename);
+  if (data == null || !context.mounted) return;
   final played = await playSound(
     data,
-    lookupMimeType(filename) ?? "application/octet-stream",
+    pronunciationMimeType(filename, data),
     label: basenameWithoutExtension(filename),
   );
   talker.info("Playing sound (bridge): $filename");
-  if (!played && unsupportedMessage != null) {
-    messenger?.showSnackBar(SnackBar(content: Text(unsupportedMessage)));
+  if (!played &&
+      context.mounted &&
+      messenger != null &&
+      messenger.mounted &&
+      unsupportedMessage != null) {
+    messenger.showSnackBar(SnackBar(content: Text(unsupportedMessage)));
   }
 }
 
