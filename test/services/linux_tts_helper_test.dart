@@ -176,12 +176,12 @@ void main() {
   );
 
   test(
-    "Windows stop precedes delayed disposal and preserves replacement WAV",
+    "native stop precedes delayed disposal and preserves replacement WAV",
     () async {
       final first = _WavPlayer()..delay = Completer<void>();
       await play(first, "first");
       var stops = 0;
-      final cleanup = TtsHelper.stopWindowsPlayback(() async => stops++);
+      final cleanup = TtsHelper.stopNativePlayback(() async => stops++);
       await first.disposing.future.timeout(const Duration(seconds: 3));
       expect(stops, 1);
       final second = _WavPlayer();
@@ -189,6 +189,39 @@ void main() {
       first.delay!.complete();
       await cleanup;
       expect(stops, 1);
+      expect(TtsHelper.isSpeaking, isTrue);
+      expect(second.disposing.isCompleted, isFalse);
+      second.events.add(null);
+      await second.disposed.future.timeout(const Duration(seconds: 3));
+      expect(TtsHelper.isSpeaking, isFalse);
+    },
+  );
+
+  test(
+    "Linux stop issues native stop before awaiting delayed WAV disposal",
+    () async {
+      final first = _WavPlayer()..delay = Completer<void>();
+      await play(first, "first");
+      final stopsBefore = fake.stopCalls;
+      final stopping = TtsHelper.stop();
+      await first.disposing.future.timeout(const Duration(seconds: 3));
+      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      while (fake.stopCalls == stopsBefore) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail("native stop was delayed by WAV disposal");
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(fake.stopCalls, stopsBefore + 1);
+
+      final second = _WavPlayer();
+      await play(second, "second");
+      final stopsAfterReplacement = fake.stopCalls;
+
+      first.delay!.complete();
+      await stopping;
+
+      expect(fake.stopCalls, stopsAfterReplacement);
       expect(TtsHelper.isSpeaking, isTrue);
       expect(second.disposing.isCompleted, isFalse);
       second.events.add(null);

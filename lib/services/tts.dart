@@ -291,14 +291,11 @@ class TtsHelper {
       // Stop both: the WAV player (if the espeak fallback is
       // playing) and the SSIP speech (if speech-dispatcher is
       // speaking), so tap-again-to-stop works on either backend.
-      await _stopWavPlayer();
-      try {
-        await linuxTtsDriver.stop();
-      } catch (_) {}
+      await stopNativePlayback(linuxTtsDriver.stop);
       return;
     }
     if (Platform.isWindows) {
-      await stopWindowsPlayback(flutterTts.stop);
+      await stopNativePlayback(flutterTts.stop);
       return;
     }
     try {
@@ -309,7 +306,7 @@ class TtsHelper {
   /// Issue native stop before awaiting WAV disposal. Otherwise a slow
   /// disposal can stop the next utterance after it has started.
   @visibleForTesting
-  static Future<void> stopWindowsPlayback(
+  static Future<void> stopNativePlayback(
     Future<dynamic> Function() stopNative,
   ) async {
     final disposing = _stopWavPlayer();
