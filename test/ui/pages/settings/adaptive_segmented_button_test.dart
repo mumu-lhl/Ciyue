@@ -1,4 +1,5 @@
 import "package:ciyue/ui/core/adaptive_segmented_button.dart";
+import "package:flutter/rendering.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -79,5 +80,63 @@ void main() {
       find.byType(SegmentedButton<int>),
     );
     expect(button.direction, Axis.vertical);
+  });
+
+  testWidgets("measures RichText labels when choosing a form", (tester) async {
+    final richSegments = [
+      ButtonSegment(
+        value: 1,
+        label: RichText(
+          text: const TextSpan(text: "Light"),
+          textDirection: TextDirection.ltr,
+        ),
+        icon: const Icon(Icons.light_mode),
+      ),
+      ButtonSegment(
+        value: 2,
+        label: RichText(
+          text: const TextSpan(text: "Dark"),
+          textDirection: TextDirection.ltr,
+        ),
+        icon: const Icon(Icons.dark_mode),
+      ),
+    ];
+    await pumpButton(tester, availableWidth: 600, segments: richSegments);
+
+    expect(find.text("Light"), findsOneWidget);
+    expect(find.byIcon(Icons.light_mode), findsOneWidget);
+
+    await pumpButton(tester, availableWidth: 150, segments: richSegments);
+    final messages = tester
+        .widgetList<Tooltip>(find.byType(Tooltip))
+        .map((tooltip) => tooltip.message)
+        .toList();
+    expect(messages, contains("Light"));
+  });
+
+  testWidgets("ellipsizes a long vertical label instead of clipping it", (
+    tester,
+  ) async {
+    const longLabel = "A label wider than the vertical control";
+    const segments = [
+      ButtonSegment(value: 1, label: Text(longLabel)),
+      ButtonSegment(value: 2, label: Text("Short")),
+    ];
+    await pumpButton(tester, availableWidth: 100, segments: segments);
+
+    final button = tester.widget<SegmentedButton<int>>(
+      find.byType(SegmentedButton<int>),
+    );
+    expect(button.direction, Axis.vertical);
+
+    final label = tester.widget<Text>(find.text(longLabel));
+    expect(label.maxLines, 1);
+    expect(label.overflow, TextOverflow.ellipsis);
+
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.text(longLabel),
+    );
+    expect(paragraph.didExceedMaxLines, isTrue);
+    expect(tester.takeException(), isNull);
   });
 }

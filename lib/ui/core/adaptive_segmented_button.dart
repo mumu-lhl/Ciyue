@@ -13,6 +13,11 @@ import "package:material_ui/material_ui.dart";
 /// 2. labels alone;
 /// 3. icons alone with tooltips when every segment has an icon;
 /// 4. otherwise labels stacked vertically, each using the full width.
+///
+/// Segment labels must be [Text] or [RichText] widgets so their rendered
+/// width can be measured. Other label widgets still render, but are treated
+/// as unmeasurable: they take the icon-only/vertical fallbacks and get an
+/// empty tooltip in icon-only mode.
 class AdaptiveSegmentedButton<T> extends StatelessWidget {
   const AdaptiveSegmentedButton({
     super.key,
@@ -41,7 +46,7 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
         if (segments.every((segment) => segment.icon != null)) {
           return _button(context, withIcons: false, iconsOnly: true);
         }
-        return _verticalButton();
+        return _verticalButton(available);
       },
     );
   }
@@ -68,7 +73,7 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
     );
   }
 
-  Widget _verticalButton() {
+  Widget _verticalButton(double available) {
     return SizedBox(
       width: double.infinity,
       child: SegmentedButton<T>(
@@ -78,13 +83,26 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
             ButtonSegment(
               value: segment.value,
               icon: segment.icon,
-              label: _onOneLine(segment),
+              label: _verticalLabel(segment, available),
             ),
         ],
         selected: selected,
         onSelectionChanged: onSelectionChanged,
         showSelectedIcon: showSelectedIcon,
       ),
+    );
+  }
+
+  /// Vertical SegmentedButton sizes its segments from their intrinsic width
+  /// and then clips the overflow. Bound each label to the width left after
+  /// the segment padding (and icon), so long labels ellipsize instead.
+  Widget? _verticalLabel(ButtonSegment<T> segment, double available) {
+    final label = _onOneLine(segment);
+    if (label == null) return null;
+    final horizontalPadding = segment.icon != null ? 54.0 : 24.0;
+    return SizedBox(
+      width: math.max(0, available - horizontalPadding),
+      child: label,
     );
   }
 
@@ -99,12 +117,15 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
     var widest = 0.0;
     for (final segment in segments) {
       final label = segment.label;
-      if (label is! Text) return double.infinity;
+      final text = _labelText(label);
+      if (text == null) return double.infinity;
+      final style = label is Text
+          ? label.style
+          : label is RichText
+          ? label.text.style
+          : null;
       final painter = TextPainter(
-        text: TextSpan(
-          text: label.data ?? "",
-          style: baseStyle.merge(label.style),
-        ),
+        text: TextSpan(text: text, style: baseStyle.merge(style)),
         textDirection: textDirection,
         textScaler: textScaler,
         maxLines: 1,
@@ -119,14 +140,32 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
     return widest * segments.length;
   }
 
+  /// Extracts plain text from the label widgets whose width this widget can
+  /// estimate. Returns null for custom widgets.
+  String? _labelText(Widget? label) {
+    if (label is Text) {
+      return label.data ?? label.textSpan?.toPlainText();
+    }
+    if (label is RichText) {
+      return label.text.toPlainText();
+    }
+    return null;
+  }
+
   /// Keeps a label on one line, so that a long translation cannot widen the
   /// button it sits in.
   Widget? _onOneLine(ButtonSegment<T> segment) {
     final label = segment.label;
-    if (label is! Text) return label;
+    final text = _labelText(label);
+    if (text == null) return label;
+    final style = label is Text
+        ? label.style
+        : label is RichText
+        ? label.text.style
+        : null;
     return Text(
-      label.data ?? "",
-      style: label.style,
+      text,
+      style: style,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
@@ -135,10 +174,6 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
   Widget? _iconWithTooltip(ButtonSegment<T> segment) {
     final icon = segment.icon;
     if (icon == null) return const Text("");
-    final label = segment.label;
-    return Tooltip(
-      message: label is Text ? (label.data ?? "") : "",
-      child: icon,
-    );
+    return Tooltip(message: _labelText(segment.label) ?? "", child: icon);
   }
 }
