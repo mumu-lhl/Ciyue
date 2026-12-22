@@ -931,9 +931,12 @@ class TTSLanguages extends ConsumerWidget {
 
   Future<void> _addFavorite(BuildContext context) async {
     final currentFavorites = _favorites();
-    final available = ttsLanguages
-        .where((item) => !currentFavorites.contains(item))
-        .toList();
+    // Keep setup-only options out of the installed voices used for defaults.
+    final available = [
+      ...ttsLanguages.whereType<String>(),
+      if (Platform.isWindows && windowsVoiceTag("fa-IR", ttsLanguages) == null)
+        "fa-IR",
+    ].where((item) => !currentFavorites.contains(item)).toList();
     if (available.isEmpty) return;
 
     final selected = await showDialog<String>(
