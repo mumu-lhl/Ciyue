@@ -38,7 +38,12 @@ jobs:
         if: ${{ inputs.workflow_profile == 'ci' && !inputs.package_release_artifacts }}
         run: |
           export DEVELOPER_DIR=/Applications/Xcode_26.0.1.app/Contents/Developer
+          test -d "$DEVELOPER_DIR" || {
+            echo "::error::Xcode 26.0.1 is missing from the runner image. Review the CI toolchain pin."
+            exit 1
+          }
           xcodebuild -version
+          xcrun swift --version
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v7
