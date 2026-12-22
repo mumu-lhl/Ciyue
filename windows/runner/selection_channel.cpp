@@ -55,16 +55,14 @@ std::optional<std::string> WideToUtf8(const std::wstring& wide) {
   return utf8;
 }
 
-// main.cpp already calls CoInitializeEx(COINIT_APARTMENTTHREADED) on the UI
-// thread, so this is normally a no-op (S_FALSE). It only ever initializes
-// COM when the handler runs on a thread without it, and only uninitializes
-// in that case (S_OK) — never unbalancing the runner's own initialization.
+// Every successful CoInitializeEx, including S_FALSE on the UI thread,
+// increments the per-thread COM initialization count.
 class ComApartmentScope {
  public:
   ComApartmentScope()
       : hr_(::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)) {}
   ~ComApartmentScope() {
-    if (hr_ == S_OK) {
+    if (SUCCEEDED(hr_)) {
       ::CoUninitialize();
     }
   }

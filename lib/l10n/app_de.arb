@@ -1307,6 +1307,8 @@
   "@dictionaryContentScaleDescription": {},
   "showSearchPane": "Suchbereich anzeigen",
   "@showSearchPane": {},
+  "showActionButtonLabels": "Beschriftungen der Schnellzugriff-Schaltflächen anzeigen",
+  "@showActionButtonLabels": {},
   "hideSearchPane": "Suchbereich ausblenden",
   "@hideSearchPane": {},
   "switchToSideNavigation": "Zur seitlichen Navigation wechseln",

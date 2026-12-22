@@ -605,6 +605,7 @@ const preferencesAllowList = <String>{
   "exportPath",
   "notification",
   "showMoreOptionsButton",
+  "showActionButtonLabels",
   "skipTaggedWord",
   "aiProvider",
   "aiProviderConfigs",

@@ -1,0 +1,71 @@
+import "dart:typed_data";
+
+import "package:ciyue/services/online_pronunciation.dart";
+import "package:ciyue/services/windows_pronunciation.dart";
+import "package:flutter_test/flutter_test.dart";
+
+void main() {
+  test(
+    "eSpeak accepts absolute drive roots but rejects drive-relative PATH",
+    () {
+      for (final root in [r"D:\", "D:/", r'"D:\"']) {
+        expect(
+          findWindowsEspeak({"PATH": root}, (_) => true),
+          r"D:\espeak-ng.exe",
+        );
+      }
+      expect(findWindowsEspeak({"PATH": "D:;D:folder"}, (_) => true), isNull);
+    },
+  );
+
+  test("eSpeak discovery skips relative entries and prefers Program Files", () {
+    final env = {
+      "ProgramFiles(x86)": r"C:\Apps",
+      "PATH": r';.;relative;C:unsafe;"D:\Speech tools";E:\Other',
+    };
+    expect(
+      findWindowsEspeak(env, (_) => true),
+      r"C:\Apps\eSpeak NG\espeak-ng.exe",
+    );
+    env.remove("ProgramFiles(x86)");
+    expect(
+      findWindowsEspeak(env, (_) => true),
+      r"D:\Speech tools\espeak-ng.exe",
+    );
+    expect(findWindowsEspeak(env, (_) => false), isNull);
+  });
+
+  test("Windows uses the MP3 derivative for a Persian WAV recording", () {
+    expect(
+      WiktionaryPronunciationSource.commonsTranscodeUrl(
+        "LL-Q9168 (fas)-Darafsh-نما.wav",
+        preferMp3: true,
+      ),
+      endsWith("%D9%86%D9%85%D8%A7.wav.mp3"),
+    );
+  });
+
+  test("voice selection never substitutes English for Persian", () {
+    expect(windowsVoiceTag("fa-IR", ["en-US"]), isNull);
+    expect(windowsVoiceTag("fa_ir", ["en-US", "fa-IR"]), "fa-IR");
+    expect(windowsVoiceTag("en-US", ["en-GB", "en-US"]), "en-US");
+  });
+
+  test("streaming WAV sizes are replaced without changing PCM data", () {
+    final data = Uint8List(48);
+    final header = ByteData.sublistView(data);
+    data.setAll(0, "RIFF".codeUnits);
+    data.setAll(8, "WAVEfmt ".codeUnits);
+    data.setAll(36, "data".codeUnits);
+    data.setAll(44, [1, 2, 3, 4]);
+    header.setUint32(4, 0x7fffffff, Endian.little);
+    header.setUint32(40, 0x7ffff000, Endian.little);
+
+    expect(finishEspeakWave(data), isNotNull);
+    expect(header.getUint32(4, Endian.little), 40);
+    expect(header.getUint32(40, Endian.little), 4);
+    expect(data.sublist(44), [1, 2, 3, 4]);
+    expect(finishEspeakWave(Uint8List(48)), isNull);
+    expect(finishEspeakWave(data.sublist(0, 44)), isNull);
+  });
+}

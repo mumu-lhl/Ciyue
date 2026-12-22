@@ -33,8 +33,13 @@ class FakePersonalDictionaryService implements PersonalDictionaryService {
   @override
   Future<void> Function(int)? get onDictionaryDeleted => null;
 
+  bool failCheck = false;
+
   @override
-  Future<bool> dictionaryExists(int id) async => _entries.containsKey(id);
+  Future<bool> dictionaryExists(int id) async {
+    if (failCheck) throw StateError("Unavailable");
+    return _entries.containsKey(id);
+  }
 
   @override
   Future<bool> dictionaryNameExists(String name, {int? exceptId}) async =>
@@ -229,6 +234,17 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets("a failed dictionary check can be retried", (tester) async {
+    fake.failCheck = true;
+    await pumpPage(tester);
+    expect(find.text("Failed to load entries"), findsOneWidget);
+    expect(find.text("No entries yet"), findsNothing);
+    fake.failCheck = false;
+    await tester.tap(find.text("Retry"));
+    await tester.pumpAndSettle();
+    expect(find.text("A round fruit."), findsOneWidget);
+  });
 
   testWidgets("renders entries with headwords and body preview", (
     tester,

@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 import "dart:typed_data";
 
@@ -321,6 +322,21 @@ void main() {
       );
     });
 
+    test("Persian codes select Persian audio on multilingual pages", () {
+      const page = """
+==Arabic==
+{{audio|ar|Ar-salam.ogg}}
+==Persian==
+{{audio|fa|Fa-salam.ogg}}
+""";
+      for (final code in ["fa", "fa-IR", "fa_IR", "fas", "per"]) {
+        expect(
+          WiktionaryPronunciationSource.extractAudioFilename(page, code),
+          "Fa-salam.ogg",
+        );
+      }
+    });
+
     test("accepts the older filename-first argument order", () {
       const wikitext = """
 ==English==
@@ -426,7 +442,7 @@ A surname.
       return _bytesResponse(200, [1, 2, 3]);
     }
 
-    test("fetches wikitext then the encoded wav->ogg transcode URL", () async {
+    test("fetches the platform-specific WAV derivative", () async {
       final http = _FakeHttp(wavHandler);
       final source = WiktionaryPronunciationSource(fetcher: http.fetch);
 
@@ -443,11 +459,12 @@ A surname.
         http.headersList[0]?["User-Agent"],
         WiktionaryPronunciationSource.userAgent,
       );
+      final extension = Platform.isWindows ? "mp3" : "ogg";
       expect(
         http.uris[1].toString(),
         "https://upload.wikimedia.org/wikipedia/commons/transcoded/"
         "b/b5/LL-Q1860_%28eng%29-Nattes_%C3%A0_chat-apple.wav/"
-        "LL-Q1860_%28eng%29-Nattes_%C3%A0_chat-apple.wav.ogg",
+        "LL-Q1860_%28eng%29-Nattes_%C3%A0_chat-apple.wav.$extension",
       );
     });
 
@@ -952,6 +969,34 @@ A surname.
   });
 
   group("OnlinePronunciationCoordinator", () {
+    test("Windows replaces stale Ogg hits with definitive misses", () async {
+      final dir = await _tempDir();
+      addTearDown(() => dir.delete(recursive: true));
+      final cache = OnlinePronunciationCache(dir);
+      final ogg = Uint8List.fromList("OggS".codeUnits);
+      await cache.put("wiktionary", "en", "apple", ogg);
+      final http = _FakeHttp((uri, {headers, required asBytes}) async {
+        return _jsonResponse(404, null);
+      });
+      final coordinator = OnlinePronunciationCoordinator(
+        sources: [WiktionaryPronunciationSource(fetcher: http.fetch)],
+        cache: cache,
+      );
+      settings.wiktionaryPronunciationEnabled = true;
+      final result = await coordinator.resolve("apple");
+      if (Platform.isWindows) {
+        expect(result, isNull);
+        expect(await cache.hasRecentMiss("wiktionary", "en", "apple"), isTrue);
+        final count = http.uris.length;
+        expect(count, greaterThan(0));
+        expect(await coordinator.resolve("apple"), isNull);
+        expect(http.uris, hasLength(count));
+      } else {
+        expect(result, ogg);
+        expect(http.uris, isEmpty);
+      }
+    });
+
     test("tries wiktionary first, then forvo", () async {
       final dir = await _tempDir();
       addTearDown(() => dir.delete(recursive: true));
@@ -1078,6 +1123,77 @@ A surname.
         [1],
       ]);
       expect(wiktionary.calls, 1);
+    });
+
+    test("late rejection cannot invalidate the replacement key", () async {
+      final started = Completer<void>();
+      final response = Completer<OnlineHttpResponse>();
+      var key = "old";
+      final http = _FakeHttp((uri, {headers, required asBytes}) async {
+        if (uri.pathSegments.contains("old")) {
+          started.complete();
+          return response.future;
+        }
+        return _jsonResponse(200, {"items": []});
+      });
+      final source = ForvoPronunciationSource(
+        fetcher: http.fetch,
+        preferences: prefs,
+        apiKeyReader: () async => key,
+      );
+      final pending = source.fetchAudio("one", "en");
+      await started.future;
+      key = "new";
+      await source.fetchAudio("two", "en");
+      response.complete(_jsonResponse(403, "rejected"));
+      await pending;
+      expect(source.keyMarkedInvalid, isFalse);
+      await source.fetchAudio("three", "en");
+      expect(http.uris, hasLength(3));
+    });
+
+    test("Forvo retries missing keys and temporary failures", () async {
+      final dir = await _tempDir();
+      addTearDown(() => dir.delete(recursive: true));
+      var now = DateTime.utc(2026);
+      String? key;
+      var status = 429;
+      final http = _FakeHttp((uri, {headers, required asBytes}) async {
+        if (asBytes) return _bytesResponse(200, [1, 2, 3]);
+        expect(uri.pathSegments, contains("سلام"));
+        expect(uri.pathSegments.last, "fa");
+        return _jsonResponse(status, {
+          "items": [
+            {"pathmp3": "https://example.org/salam.mp3"},
+          ],
+        });
+      });
+      final source = ForvoPronunciationSource(
+        fetcher: http.fetch,
+        preferences: prefs,
+        apiKeyReader: () async => key,
+        now: () => now,
+      );
+      final coordinator = OnlinePronunciationCoordinator(
+        sources: [source],
+        cache: OnlinePronunciationCache(dir),
+      );
+      settings.forvoPronunciationEnabled = true;
+      settings.forvoPronunciationLanguage = "fa";
+
+      expect(await coordinator.resolve("سلام"), isNull);
+      expect(http.uris, isEmpty);
+      key = "test-key";
+      expect(await coordinator.resolve("سلام"), isNull);
+      expect(http.uris, hasLength(1));
+      status = 200;
+      expect(await coordinator.resolve("سلام"), isNull);
+      expect(http.uris, hasLength(1));
+      expect(prefs.getInt(ForvoPronunciationSource.quotaCountKey), 1);
+      now = now.add(const Duration(seconds: 31));
+      expect(await coordinator.resolve("سلام"), [1, 2, 3]);
+      expect(await coordinator.resolve("سلام"), [1, 2, 3]);
+      expect(http.uris, hasLength(3));
     });
 
     test("a rejected Forvo key is not recorded as a miss", () async {

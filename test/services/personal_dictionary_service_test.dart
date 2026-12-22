@@ -53,6 +53,12 @@ void main() {
       );
     });
 
+    test("dictionaryExists propagates database failures for retry", () async {
+      await database.customStatement("DROP TABLE dictionary_list");
+      final lookup = service.dictionaryExists(42);
+      await expectLater(lookup, throwsA(isA<Exception>()));
+    });
+
     test("dictionaryExists only matches personal dictionaries", () async {
       final id = await service.createDictionary("Words");
       final fileId = await dictionaryListDao.add("/tmp/not-personal", "MDict");

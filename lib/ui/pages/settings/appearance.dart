@@ -5,6 +5,7 @@ import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/settings_group.dart";
 import "package:material_ui/material_ui.dart";
 
+import "appearance/action_button_labels_switch.dart";
 import "appearance/advance_switch.dart";
 import "appearance/content_scale_slider.dart";
 import "appearance/dictionary_background_color.dart";
@@ -76,6 +77,7 @@ class AppearanceSettingsPage extends StatelessWidget {
                     MobileToolbarPresetSelector(),
                     SearchbarInWordDisplaySwitch(),
                     SearchPaneSwitch(),
+                    ActionButtonLabelsSwitch(),
                     AdvanceSwitch(),
                   ],
                 ),
