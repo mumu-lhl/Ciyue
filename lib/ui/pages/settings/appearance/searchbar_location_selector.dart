@@ -2,7 +2,7 @@ import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
-import "package:ciyue/ui/pages/settings/appearance/trailing_segmented_button.dart";
+import "package:ciyue/ui/core/adaptive_segmented_button.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -20,12 +20,12 @@ class _SearchbarLocationSelectorState
   Widget build(BuildContext context) {
     final locale = AppLocalizations.of(context)!;
 
-    return LayoutBuilder(
-      builder: (context, constraints) => ListTile(
-        leading: const Icon(Icons.search),
-        title: Text(locale.searchBarLocation),
-        trailing: TrailingSegmentedButton<bool>(
-          availableWidth: constraints.maxWidth,
+    return ListTile(
+      leading: const Icon(Icons.search),
+      title: Text(locale.searchBarLocation),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: AdaptiveSegmentedButton<bool>(
           segments: [
             ButtonSegment(value: true, label: Text(locale.top)),
             ButtonSegment(value: false, label: Text(locale.bottom)),

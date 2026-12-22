@@ -133,24 +133,25 @@ class _WebServiceSettingsPageState extends State<WebServiceSettingsPage> {
               SettingsGroupCard(
                 children: [
                   SwitchListTile(
-                    title: Row(
+                    title: Text(l10n.enableWebService),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(l10n.enableWebService),
-                        const SizedBox(width: 8),
                         BaseBadge(
                           text: isRunning
                               ? l10n.webServiceRunning
                               : l10n.webServiceStopped,
                         ),
-                      ],
-                    ),
-                    subtitle: isRunning
-                        ? Text(
+                        if (isRunning) ...[
+                          const SizedBox(height: 4),
+                          Text(
                             webServerService.url,
                             style: const TextStyle(fontWeight: FontWeight.w500),
-                          )
-                        : null,
+                          ),
+                        ],
+                      ],
+                    ),
                     secondary: const Icon(Icons.public),
                     value: settings.enableWebServer,
                     onChanged: _toggleService,

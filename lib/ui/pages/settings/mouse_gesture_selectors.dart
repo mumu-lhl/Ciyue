@@ -19,22 +19,31 @@ class MouseGestureSelectors extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Gesture descriptions and action labels are long in several locales.
+        // Stacking the dropdown under the title gives both the full width
+        // instead of squeezing the title into a narrow column.
         ListTile(
           leading: const Icon(Icons.mouse),
           title: Text(locale.rockerGesture),
-          trailing: _actionDropdown(
-            locale,
-            settings.rockerGestureAction,
-            settings.setRockerGestureAction,
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _actionDropdown(
+              locale,
+              settings.rockerGestureAction,
+              settings.setRockerGestureAction,
+            ),
           ),
         ),
         ListTile(
           leading: const Icon(Icons.mouse),
           title: Text(locale.wheelGesture),
-          trailing: _actionDropdown(
-            locale,
-            settings.wheelGestureAction,
-            settings.setWheelGestureAction,
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _actionDropdown(
+              locale,
+              settings.wheelGestureAction,
+              settings.setWheelGestureAction,
+            ),
           ),
         ),
       ],
@@ -48,7 +57,6 @@ class MouseGestureSelectors extends ConsumerWidget {
   ) {
     return AppDropdown<MouseGestureAction>(
       value: value,
-      dense: true,
       items: [
         DropdownMenuItem(
           value: MouseGestureAction.off,
