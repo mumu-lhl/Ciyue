@@ -3,7 +3,7 @@
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "DNS over HTTPS",
   "@dictionaryDoh": {},
-  "dictionaryFilterNotice": "Redirects may bypass filtering.",
+  "dictionaryFilterNotice": "Cross-origin resource redirects are blocked.",
   "@dictionaryFilterNotice": {},
   "dictionaryUdp": "Plain DNS (unencrypted UDP)",
   "@dictionaryUdp": {},

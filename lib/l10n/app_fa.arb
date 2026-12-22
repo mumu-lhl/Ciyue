@@ -3,7 +3,7 @@
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "DNS روی HTTPS",
   "@dictionaryDoh": {},
-  "dictionaryFilterNotice": "ممکن است تغییرمسیرها فیلتر نشوند.",
+  "dictionaryFilterNotice": "تغییرمسیر منابع به مبدأ دیگر مسدود می‌شود.",
   "@dictionaryFilterNotice": {},
   "dictionaryUdp": "DNS معمولی (UDP بدون رمزنگاری)",
   "@dictionaryUdp": {},

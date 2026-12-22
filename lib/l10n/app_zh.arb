@@ -3,7 +3,7 @@
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "加密 DNS（HTTPS）",
   "@dictionaryDoh": {},
-  "dictionaryFilterNotice": "重定向可能绕过过滤。",
+  "dictionaryFilterNotice": "已阻止跨源资源重定向。",
   "@dictionaryFilterNotice": {},
   "dictionaryUdp": "普通 DNS（未加密 UDP）",
   "@dictionaryUdp": {},
