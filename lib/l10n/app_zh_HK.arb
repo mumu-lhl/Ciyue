@@ -1347,6 +1347,8 @@
   "@copyError": {},
   "showSearchPane": "顯示搜尋面板",
   "@showSearchPane": {},
+  "showActionButtonLabels": "顯示快捷按鈕文字",
+  "@showActionButtonLabels": {},
   "audioPackUnreadable": "無法讀取該文件，請確認它是有效的 .mdd、.zip 或 .zips 文件。",
   "@audioPackUnreadable": {},
   "languageNameUk": "烏克蘭語",
