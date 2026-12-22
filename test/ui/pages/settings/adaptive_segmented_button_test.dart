@@ -103,7 +103,7 @@ void main() {
     ];
     await pumpButton(tester, availableWidth: 600, segments: richSegments);
 
-    expect(find.text("Light"), findsOneWidget);
+    expect(find.text("Light", findRichText: true), findsOneWidget);
     expect(find.byIcon(Icons.light_mode), findsOneWidget);
 
     await pumpButton(tester, availableWidth: 150, segments: richSegments);
@@ -112,6 +112,65 @@ void main() {
         .map((tooltip) => tooltip.message)
         .toList();
     expect(messages, contains("Light"));
+  });
+
+  testWidgets("preserves RichText child span styles", (tester) async {
+    final richLabel = RichText(
+      textDirection: TextDirection.ltr,
+      text: const TextSpan(
+        children: [
+          TextSpan(
+            text: "Bold",
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          TextSpan(text: " regular"),
+        ],
+      ),
+    );
+    final segments = [
+      ButtonSegment(value: 1, label: richLabel, icon: const Icon(Icons.star)),
+      ButtonSegment(value: 2, label: const Text("Other")),
+    ];
+    await pumpButton(tester, availableWidth: 600, segments: segments);
+
+    final rendered = tester.widget<RichText>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is RichText &&
+            widget.text.toPlainText() == "Bold regular" &&
+            widget.maxLines == 1,
+      ),
+    );
+    expect(rendered.overflow, TextOverflow.ellipsis);
+    final text = rendered.text as TextSpan;
+    final children = text.children!;
+    expect(children, hasLength(2));
+    expect((children.first as TextSpan).style?.fontWeight, FontWeight.bold);
+  });
+
+  testWidgets("preserves segment enabled state and tooltip", (tester) async {
+    const segments = [
+      ButtonSegment(
+        value: 1,
+        label: Text("Disabled"),
+        tooltip: "Disabled tooltip",
+        enabled: false,
+      ),
+      ButtonSegment(value: 2, label: Text("Active")),
+    ];
+    await pumpButton(tester, availableWidth: 600, segments: segments);
+    var button = tester.widget<SegmentedButton<int>>(
+      find.byType(SegmentedButton<int>),
+    );
+    expect(button.segments.first.enabled, isFalse);
+    expect(button.segments.first.tooltip, "Disabled tooltip");
+
+    await pumpButton(tester, availableWidth: 100, segments: segments);
+    button = tester.widget<SegmentedButton<int>>(
+      find.byType(SegmentedButton<int>),
+    );
+    expect(button.segments.first.enabled, isFalse);
+    expect(button.segments.first.tooltip, "Disabled tooltip");
   });
 
   testWidgets("ellipsizes a long vertical label instead of clipping it", (

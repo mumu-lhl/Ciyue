@@ -46,8 +46,22 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
         if (segments.every((segment) => segment.icon != null)) {
           return _button(context, withIcons: false, iconsOnly: true);
         }
-        return _verticalButton(available);
+        return _verticalButton(context, available);
       },
+    );
+  }
+
+  ButtonSegment<T> _copySegment(
+    ButtonSegment<T> segment, {
+    Widget? icon,
+    Widget? label,
+  }) {
+    return ButtonSegment<T>(
+      value: segment.value,
+      icon: icon,
+      label: label,
+      tooltip: segment.tooltip,
+      enabled: segment.enabled,
     );
   }
 
@@ -59,8 +73,8 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
     return SegmentedButton<T>(
       segments: [
         for (final segment in segments)
-          ButtonSegment(
-            value: segment.value,
+          _copySegment(
+            segment,
             icon: withIcons && !iconsOnly ? segment.icon : null,
             // The icon goes into the label, because a segment that has no
             // label of its own does not draw one.
@@ -73,17 +87,17 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
     );
   }
 
-  Widget _verticalButton(double available) {
+  Widget _verticalButton(BuildContext context, double available) {
     return SizedBox(
       width: double.infinity,
       child: SegmentedButton<T>(
         direction: Axis.vertical,
         segments: [
           for (final segment in segments)
-            ButtonSegment(
-              value: segment.value,
+            _copySegment(
+              segment,
               icon: segment.icon,
-              label: _verticalLabel(segment, available),
+              label: _verticalLabel(context, segment, available),
             ),
         ],
         selected: selected,
@@ -96,14 +110,51 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
   /// Vertical SegmentedButton sizes its segments from their intrinsic width
   /// and then clips the overflow. Bound each label to the width left after
   /// the segment padding (and icon), so long labels ellipsize instead.
-  Widget? _verticalLabel(ButtonSegment<T> segment, double available) {
+  Widget? _verticalLabel(
+    BuildContext context,
+    ButtonSegment<T> segment,
+    double available,
+  ) {
     final label = _onOneLine(segment);
     if (label == null) return null;
-    final horizontalPadding = segment.icon != null ? 54.0 : 24.0;
+    final horizontalPadding = _labelAllowance(
+      context,
+      withIcon: segment.icon != null,
+    );
     return SizedBox(
       width: math.max(0, available - horizontalPadding),
       child: label,
     );
+  }
+
+  /// Horizontal space SegmentedButton reserves around a label at the current
+  /// text scale, matching its scaled segment padding and icon gap.
+  double _labelAllowance(BuildContext context, {required bool withIcon}) {
+    final theme = Theme.of(context);
+    final defaultFontSize = theme.textTheme.labelLarge?.fontSize ?? 14.0;
+    final effectiveTextScale =
+        MediaQuery.textScalerOf(context).scale(defaultFontSize) / 14.0;
+    final textDirection = Directionality.of(context);
+    if (withIcon) {
+      final padding = ButtonStyleButton.scaledPadding(
+        theme.useMaterial3
+            ? const EdgeInsetsDirectional.fromSTEB(12, 8, 16, 8)
+            : const EdgeInsets.all(8),
+        const EdgeInsets.symmetric(horizontal: 4),
+        const EdgeInsets.symmetric(horizontal: 4),
+        effectiveTextScale,
+      ).resolve(textDirection).horizontal;
+      final scale = effectiveTextScale.clamp(1.0, 2.0).toDouble() - 1.0;
+      return padding + 18 + (8 + (4 - 8) * scale);
+    }
+    return ButtonStyleButton.scaledPadding(
+      theme.useMaterial3
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+          : const EdgeInsets.all(8),
+      const EdgeInsets.symmetric(horizontal: 8),
+      const EdgeInsets.symmetric(horizontal: 4),
+      effectiveTextScale,
+    ).resolve(textDirection).horizontal;
   }
 
   /// The width the segments ask for, with the size the button gives its
@@ -117,22 +168,18 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
     var widest = 0.0;
     for (final segment in segments) {
       final label = segment.label;
-      final text = _labelText(label);
-      if (text == null) return double.infinity;
-      final style = label is Text
-          ? label.style
-          : label is RichText
-          ? label.text.style
-          : null;
+      final span = _labelSpan(label, baseStyle);
+      if (span == null) return double.infinity;
       final painter = TextPainter(
-        text: TextSpan(text: text, style: baseStyle.merge(style)),
+        text: span,
         textDirection: textDirection,
         textScaler: textScaler,
         maxLines: 1,
       )..layout();
-      // The label-only padding, or the icon, the gap next to it and the
-      // padding of a button with an icon.
-      final horizontalPadding = withIcons && segment.icon != null ? 54 : 24;
+      final horizontalPadding = _labelAllowance(
+        context,
+        withIcon: withIcons && segment.icon != null,
+      );
       final contentWidth = painter.width + horizontalPadding;
       // TextButton's minimum width is 64 on Material 3.
       widest = math.max(widest, math.max(64, contentWidth));
@@ -152,23 +199,64 @@ class AdaptiveSegmentedButton<T> extends StatelessWidget {
     return null;
   }
 
+  /// Builds the span used for width estimation, preserving child span styles
+  /// for `Text.rich` and `RichText` labels. Returns null for custom widgets.
+  TextSpan? _labelSpan(Widget? label, TextStyle baseStyle) {
+    if (label is Text) {
+      final style = baseStyle.merge(label.style);
+      final span = label.textSpan;
+      if (span != null) {
+        return TextSpan(style: style, children: [span]);
+      }
+      return TextSpan(text: label.data ?? "", style: style);
+    }
+    if (label is RichText) {
+      final root = label.text;
+      if (root is TextSpan) {
+        return TextSpan(
+          style: baseStyle.merge(root.style),
+          text: root.text,
+          children: root.children,
+        );
+      }
+      return TextSpan(style: baseStyle, children: [root]);
+    }
+    return null;
+  }
+
   /// Keeps a label on one line, so that a long translation cannot widen the
   /// button it sits in.
   Widget? _onOneLine(ButtonSegment<T> segment) {
     final label = segment.label;
-    final text = _labelText(label);
-    if (text == null) return label;
-    final style = label is Text
-        ? label.style
-        : label is RichText
-        ? label.text.style
-        : null;
-    return Text(
-      text,
-      style: style,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
+    if (label is Text) {
+      final span = label.textSpan;
+      if (span != null) {
+        return Text.rich(
+          span,
+          style: label.style,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+      }
+      return Text(
+        label.data ?? "",
+        style: label.style,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+    if (label is RichText) {
+      return RichText(
+        text: label.text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: label.textAlign,
+        textDirection: label.textDirection,
+        textScaler: label.textScaler,
+        softWrap: label.softWrap,
+      );
+    }
+    return label;
   }
 
   Widget? _iconWithTooltip(ButtonSegment<T> segment) {

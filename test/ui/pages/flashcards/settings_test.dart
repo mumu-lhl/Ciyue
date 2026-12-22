@@ -46,7 +46,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final field = find.byType(TextField);
+    final fieldBox = find.byKey(const ValueKey("flashcardLimitField"));
+    expect(tester.getSize(fieldBox).width, greaterThanOrEqualTo(360));
+
     await tester.tap(field);
+    await tester.pump();
+    await tester.enterText(field, "25");
     await tester.pump();
 
     final focusNode = tester
@@ -59,10 +64,12 @@ void main() {
     tester.view.physicalSize = const Size(420, 800);
     await tester.pump();
 
+    expect(tester.getSize(fieldBox).width, 160);
+    expect(tester.getSize(fieldBox).width, lessThan(360));
     expect(focusNode.hasFocus, isTrue);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller?.text,
-      "20",
+      "25",
     );
     expect(tester.takeException(), isNull);
   });

@@ -83,6 +83,7 @@ class _FlashcardSettingsPageState extends ConsumerState<FlashcardSettingsPage> {
     double width,
   ) {
     return SizedBox(
+      key: const ValueKey("flashcardLimitField"),
       width: width,
       child: TextField(
         controller: _controller,
