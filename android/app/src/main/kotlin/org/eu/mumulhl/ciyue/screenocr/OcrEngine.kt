@@ -344,7 +344,7 @@ class OcrEngine(
             recognizer.characters,
         )
         val text = PaddlePostprocess.lineText(decoded)
-        if (text.isBlank()) return null
+        if (text.isBlank() || !OcrTextScript.hasWordCharacter(text)) return null
         val confidence = decoded.map { it.confidence }.average().toFloat()
         if (confidence < MIN_CONFIDENCE) return null
 

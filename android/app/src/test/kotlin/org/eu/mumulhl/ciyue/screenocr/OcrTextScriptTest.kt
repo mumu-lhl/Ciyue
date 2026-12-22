@@ -2,6 +2,8 @@ package org.eu.mumulhl.ciyue.screenocr
 
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OcrTextScriptTest {
@@ -76,6 +78,16 @@ class OcrTextScriptTest {
             Locale.JAPANESE,
             OcrTextScript.localeFor(setOf("japanese"), "漢字"),
         )
+    }
+
+    @Test
+    fun `punctuation-only candidates have no word characters`() {
+        assertFalse(OcrTextScript.hasWordCharacter(""))
+        assertFalse(OcrTextScript.hasWordCharacter("  -"))
+        assertFalse(OcrTextScript.hasWordCharacter("..."))
+        assertTrue(OcrTextScript.hasWordCharacter("Web и API-сервис"))
+        assertTrue(OcrTextScript.hasWordCharacter("42"))
+        assertTrue(OcrTextScript.hasWordCharacter("你好"))
     }
 
     @Test
