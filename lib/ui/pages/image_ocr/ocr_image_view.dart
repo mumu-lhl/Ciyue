@@ -2,7 +2,8 @@ import "dart:io";
 import "dart:math" as math;
 
 import "package:ciyue/models/ocr_image.dart";
-import "package:flutter/gestures.dart" show DragStartBehavior;
+import "package:flutter/gestures.dart"
+    show PointerPanZoomEndEvent, PointerPanZoomStartEvent;
 import "package:material_ui/material_ui.dart";
 
 /// Shows the recognized picture with every word as a tap target.
@@ -11,6 +12,10 @@ import "package:material_ui/material_ui.dart";
 /// reading-order range between them, which is how a phrase is formed. The
 /// word boxes are painted in image coordinates scaled to the displayed image,
 /// so they stay aligned with the picture under any aspect ratio.
+///
+/// Gestures are split by kind rather than by zoom level: one finger always
+/// looks up or selects words, while a pinch zooms and pans the picture. This
+/// keeps small text selectable after zooming in.
 class OcrImageView extends StatefulWidget {
   const OcrImageView({super.key, required this.result, required this.onLookup});
 
@@ -22,8 +27,33 @@ class OcrImageView extends StatefulWidget {
 }
 
 class _OcrImageViewState extends State<OcrImageView> {
+  final TransformationController _controller = TransformationController();
+  final Set<int> _activePointers = <int>{};
+  final Set<int> _panZoomPointers = <int>{};
+  Offset? _pointerDownScene;
   Set<int> _selected = const {};
   int? _anchor;
+
+  /// Whether the viewer is allowed to translate the picture. One-finger drags
+  /// must stay on the selection path, so pan is only enabled while two or more
+  /// pointers are down; that also lets a level two-finger drag pan without a
+  /// scale change.
+  bool _panEnabled = false;
+
+  /// Set when a touch sequence has had more than one pointer at any point.
+  /// The scale recognizer restarts when one of two fingers lifts; without this
+  /// the remaining finger could begin a selection and look up a word on lift.
+  bool _multiPointerSequence = false;
+
+  /// Set when any pointer of the current touch sequence was cancelled, so the
+  /// interaction end does not commit a lookup as if the drag succeeded.
+  bool _sequenceCancelled = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant OcrImageView oldWidget) {
@@ -31,8 +61,71 @@ class _OcrImageViewState extends State<OcrImageView> {
     if (oldWidget.result != widget.result) {
       _selected = const {};
       _anchor = null;
+      _pointerDownScene = null;
+      _activePointers.clear();
+      _panZoomPointers.clear();
+      _multiPointerSequence = false;
+      _sequenceCancelled = false;
+      _panEnabled = false;
+      _controller.value = Matrix4.identity();
     }
   }
+
+  void _clearSelection() {
+    if (_selected.isEmpty && _anchor == null) return;
+    setState(() {
+      _selected = const {};
+      _anchor = null;
+    });
+  }
+
+  void _syncPanEnabled() {
+    final panEnabled =
+        _activePointers.length > 1 || _panZoomPointers.isNotEmpty;
+    if (panEnabled != _panEnabled) {
+      setState(() => _panEnabled = panEnabled);
+    }
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (_activePointers.isEmpty) {
+      _multiPointerSequence = false;
+      _sequenceCancelled = false;
+    }
+    // Capture the scene point now: inertia or another transform could move
+    // the view between pointer-down and the interaction start callback.
+    _pointerDownScene = _controller.toScene(event.localPosition);
+    _activePointers.add(event.pointer);
+    if (_activePointers.length > 1) {
+      _multiPointerSequence = true;
+      _clearSelection();
+    }
+    _syncPanEnabled();
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    _activePointers.remove(event.pointer);
+    _syncPanEnabled();
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    _sequenceCancelled = true;
+    _activePointers.remove(event.pointer);
+    _syncPanEnabled();
+  }
+
+  void _handlePanZoomStart(PointerPanZoomStartEvent event) {
+    _panZoomPointers.add(event.pointer);
+    _syncPanEnabled();
+  }
+
+  void _handlePanZoomEnd(PointerPanZoomEndEvent event) {
+    _panZoomPointers.remove(event.pointer);
+    _syncPanEnabled();
+  }
+
+  bool get _selectionAllowed =>
+      _panZoomPointers.isEmpty && !_multiPointerSequence && !_sequenceCancelled;
 
   void _lookupSelection(List<ImageOcrToken> tokens) {
     final ordered = _selected.toList()..sort();
@@ -71,90 +164,135 @@ class _OcrImageViewState extends State<OcrImageView> {
         final scaleY = result.height / destination.height;
         final double hitPadding = 2 * math.max(scaleX, scaleY);
 
-        int tokenAt(Offset local) {
-          final x = (local.dx - imageRect.left) * scaleX;
-          final y = (local.dy - imageRect.top) * scaleY;
+        // GestureDetector reports positions in the child's unscaled layout
+        // space, where the image and word boxes are positioned.
+        int tokenAtScene(Offset scene) {
+          final x = (scene.dx - imageRect.left) * scaleX;
+          final y = (scene.dy - imageRect.top) * scaleY;
           if (x < 0 || y < 0 || x > result.width || y > result.height) {
             return -1;
           }
           return findImageOcrTokenAt(tokens, x, y, padding: hitPadding);
         }
 
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          dragStartBehavior: DragStartBehavior.down,
-          onTapUp: (details) {
-            final index = tokenAt(details.localPosition);
-            if (index < 0) {
-              if (_selected.isNotEmpty) {
-                setState(() => _selected = const {});
+        // InteractiveViewer reports focal points in viewport coordinates;
+        // toScene walks the current transform back to the child's layout space.
+        int tokenAtViewport(Offset viewportPoint) =>
+            tokenAtScene(_controller.toScene(viewportPoint));
+
+        return Listener(
+          onPointerDown: _handlePointerDown,
+          onPointerUp: _handlePointerUp,
+          onPointerCancel: _handlePointerCancel,
+          onPointerPanZoomStart: _handlePanZoomStart,
+          onPointerPanZoomEnd: _handlePanZoomEnd,
+          child: InteractiveViewer(
+            transformationController: _controller,
+            minScale: 1,
+            maxScale: 6,
+            panEnabled: _panEnabled,
+            scaleEnabled: true,
+            // The child GestureDetector must not register drag handlers: its
+            // pan recognizer would beat the viewer's scale recognizer in the
+            // gesture arena and break pinch zoom. Driving selection from the
+            // viewer's own interaction callbacks avoids that contest.
+            onInteractionStart: (details) {
+              if (details.pointerCount != 1) {
+                if (details.pointerCount > 1) _clearSelection();
+                return;
               }
-              return;
-            }
-            setState(() {
-              _selected = {index};
+              if (!_selectionAllowed) return;
+              final down =
+                  _pointerDownScene ??
+                  _controller.toScene(details.localFocalPoint);
+              final index = tokenAtScene(down);
+              setState(() {
+                _anchor = index >= 0 ? index : null;
+                _selected = index >= 0 ? {index} : const {};
+              });
+            },
+            onInteractionUpdate: (details) {
+              if (details.pointerCount != 1) {
+                if (details.pointerCount > 1) _clearSelection();
+                return;
+              }
+              if (!_selectionAllowed) return;
+              final anchor = _anchor;
+              if (anchor == null) return;
+              final current = tokenAtViewport(details.localFocalPoint);
+              if (current < 0) return;
+              final low = math.min(anchor, current);
+              final high = math.max(anchor, current);
+              setState(() {
+                _selected = {for (var i = low; i <= high; i++) i};
+              });
+            },
+            onInteractionEnd: (details) {
+              // A pointer-signal zoom (for example the mouse wheel) also ends
+              // with zero pointers. While a drag pointer is still down, that
+              // end must not commit or clear the active selection.
+              if (details.pointerCount != 0 || _activePointers.isNotEmpty) {
+                return;
+              }
+              final anchor = _anchor;
               _anchor = null;
-            });
-            widget.onLookup(tokens[index].text);
-          },
-          onPanStart: (details) {
-            final index = tokenAt(details.localPosition);
-            setState(() {
-              _anchor = index >= 0 ? index : null;
-              _selected = index >= 0 ? {index} : const {};
-            });
-          },
-          onPanUpdate: (details) {
-            final anchor = _anchor;
-            if (anchor == null) return;
-            final current = tokenAt(details.localPosition);
-            if (current < 0) return;
-            final low = math.min(anchor, current);
-            final high = math.max(anchor, current);
-            setState(() {
-              _selected = {for (var i = low; i <= high; i++) i};
-            });
-          },
-          onPanEnd: (_) {
-            if (_anchor != null && _selected.isNotEmpty) {
+              if (anchor == null || _selected.isEmpty || !_selectionAllowed) {
+                return;
+              }
               _lookupSelection(tokens);
-            }
-            _anchor = null;
-          },
-          onPanCancel: () => _anchor = null,
-          child: SizedBox.expand(
-            child: Stack(
-              children: [
-                Positioned.fromRect(
-                  rect: imageRect,
-                  child: Image.file(
-                    File(result.previewPath),
-                    fit: BoxFit.fill,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                  ),
-                ),
-                if (tokens.isNotEmpty)
-                  Positioned.fromRect(
-                    rect: imageRect,
-                    child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _TokenOverlayPainter(
-                          tokens: tokens,
-                          imageWidth: result.width,
-                          imageHeight: result.height,
-                          selected: _selected,
-                          fillColor: colors.primary.withValues(alpha: 0.12),
-                          strokeColor: colors.primary.withValues(alpha: 0.38),
-                          selectedFillColor: colors.primary.withValues(
-                            alpha: 0.32,
-                          ),
-                          selectedStrokeColor: colors.primary,
-                        ),
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (details) {
+                if (!_selectionAllowed) return;
+                final index = tokenAtScene(details.localPosition);
+                if (index < 0) {
+                  _clearSelection();
+                  return;
+                }
+                setState(() {
+                  _selected = {index};
+                  _anchor = null;
+                });
+                widget.onLookup(tokens[index].text);
+              },
+              child: SizedBox.expand(
+                child: Stack(
+                  children: [
+                    Positioned.fromRect(
+                      rect: imageRect,
+                      child: Image.file(
+                        File(result.previewPath),
+                        fit: BoxFit.fill,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
                     ),
-                  ),
-              ],
+                    if (tokens.isNotEmpty)
+                      Positioned.fromRect(
+                        rect: imageRect,
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            painter: _TokenOverlayPainter(
+                              tokens: tokens,
+                              imageWidth: result.width,
+                              imageHeight: result.height,
+                              selected: _selected,
+                              fillColor: colors.primary.withValues(alpha: 0.12),
+                              strokeColor: colors.primary.withValues(
+                                alpha: 0.38,
+                              ),
+                              selectedFillColor: colors.primary.withValues(
+                                alpha: 0.32,
+                              ),
+                              selectedStrokeColor: colors.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         );

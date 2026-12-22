@@ -1858,7 +1858,7 @@
   "@imageOcrRecognizeFailed": {},
   "imageOcrNoText": "No text was found in this image.",
   "@imageOcrNoText": {},
-  "imageOcrSelectHint": "Tap a word to look it up. Drag to select a phrase.",
+  "imageOcrSelectHint": "Tap a word to look it up. Drag to select a phrase. Pinch to zoom.",
   "@imageOcrSelectHint": {},
   "imageOcrModelMissingHint": "Download or enable an OCR model first.",
   "@imageOcrModelMissingHint": {},

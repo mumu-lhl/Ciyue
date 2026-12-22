@@ -1737,7 +1737,7 @@
   "@imageOcrRecognizeFailed": {},
   "imageOcrNoText": "𾇑𽄙𿯞𾢰𾧆𿮵。",
   "@imageOcrNoText": {},
-  "imageOcrSelectHint": "𾵼𿮵𾠼𾧿，𿯥𽷥𽔐𾧿𿚠。",
+  "imageOcrSelectHint": "𾵼𿮵𾠼𾧿，𿯥𽷥𽔐𾧿𿚠，𽪮𿌐𿊵𽻰𽷥𿙆𽭤。",
   "@imageOcrSelectHint": {},
   "imageOcrModelMissingHint": "𽚑𾢬𽀑𿫋𿕭𽤍𽥯 OCR 𾂍𿢠。",
   "@imageOcrModelMissingHint": {},
