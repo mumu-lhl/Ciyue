@@ -1,6 +1,7 @@
 package org.eu.mumulhl.ciyue
 
 import android.app.Activity
+import android.app.SearchManager
 import android.content.Intent
 import android.os.Bundle
 
@@ -8,7 +9,15 @@ class ProcessTextActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val text = TextIntentUtils.extractText(intent)
+        // Only ACTION_SEARCH owns SearchManager.QUERY. Keep other readers
+        // and shared text on the common extraction path.
+        val incoming = intent
+        val query = if (incoming?.action == Intent.ACTION_SEARCH) {
+            incoming.getStringExtra(SearchManager.QUERY)?.trim().orEmpty()
+        } else {
+            ""
+        }
+        val text = query.ifEmpty { TextIntentUtils.extractText(incoming) }
         if (text.isEmpty()) {
             finish()
             return
