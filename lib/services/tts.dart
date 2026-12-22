@@ -7,6 +7,7 @@ import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/windows_pronunciation.dart";
+import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:flutter_tts/flutter_tts.dart";
 
 /// Applies the user's TTS settings (engine, language, speech rate, pitch)
@@ -35,6 +36,10 @@ class TtsHelper {
 
   /// Player shared by the Linux and Windows eSpeak fallbacks.
   static AudioPlayer? _wavPlayer;
+
+  @visibleForTesting
+  static AudioPlayer Function()? wavPlayerFactory;
+
   static StreamSubscription<void>? _wavPlayerSub;
 
   /// Linux-only estimate timer that clears [_speaking] after the
@@ -230,7 +235,7 @@ class TtsHelper {
     if (_generation != generation) return;
     await _stopWavPlayer();
     if (_generation != generation) return;
-    final player = AudioPlayer();
+    final player = wavPlayerFactory?.call() ?? AudioPlayer();
     try {
       _wavPlayer = player;
       void finish() {
@@ -282,9 +287,6 @@ class TtsHelper {
     _speaking = null;
     _linuxSpeechTimer?.cancel();
     _linuxSpeechTimer = null;
-    // Detach this generation's player synchronously. Issue native stop before
-    // awaiting its disposal so late cleanup cannot stop a newer utterance.
-    final disposing = Platform.isWindows ? _stopWavPlayer() : null;
     if (Platform.isLinux) {
       // Stop both: the WAV player (if the espeak fallback is
       // playing) and the SSIP speech (if speech-dispatcher is
@@ -295,8 +297,24 @@ class TtsHelper {
       } catch (_) {}
       return;
     }
+    if (Platform.isWindows) {
+      await stopWindowsPlayback(flutterTts.stop);
+      return;
+    }
     try {
       await flutterTts.stop();
+    } catch (_) {}
+  }
+
+  /// Issue native stop before awaiting WAV disposal. Otherwise a slow
+  /// disposal can stop the next utterance after it has started.
+  @visibleForTesting
+  static Future<void> stopWindowsPlayback(
+    Future<dynamic> Function() stopNative,
+  ) async {
+    final disposing = _stopWavPlayer();
+    try {
+      await stopNative();
     } catch (_) {}
     await disposing;
   }

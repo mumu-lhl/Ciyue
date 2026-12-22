@@ -71,6 +71,38 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   }
 }
 
+class _WavPlayer extends Fake implements AudioPlayer {
+  _WavPlayer({bool failCancel = false}) {
+    events = StreamController<void>(
+      sync: true,
+      onCancel: () async {
+        if (failCancel) throw StateError("cancel failed");
+      },
+    );
+  }
+
+  late final StreamController<void> events;
+  final disposing = Completer<void>();
+  final disposed = Completer<void>();
+  Completer<void>? delay;
+
+  @override
+  Stream<void> get onPlayerComplete => events.stream;
+  @override
+  Future<void> setSourceBytes(Uint8List bytes, {String? mimeType}) async {}
+  @override
+  Future<void> resume() async {}
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> dispose() async {
+    disposing.complete();
+    await delay?.future;
+    await events.close();
+    disposed.complete();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -119,9 +151,51 @@ void main() {
 
   tearDown(() async {
     await TtsHelper.stop();
+    TtsHelper.wavPlayerFactory = null;
     linuxTtsDriverOverride = null;
     ttsDisabledByCommandLine = false;
   });
+
+  Future<void> play(_WavPlayer player, String text) async {
+    fake.speakResult = SsipSpeakResult.failure("daemon down");
+    fake.wavResult = Uint8List.fromList([82, 73, 70, 70]);
+    TtsHelper.wavPlayerFactory = () => player;
+    await TtsHelper.toggleSpeak(text);
+    expect(TtsHelper.isSpeaking, isTrue);
+  }
+
+  test(
+    "WAV stream error clears speech and disposes despite cancellation failure",
+    () async {
+      final player = _WavPlayer(failCancel: true);
+      await play(player, "first");
+      player.events.addError(StateError("playback failed"));
+      await player.disposed.future.timeout(const Duration(seconds: 3));
+      expect(TtsHelper.isSpeaking, isFalse);
+    },
+  );
+
+  test(
+    "Windows stop precedes delayed disposal and preserves replacement WAV",
+    () async {
+      final first = _WavPlayer()..delay = Completer<void>();
+      await play(first, "first");
+      var stops = 0;
+      final cleanup = TtsHelper.stopWindowsPlayback(() async => stops++);
+      await first.disposing.future.timeout(const Duration(seconds: 3));
+      expect(stops, 1);
+      final second = _WavPlayer();
+      await play(second, "second");
+      first.delay!.complete();
+      await cleanup;
+      expect(stops, 1);
+      expect(TtsHelper.isSpeaking, isTrue);
+      expect(second.disposing.isCompleted, isFalse);
+      second.events.add(null);
+      await second.disposed.future.timeout(const Duration(seconds: 3));
+      expect(TtsHelper.isSpeaking, isFalse);
+    },
+  );
 
   test("toggleSpeak speaks stripped text via SSIP", () async {
     await TtsHelper.toggleSpeak("**Hello** _world_");
