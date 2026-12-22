@@ -199,7 +199,10 @@ class LinuxTtsParams {
     language: other.language ?? language,
     rate: other.rate ?? rate,
     pitch: other.pitch ?? pitch,
-    voice: other.voice ?? voice,
+    // Voice is deliberately not inherited: a `null` voice means "use
+    // the backend's default for the selected language", so clearing an
+    // explicit voice must not keep speaking with it.
+    voice: other.voice,
   );
 
   @override
@@ -290,18 +293,22 @@ Future<EspeakResult> _defaultEspeakRunner(List<String> argv) async {
 ///
 /// `espeak-ng --stdout [-v <voice>] -s <wpm> -p <pitch> -- <text>`.
 /// The text is a single argv element after `--` (never a shell
-/// string), so arbitrary text is safe. `-v` is omitted when [voice]
-/// is `null`/empty; `-s`/`-p` always use the mapped Ciyue defaults
-/// (175 wpm / 50) when [rate]/[pitch] are `null`.
+/// string), so arbitrary text is safe. `-v` uses [voice] when given,
+/// otherwise [language] (espeak-ng accepts language tags as voice
+/// names), and is omitted when both are `null`/empty; `-s`/`-p`
+/// always use the mapped Ciyue defaults (175 wpm / 50) when
+/// [rate]/[pitch] are `null`.
 List<String> buildEspeakArgv(
   String text, {
+  String? language,
   String? voice,
   double? rate,
   double? pitch,
 }) {
   final argv = <String>["espeak-ng", "--stdout"];
-  if (voice != null && voice.isNotEmpty) {
-    argv.addAll(["-v", voice]);
+  final voiceArg = voice != null && voice.isNotEmpty ? voice : language;
+  if (voiceArg != null && voiceArg.isNotEmpty) {
+    argv.addAll(["-v", voiceArg]);
   }
   argv.addAll([
     "-s",
@@ -501,6 +508,7 @@ class LinuxTtsService {
   SsipTransport? _transport;
   _LineReader? _reader;
   LinuxTtsAvailability? _cachedAvailability;
+  List<String>? _cachedLanguages;
   LinuxTtsParams _lastParams = const LinuxTtsParams();
   LinuxTtsParams _appliedParams = const LinuxTtsParams();
   final Map<String, SsipEvent> _lastEvents = {};
@@ -609,16 +617,16 @@ class LinuxTtsService {
   // -- voices --------------------------------------------------------------
 
   /// Voices from the active backend: SSIP first (language-filtered
-  /// `LIST SYNTHESIS_VOICES`), espeak-ng when SSIP is unavailable or
-  /// its listing fails at the transport level. Returns `[]` when
-  /// neither backend can list voices.
+  /// `LIST SYNTHESIS_VOICES` when a language is known), espeak-ng when
+  /// SSIP is unavailable or its listing fails at the transport level.
+  /// Returns `[]` when neither backend can list voices.
   ///
-  /// The unfiltered SSIP voice list is 13k+ lines, so a language
-  /// filter is always sent: [language] when given, else the language
-  /// of the last spoken parameters, else `en`. For espeak, a `null`
-  /// [language] returns every voice; otherwise voices whose language
-  /// matches [language] exactly or as a prefix (`en` matches
-  /// `en-gb`) are returned.
+  /// When [language] and the last spoken language are both unset, the
+  /// unfiltered SSIP list is requested instead of guessing a language;
+  /// it is collapsed to the base voices (about one per language), so it
+  /// stays small. For espeak, a `null` [language] likewise returns
+  /// every voice; otherwise voices whose language matches [language]
+  /// exactly or as a prefix (`en` matches `en-gb`) are returned.
   Future<List<LinuxVoice>> voices({String? language}) {
     return _serialize(() async {
       if (_disposed) return <LinuxVoice>[];
@@ -635,9 +643,75 @@ class LinuxTtsService {
     });
   }
 
-  Future<bool> _ssipAvailable() async {
-    if (_transport != null && _transport!.isOpen) return true;
-    return (await detect()).ssip;
+  /// Language tags offered by the active backend, normalized for
+  /// settings/display (e.g. `en-US`), deduplicated, and sorted. Uses the
+  /// full SSIP voice list when speech-dispatcher is reachable (the
+  /// daemon has no language-list command), falling back to
+  /// `espeak-ng --voices`. Returns `[]` when neither backend can list
+  /// languages. Successful results are cached; failures are not cached
+  /// so a later retry can recover after a backend starts. Pass
+  /// [refresh] to bypass a cached list and probe again.
+  Future<List<String>> languages({bool refresh = false}) {
+    return _serialize(() async {
+      if (_disposed) return <String>[];
+      final cached = _cachedLanguages;
+      if (cached != null && !refresh) return cached;
+      // A previous discovery that found nothing cached a negative
+      // availability result. Re-probe when retrying so a backend that
+      // was started afterwards can recover.
+      final reprobe = refresh || cached == null;
+      try {
+        if (await _ssipAvailable(refresh: reprobe)) {
+          final ssipLanguages = await _ssipLanguages();
+          if (ssipLanguages != null && ssipLanguages.isNotEmpty) {
+            _cachedLanguages = List.unmodifiable(ssipLanguages);
+            return _cachedLanguages!;
+          }
+        }
+        final espeakLanguages = await _espeakLanguages();
+        if (espeakLanguages.isNotEmpty) {
+          _cachedLanguages = List.unmodifiable(espeakLanguages);
+        }
+        return espeakLanguages;
+      } catch (_) {
+        return <String>[];
+      }
+    });
+  }
+
+  Future<bool> _ssipAvailable({bool refresh = false}) async {
+    if (!refresh && _transport != null && _transport!.isOpen) return true;
+    return (await detect(refresh: refresh)).ssip;
+  }
+
+  /// Languages extracted from an unfiltered SSIP voice list, or `null`
+  /// on transport failure (caller falls back to espeak).
+  Future<List<String>?> _ssipLanguages() async {
+    return _withBusy(() async {
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          if (!await _ensureConnected(_lastParams)) return null;
+          final transport = _transport!;
+          final reader = _reader!;
+          await transport.send(utf8.encode("LIST SYNTHESIS_VOICES\r\n"));
+          final reply = await _readReply(reader, _replyTimeout);
+          if (reply == null) throw const _SsipTransportFailure("EOF");
+          if (!reply.isSuccess) return null;
+          final languages = <String>{};
+          for (final line in reply.lines) {
+            final parts = line.split("\t");
+            if (parts.length < 2) continue;
+            final tag = _normalizeLanguageTag(parts[1]);
+            if (tag != null) languages.add(tag);
+          }
+          return languages.toList()..sort();
+        } catch (_) {
+          await _closeTransport();
+          if (attempt == 1) return null;
+        }
+      }
+      return null;
+    });
   }
 
   /// Returns the SSIP voice list, `[]` when the daemon determinately
@@ -648,16 +722,21 @@ class LinuxTtsService {
       for (var attempt = 0; attempt < 2; attempt++) {
         try {
           if (!await _ensureConnected(_lastParams)) return null;
-          final filter = language ?? _lastParams.language ?? "en";
+          final filter = language ?? _lastParams.language;
           final transport = _transport!;
           final reader = _reader!;
           await transport.send(
-            utf8.encode("LIST SYNTHESIS_VOICES $filter\r\n"),
+            utf8.encode(
+              filter == null || filter.isEmpty
+                  ? "LIST SYNTHESIS_VOICES\r\n"
+                  : "LIST SYNTHESIS_VOICES $filter\r\n",
+            ),
           );
           final reply = await _readReply(reader, _replyTimeout);
           if (reply == null) throw const _SsipTransportFailure("EOF");
           if (!reply.isSuccess) return <LinuxVoice>[];
-          final voices = <LinuxVoice>[];
+          final bases = <LinuxVoice>[];
+          final variants = <LinuxVoice>[];
           for (final line in reply.lines) {
             // The final line is the "OK VOICE LIST SENT" text; the
             // voice lines carry tab-separated name/language/variant.
@@ -668,16 +747,24 @@ class LinuxTtsService {
             final variant = parts.length >= 3 && parts[2] != "none"
                 ? parts[2]
                 : null;
-            voices.add(
-              LinuxVoice(
-                id: name,
-                language: parts[1],
-                variant: variant,
-                displayName: name,
-              ),
+            final voice = LinuxVoice(
+              id: name,
+              language: parts[1],
+              variant: variant,
+              displayName: name,
             );
+            if (variant == null) {
+              bases.add(voice);
+            } else {
+              variants.add(voice);
+            }
           }
-          return voices;
+          // espeak-ng's speech-dispatcher module expands every base
+          // voice into dozens/hundreds of persona variants
+          // ("English (Caribbean)+Adam", ...); keep the base voices so
+          // the picker stays usable, falling back to the expanded list
+          // only when no base voice was reported.
+          return bases.isNotEmpty ? bases : variants;
         } catch (_) {
           await _closeTransport();
           if (attempt == 1) return null;
@@ -721,6 +808,27 @@ class LinuxTtsService {
       return voices;
     } catch (_) {
       return <LinuxVoice>[];
+    }
+  }
+
+  /// Languages from `espeak-ng --voices`, normalized and sorted.
+  Future<List<String>> _espeakLanguages() async {
+    try {
+      final result = await _espeakRunner(["espeak-ng", "--voices"])
+          .timeout(_espeakVoicesTimeout);
+      if (result.exitCode != 0) return <String>[];
+      final text = utf8.decode(result.stdout, allowMalformed: true);
+      final languages = <String>{};
+      final pattern = RegExp(r"^\s*(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)");
+      for (final line in text.split("\n")) {
+        final match = pattern.firstMatch(line);
+        if (match == null) continue;
+        final tag = _normalizeLanguageTag(match.group(2)!);
+        if (tag != null) languages.add(tag);
+      }
+      return languages.toList()..sort();
+    } catch (_) {
+      return <String>[];
     }
   }
 
@@ -770,6 +878,12 @@ class LinuxTtsService {
   }
 
   Future<SsipSpeakResult> _speakOnce(String text, LinuxTtsParams params) async {
+    if (params.voice == null && _appliedParams.voice != null) {
+      // SSIP has no portable command to reset an explicit voice back to
+      // the daemon default. Reconnect so the fresh connection's
+      // language-selected default voice applies.
+      await _closeTransport();
+    }
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         if (!await _ensureConnected(params)) {
@@ -1108,10 +1222,11 @@ class LinuxTtsService {
 
   /// Renders [text] to WAV bytes with `espeak-ng --stdout`, or `null`
   /// on any failure (missing binary, nonzero exit, empty/non-WAV
-  /// output, timeout). Never throws. [voice]/[rate]/[pitch] are
-  /// Ciyue settings values; see [buildEspeakArgv] for the argv.
+  /// output, timeout). Never throws. [language]/[voice]/[rate]/[pitch]
+  /// are Ciyue settings values; see [buildEspeakArgv] for the argv.
   Future<Uint8List?> synthesizeWav(
     String text, {
+    String? language,
     String? voice,
     double? rate,
     double? pitch,
@@ -1119,7 +1234,13 @@ class LinuxTtsService {
     if (text.trim().isEmpty) return null;
     try {
       final result = await _espeakRunner(
-        buildEspeakArgv(text, voice: voice, rate: rate, pitch: pitch),
+        buildEspeakArgv(
+          text,
+          language: language,
+          voice: voice,
+          rate: rate,
+          pitch: pitch,
+        ),
       ).timeout(_espeakSynthesizeTimeout);
       if (result.exitCode != 0) return null;
       final bytes = Uint8List.fromList(result.stdout);
@@ -1139,6 +1260,32 @@ class LinuxTtsService {
         bytes[2] == 0x46 &&
         bytes[3] == 0x46;
   }
+}
+
+final _languageTagPattern = RegExp(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$");
+
+/// Normalizes a backend language tag for settings (e.g. `en-us` →
+/// `en-US`, `en-gb-x-gbclan` → `en-GB-x-gbclan`). Returns `null` for
+/// values that are not language tags (such as espeak's `variant` row
+/// placeholder).
+String? _normalizeLanguageTag(String raw) {
+  final trimmed = raw.trim();
+  if (!_languageTagPattern.hasMatch(trimmed)) return null;
+  final parts = trimmed.split("-");
+  final normalized = <String>[parts.first.toLowerCase()];
+  for (var i = 1; i < parts.length; i++) {
+    final part = parts[i];
+    if (part.length == 2 && RegExp(r"^[A-Za-z]+$").hasMatch(part)) {
+      normalized.add(part.toUpperCase());
+    } else if (part.length == 4 && RegExp(r"^[A-Za-z]+$").hasMatch(part)) {
+      normalized.add(
+        "${part[0].toUpperCase()}${part.substring(1).toLowerCase()}",
+      );
+    } else {
+      normalized.add(part.toLowerCase());
+    }
+  }
+  return normalized.join("-");
 }
 
 bool _containsWhitespaceOrControl(String value) {

@@ -59,13 +59,9 @@ class AudioSettingsPage extends ConsumerWidget {
                 const OnlinePronunciationSettings(),
                 const SizedBox(height: 24),
                 if (Platform.isAndroid) const TTSEngines(),
-                if (!Platform.isLinux) ...[
-                  const TTSLanguages(),
-                  const TTSSpeechControls(),
-                ] else ...[
-                  const LinuxTtsSettings(),
-                  const TTSSpeechControls(),
-                ],
+                const TTSLanguages(),
+                if (Platform.isLinux) const LinuxTtsSettings(),
+                const TTSSpeechControls(),
               ],
             ),
           ),
@@ -675,31 +671,78 @@ class _LinuxTtsSettingsState extends ConsumerState<LinuxTtsSettings> {
   LinuxTtsAvailability? _availability;
   List<LinuxVoice> _voices = [];
   bool _loading = true;
+  String? _loadedLanguage;
 
   @override
   void initState() {
     super.initState();
+    _loadedLanguage = settings.ttsLanguage;
     unawaited(_load());
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool refreshLanguages = false}) async {
     if (mounted) {
-      setState(() => _loading = true);
+      setState(() {
+        _loading = true;
+        // Never offer the previous language's voice while the new
+        // language's list is loading.
+        if (settings.ttsLanguage != _loadedLanguage) {
+          _voices = [];
+        }
+      });
     }
     LinuxTtsAvailability? availability;
     List<LinuxVoice> voices = [];
+    String? language;
     try {
-      availability = await linuxTtsDriver.detect(refresh: true);
-      voices = await linuxTtsDriver.voices(language: settings.ttsLanguage);
+      if (refreshLanguages) {
+        // Re-discovers languages (and re-probes backends) when the user
+        // starts a backend after startup and refreshes the list.
+        await refreshLinuxTtsLanguages(refresh: true);
+      }
+      language = settings.ttsLanguage;
+      if (mounted && language != _loadedLanguage && _voices.isNotEmpty) {
+        setState(() => _voices = []);
+      }
+      availability = await linuxTtsDriver.detect(refresh: !refreshLanguages);
+      voices = await linuxTtsDriver.voices(language: language);
     } catch (_) {
       // Detection/listing failure: keep the no-backend state.
     }
     if (!mounted) return;
+    if (settings.ttsLanguage != language) {
+      // The language changed while we were loading; fetch the current
+      // language's voices instead of showing the old ones.
+      unawaited(_load());
+      return;
+    }
+    final savedVoice = settings.linuxTtsVoice;
+    final capped = voices.take(_maxVoices).toList();
+    // Keep a valid saved voice in the menu even when it falls beyond
+    // the display cap, so the picker shows the voice that will speak.
+    if (savedVoice != null && !capped.any((voice) => voice.id == savedVoice)) {
+      for (final voice in voices) {
+        if (voice.id == savedVoice) {
+          capped.add(voice);
+          break;
+        }
+      }
+    }
     setState(() {
       _availability = availability;
-      _voices = voices.take(_maxVoices).toList();
+      _voices = capped;
+      _loadedLanguage = language;
       _loading = false;
     });
+    // A saved voice belongs to a language (and SSIP variant ids may no
+    // longer be offered): drop it when the full backend list no longer
+    // contains it (not just the capped display list), so speaking falls
+    // back to the backend default instead of a stale voice.
+    if (savedVoice != null &&
+        voices.isNotEmpty &&
+        !voices.any((voice) => voice.id == savedVoice)) {
+      await settings.setLinuxTtsVoice(null);
+    }
   }
 
   @override
@@ -709,6 +752,11 @@ class _LinuxTtsSettingsState extends ConsumerState<LinuxTtsSettings> {
     // child whose widget instance did not change, so the parent rebuild
     // alone never refreshes it.
     ref.watch(settingsProvider);
+    ref.listen(settingsProvider, (previous, next) {
+      if (!_loading && settings.ttsLanguage != _loadedLanguage) {
+        unawaited(_load());
+      }
+    });
     final localizations = AppLocalizations.of(context)!;
     final helperStyle = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
@@ -753,7 +801,9 @@ class _LinuxTtsSettingsState extends ConsumerState<LinuxTtsSettings> {
                 child: Text(voice.displayName, overflow: TextOverflow.ellipsis),
               ),
           ],
-          onChanged: (voice) => settings.setLinuxTtsVoice(voice),
+          onChanged: _loading || _loadedLanguage != settings.ttsLanguage
+              ? null
+              : (voice) => settings.setLinuxTtsVoice(voice),
         ),
         const SizedBox(height: 8),
         Align(
@@ -761,7 +811,9 @@ class _LinuxTtsSettingsState extends ConsumerState<LinuxTtsSettings> {
           child: TextButton.icon(
             icon: const Icon(Icons.refresh),
             label: Text(localizations.linuxTtsRefreshVoices),
-            onPressed: _loading ? null : _load,
+            onPressed: _loading
+                ? null
+                : () => unawaited(_load(refreshLanguages: true)),
           ),
         ),
         const SizedBox(height: 24),

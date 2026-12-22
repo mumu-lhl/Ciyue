@@ -103,7 +103,7 @@ class _FakeTransportFactory {
 
   final List<List<int>> scripts;
   final Duration? connectDelay;
-  final bool connectFails;
+  bool connectFails;
   final List<int>? eventBytes;
   final List<_FakeTransport> created = [];
   int _next = 0;
@@ -301,6 +301,51 @@ void main() {
       expect(sent, contains("SET SELF RATE -80\r\n"));
       expect(sent, contains("SET SELF PITCH 100\r\n"));
       expect(sent, isNot(contains("SET SELF LANGUAGE")));
+    });
+
+    test("clearing an explicit voice reconnects without the voice", () async {
+      final factory = _FakeTransportFactory(
+        scripts: [
+          _bytes(
+            "$_handshake"
+            "201 OK LANGUAGE SET\r\n"
+            "203 OK RATE SET\r\n"
+            "204 OK PITCH SET\r\n"
+            "209 OK VOICE SET\r\n"
+            "230 OK RECEIVING DATA\r\n"
+            "225-1\r\n225 OK MESSAGE QUEUED\r\n",
+          ),
+          _bytes(
+            "$_handshake$_setsEn"
+            "230 OK RECEIVING DATA\r\n"
+            "225-2\r\n225 OK MESSAGE QUEUED\r\n",
+          ),
+        ],
+      );
+      final service = makeService(factory: factory);
+
+      final first = await service.speak(
+        "hi",
+        language: "en",
+        rate: 0.5,
+        pitch: 1.0,
+        voice: "English (America)",
+      );
+      final second = await service.speak(
+        "hi",
+        language: "en",
+        rate: 0.5,
+        pitch: 1.0,
+      );
+
+      expect(first.success, isTrue);
+      expect(second.success, isTrue);
+      expect(factory.created, hasLength(2));
+      final sent = _sentText(factory.created.last);
+      expect(sent, contains("SET SELF LANGUAGE en\r\n"));
+      expect(sent, contains("SET SELF RATE 0\r\n"));
+      expect(sent, contains("SET SELF PITCH 0\r\n"));
+      expect(sent, isNot(contains("SET SELF SYNTHESIS_VOICE")));
     });
 
     test("299 is success, 499 is failure (first-digit reply rule)", () async {
@@ -570,7 +615,7 @@ void main() {
   });
 
   group("voices", () {
-    test("SSIP voices are language-filtered and parsed", () async {
+    test("SSIP voices keep base voices and collapse variants", () async {
       final factory = _FakeTransportFactory(
         scripts: [
           _bytes("208 OK CLIENT NAME SET\r\n231 HAPPY HACKING\r\n"),
@@ -578,6 +623,7 @@ void main() {
             "$_handshake"
             "249-Afrikaans+Adam\taf\tAdam\r\n"
             "249-Afrikaans\taf\tnone\r\n"
+            "249-Afrikaans+Alex\taf\tAlex\r\n"
             "249 OK VOICE LIST SENT\r\n",
           ),
         ],
@@ -590,18 +636,214 @@ void main() {
         _sentText(factory.created.last),
         contains("LIST SYNTHESIS_VOICES af\r\n"),
       );
-      expect(voices, hasLength(2));
+      expect(voices, hasLength(1));
       expect(
-        voices[0],
+        voices.single,
         const LinuxVoice(
-          id: "Afrikaans+Adam",
+          id: "Afrikaans",
           language: "af",
-          variant: "Adam",
-          displayName: "Afrikaans+Adam",
+          variant: null,
+          displayName: "Afrikaans",
         ),
       );
-      expect(voices[1].variant, isNull);
-      expect(voices[1].id, "Afrikaans");
+    });
+
+    test(
+      "SSIP voices fall back to variants when no base voice exists",
+      () async {
+        final factory = _FakeTransportFactory(
+          scripts: [
+            _bytes("208 OK CLIENT NAME SET\r\n231 HAPPY HACKING\r\n"),
+            _bytes(
+              "$_handshake"
+              "249-Afrikaans+Adam\taf\tAdam\r\n"
+              "249 OK VOICE LIST SENT\r\n",
+            ),
+          ],
+        );
+        final service = makeService(factory: factory);
+
+        final voices = await service.voices(language: "af");
+
+        expect(voices.map((v) => v.id), ["Afrikaans+Adam"]);
+      },
+    );
+
+    test("SSIP languages are normalized, deduplicated, and sorted", () async {
+      final factory = _FakeTransportFactory(
+        scripts: [
+          _bytes("208 OK CLIENT NAME SET\r\n231 HAPPY HACKING\r\n"),
+          _bytes(
+            "$_handshake"
+            "249-English (America)\ten-US\tnone\r\n"
+            "249-English (Great Britain)\ten-GB\tnone\r\n"
+            "249-Chinese (Mandarin)\tcmn\tnone\r\n"
+            "249-English (America)+Adam\ten-us\tAdam\r\n"
+            "249 OK VOICE LIST SENT\r\n",
+          ),
+        ],
+      );
+      final espeak = _FakeEspeak(
+        result: const EspeakResult(exitCode: 1, stdout: [], stderr: []),
+      );
+      final service = makeService(factory: factory, espeak: espeak);
+
+      final languages = await service.languages();
+
+      expect(languages, ["cmn", "en-GB", "en-US"]);
+      expect(
+        _sentText(factory.created.last),
+        contains("LIST SYNTHESIS_VOICES\r\n"),
+      );
+    });
+
+    test(
+      "espeak languages fallback drops invalid rows and normalizes",
+      () async {
+        final factory = _FakeTransportFactory(
+          scripts: [_bytes("")],
+          connectFails: true,
+        );
+        final espeak = _FakeEspeak(
+          result: EspeakResult(
+            exitCode: 0,
+            stdout: _bytes(
+              "Pty Language       Age/Gender VoiceName          File                 Other Languages\n"
+              " 5  af              --/M      Afrikaans          gmw/af               \n"
+              " 2  en-gb           --/M      English_(Great_Britain) gmw/en               \n"
+              " 2  en-us           --/M      English_(America)  gmw/en-US            \n"
+              " 5  variant         --/M      Storm              !v/Storm             (en-us 5)\n",
+            ),
+            stderr: const [],
+          ),
+        );
+        final service = makeService(factory: factory, espeak: espeak);
+
+        final languages = await service.languages();
+
+        expect(languages, ["af", "en-GB", "en-US"]);
+      },
+    );
+
+    test(
+      "failed language discovery is retried once a backend recovers",
+      () async {
+        final factory = _FakeTransportFactory(
+          scripts: [_bytes("")],
+          connectFails: true,
+        );
+        final espeak = _FakeEspeak(
+          result: const EspeakResult(exitCode: 1, stdout: [], stderr: []),
+        );
+        final service = makeService(factory: factory, espeak: espeak);
+
+        expect(await service.languages(), isEmpty);
+
+        espeak.result = EspeakResult(
+          exitCode: 0,
+          stdout: _bytes(
+            "Pty Language Age/Gender VoiceName File Other\n"
+            " 2 en-us --/M English_(America) gmw/en-US\n",
+          ),
+          stderr: const [],
+        );
+
+        expect(await service.languages(), ["en-US"]);
+      },
+    );
+
+    test("failed language discovery retries SSIP once it recovers", () async {
+      final factory = _FakeTransportFactory(
+        scripts: [_bytes("")],
+        connectFails: true,
+      );
+      final espeak = _FakeEspeak(
+        result: const EspeakResult(exitCode: 1, stdout: [], stderr: []),
+      );
+      final service = makeService(factory: factory, espeak: espeak);
+
+      expect(await service.languages(), isEmpty);
+
+      factory.connectFails = false;
+      factory.scripts
+        ..clear()
+        ..addAll([
+          _bytes(""),
+          _bytes("208 OK CLIENT NAME SET\r\n231 HAPPY HACKING\r\n"),
+          _bytes(
+            "$_handshake"
+            "249-Afrikaans\taf\tnone\r\n"
+            "249 OK VOICE LIST SENT\r\n",
+          ),
+        ]);
+
+      expect(await service.languages(), ["af"]);
+    });
+
+    test(
+      "language refresh re-probes backend availability with SSIP open",
+      () async {
+        final factory = _FakeTransportFactory(
+          scripts: [
+            _bytes(
+              "$_handshake$_setsEn"
+              "230 OK RECEIVING DATA\r\n"
+              "225 OK MESSAGE QUEUED\r\n"
+              "249-English (America)\ten-US\tnone\r\n"
+              "249 OK VOICE LIST SENT\r\n",
+            ),
+          ],
+        );
+        final espeak = _FakeEspeak(
+          result: const EspeakResult(exitCode: 1, stdout: [], stderr: []),
+        );
+        final service = makeService(factory: factory, espeak: espeak);
+
+        final spoken = await service.speak(
+          "hi",
+          language: "en-US",
+          rate: 0.5,
+          pitch: 1.0,
+        );
+        expect(spoken.success, isTrue);
+        expect((await service.detect()).espeak, isFalse);
+
+        espeak.result = const EspeakResult(exitCode: 0, stdout: [], stderr: []);
+        expect(await service.languages(refresh: true), ["en-US"]);
+        expect((await service.detect()).espeak, isTrue);
+      },
+    );
+
+    test("refresh bypasses a cached language list", () async {
+      final factory = _FakeTransportFactory(
+        scripts: [_bytes("")],
+        connectFails: true,
+      );
+      final espeak = _FakeEspeak(
+        result: EspeakResult(
+          exitCode: 0,
+          stdout: _bytes(
+            "Pty Language Age/Gender VoiceName File Other\n"
+            " 2 en-us --/M English_(America) gmw/en-US\n",
+          ),
+          stderr: const [],
+        ),
+      );
+      final service = makeService(factory: factory, espeak: espeak);
+
+      expect(await service.languages(), ["en-US"]);
+
+      espeak.result = EspeakResult(
+        exitCode: 0,
+        stdout: _bytes(
+          "Pty Language Age/Gender VoiceName File Other\n"
+          " 5 de --/M German gmw/de\n",
+        ),
+        stderr: const [],
+      );
+
+      expect(await service.languages(), ["en-US"]);
+      expect(await service.languages(refresh: true), ["de"]);
     });
 
     test("SSIP 304 returns an empty list", () async {
@@ -619,24 +861,27 @@ void main() {
       expect(await service.voices(language: "xx"), isEmpty);
     });
 
-    test("null language always sends an SSIP language filter", () async {
+    test("null language omits the SSIP language filter", () async {
       final factory = _FakeTransportFactory(
         scripts: [
           _bytes("208 OK CLIENT NAME SET\r\n231 HAPPY HACKING\r\n"),
           _bytes(
             "$_handshake"
+            "249-Afrikaans\taf\tnone\r\n"
+            "249-Deutsch\tde\tnone\r\n"
             "249 OK VOICE LIST SENT\r\n",
           ),
         ],
       );
       final service = makeService(factory: factory);
 
-      await service.voices();
+      final voices = await service.voices();
 
       expect(
         _sentText(factory.created.last),
-        contains("LIST SYNTHESIS_VOICES en\r\n"),
+        contains("LIST SYNTHESIS_VOICES\r\n"),
       );
+      expect(voices.map((v) => v.id), ["Afrikaans", "Deutsch"]);
     });
 
     test("espeak fallback parses --voices output", () async {
@@ -768,6 +1013,28 @@ void main() {
         "--",
         "hello",
       ]);
+    });
+
+    test("argv building uses the language as voice when no voice is set", () {
+      expect(buildEspeakArgv("hello", language: "de"), [
+        "espeak-ng",
+        "--stdout",
+        "-v",
+        "de",
+        "-s",
+        "175",
+        "-p",
+        "50",
+        "--",
+        "hello",
+      ]);
+      final withVoice = buildEspeakArgv(
+        "hello",
+        language: "de",
+        voice: "English_(America)",
+      );
+      expect(withVoice, containsAllInOrder(["-v", "English_(America)"]));
+      expect(withVoice, isNot(containsAllInOrder(["-v", "de"])));
     });
 
     test("argv building clamps extremes and keeps text whole", () {

@@ -15,6 +15,7 @@ import "package:flutter_tts/flutter_tts.dart";
 /// by [TtsHelper] so learning features speak with the same voice settings
 /// as word pronunciation instead of their own hardcoded ones.
 Future<void> applyTtsSettings(FlutterTts tts) async {
+  if (Platform.isLinux) return;
   if (Platform.isAndroid && settings.ttsEngine != null) {
     await tts.setEngine(settings.ttsEngine!);
   }
@@ -23,6 +24,29 @@ Future<void> applyTtsSettings(FlutterTts tts) async {
   }
   await tts.setSpeechRate(settings.ttsSpeechRate);
   await tts.setPitch(settings.ttsPitch);
+}
+
+/// Refreshes the Linux TTS language list from the active native backend
+/// (SSIP voice list, falling back to `espeak-ng --voices`), updates
+/// [ttsLanguages], and picks a default language when none is saved.
+/// Failures leave the previous language list untouched.
+Future<void> refreshLinuxTtsLanguages({bool refresh = false}) async {
+  final languages = await linuxTtsDriver.languages(refresh: refresh);
+  if (languages.isNotEmpty) {
+    ttsLanguages
+      ..clear()
+      ..addAll(languages)
+      ..sort((a, b) => a.toString().compareTo(b.toString()));
+    if (settings.ttsLanguage == null || settings.ttsLanguage!.isEmpty) {
+      final defaultLanguage = ttsLanguages.contains("en-US")
+          ? "en-US"
+          : ttsLanguages.first.toString();
+      await settings.setTTSLanguage(defaultLanguage);
+    }
+  }
+  // The settings page may be built before the background language load
+  // completes; notify it so the list appears.
+  settings.refresh();
 }
 
 /// Small wrapper around the shared flutter_tts instance for reading text
@@ -112,11 +136,12 @@ class TtsHelper {
   /// is never touched there.
   static Future<void> toggleSpeak(
     String text, {
+    bool stripMarkdown = true,
     void Function()? onUnavailable,
     void Function()? onMissingPersianVoice,
   }) async {
     if (ttsDisabledByCommandLine) return;
-    final clean = stripMarkdown(text);
+    final clean = stripMarkdown ? TtsHelper.stripMarkdown(text) : text.trim();
     if (clean.isEmpty) return;
     if (_speaking == clean) {
       await stop();
@@ -213,6 +238,7 @@ class TtsHelper {
     try {
       wav = await linuxTtsDriver.synthesizeWav(
         clean,
+        language: options.language,
         voice: options.voice,
         rate: options.rate,
         pitch: options.pitch,
