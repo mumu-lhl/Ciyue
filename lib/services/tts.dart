@@ -233,11 +233,16 @@ class TtsHelper {
     final player = AudioPlayer();
     try {
       _wavPlayer = player;
-      _wavPlayerSub = player.onPlayerComplete.listen((_) {
+      void finish() {
         if (!identical(_wavPlayer, player)) return;
         if (_generation == generation) _speaking = null;
         unawaited(_stopWavPlayer());
-      });
+      }
+
+      _wavPlayerSub = player.onPlayerComplete.listen(
+        (_) => finish(),
+        onError: (Object error, StackTrace stack) => finish(),
+      );
       await player.setSourceBytes(wav, mimeType: "audio/wav");
       if (identical(_wavPlayer, player)) await player.resume();
     } catch (_) {
@@ -249,11 +254,15 @@ class TtsHelper {
   }
 
   static Future<void> _stopWavPlayer() async {
-    final cancellation = _wavPlayerSub?.cancel();
+    final subscription = _wavPlayerSub;
     _wavPlayerSub = null;
     final player = _wavPlayer;
     _wavPlayer = null;
-    await cancellation;
+    try {
+      await subscription?.cancel();
+    } catch (_) {
+      // A stream error must not prevent disposal of the underlying player.
+    }
     if (player != null) {
       try {
         await player.stop();
@@ -273,7 +282,9 @@ class TtsHelper {
     _speaking = null;
     _linuxSpeechTimer?.cancel();
     _linuxSpeechTimer = null;
-    if (Platform.isWindows) await _stopWavPlayer();
+    // Detach this generation's player synchronously. Issue native stop before
+    // awaiting its disposal so late cleanup cannot stop a newer utterance.
+    final disposing = Platform.isWindows ? _stopWavPlayer() : null;
     if (Platform.isLinux) {
       // Stop both: the WAV player (if the espeak fallback is
       // playing) and the SSIP speech (if speech-dispatcher is
@@ -287,6 +298,7 @@ class TtsHelper {
     try {
       await flutterTts.stop();
     } catch (_) {}
+    await disposing;
   }
 
   static bool get isSpeaking => _speaking != null;

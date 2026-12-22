@@ -5,6 +5,19 @@ import "package:ciyue/services/windows_pronunciation.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test(
+    "eSpeak accepts absolute drive roots but rejects drive-relative PATH",
+    () {
+      for (final root in [r"D:\", "D:/", r'"D:\"']) {
+        expect(
+          findWindowsEspeak({"PATH": root}, (_) => true),
+          r"D:\espeak-ng.exe",
+        );
+      }
+      expect(findWindowsEspeak({"PATH": "D:;D:folder"}, (_) => true), isNull);
+    },
+  );
+
   test("eSpeak discovery skips relative entries and prefers Program Files", () {
     final env = {
       "ProgramFiles(x86)": r"C:\Apps",

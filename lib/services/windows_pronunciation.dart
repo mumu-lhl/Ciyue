@@ -21,12 +21,13 @@ String? findWindowsEspeak(
     if (dir.length >= 2 && dir.startsWith('"') && dir.endsWith('"')) {
       dir = dir.substring(1, dir.length - 1);
     }
-    dir = dir.replaceAll("/", "\\").replaceFirst(RegExp(r"\\+$"), "");
+    dir = dir.replaceAll("/", "\\");
     if (!RegExp(r"^[A-Za-z]:\\").hasMatch(dir) ||
         dir.split("\\").contains("..")) {
       continue;
     }
-    final path = "$dir\\espeak-ng.exe";
+    final root = dir.replaceFirst(RegExp(r"\\+$"), "");
+    final path = "$root\\espeak-ng.exe";
     if (exists(path)) return path;
   }
   return null;
