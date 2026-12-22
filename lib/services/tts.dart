@@ -108,6 +108,7 @@ class TtsHelper {
   static Future<void> toggleSpeak(
     String text, {
     void Function()? onUnavailable,
+    void Function()? onMissingPersianVoice,
   }) async {
     if (ttsDisabledByCommandLine) return;
     final clean = stripMarkdown(text);
@@ -133,6 +134,11 @@ class TtsHelper {
           final voices = await flutterTts.getLanguages as List;
           if (_generation != generation) return;
           if (windowsVoiceTag(language, voices) == null) {
+            if (windowsEspeakPath() == null) {
+              _speaking = null;
+              (onMissingPersianVoice ?? onUnavailable)?.call();
+              return;
+            }
             final wav = await windowsPersianSpeech(
               clean,
               rate: settings.ttsSpeechRate,

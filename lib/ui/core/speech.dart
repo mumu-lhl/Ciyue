@@ -5,10 +5,20 @@ import "package:material_ui/material_ui.dart";
 
 Future<void> toggleSpeech(BuildContext context, String text) async {
   var unavailable = false;
-  await TtsHelper.toggleSpeak(text, onUnavailable: () => unavailable = true);
+  var missingVoice = false;
+  await TtsHelper.toggleSpeak(
+    text,
+    onUnavailable: () => unavailable = true,
+    onMissingPersianVoice: () {
+      missingVoice = true;
+      unavailable = true;
+    },
+  );
   if (unavailable && context.mounted) {
     await ToastService.show(
-      AppLocalizations.of(context)!.pronunciationUnavailable,
+      missingVoice
+          ? AppLocalizations.of(context)!.windowsPersianVoiceMissing
+          : AppLocalizations.of(context)!.pronunciationUnavailable,
       context,
       type: ToastType.info,
     );

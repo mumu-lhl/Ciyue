@@ -8,6 +8,7 @@ import "package:ciyue/services/linux_tts.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/toast.dart";
 import "package:ciyue/services/tts.dart";
+import "package:ciyue/services/windows_pronunciation.dart";
 import "package:ciyue/ui/core/speech.dart";
 import "package:ciyue/ui/core/app_dropdown.dart";
 import "package:ciyue/ui/core/language_names.dart";
@@ -787,6 +788,30 @@ class TTSLanguages extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TitleText(locale.ttsLanguages),
+        if (Platform.isWindows &&
+            isPersianVoice(settings.ttsLanguage) &&
+            windowsEspeakPath() == null)
+          FutureBuilder<dynamic>(
+            future: flutterTts.getLanguages,
+            builder: (context, snapshot) {
+              final languages = snapshot.data;
+              if (languages is! List ||
+                  windowsVoiceTag(settings.ttsLanguage ?? "fa", languages) !=
+                      null) {
+                return const SizedBox.shrink();
+              }
+              return ListTile(
+                title: const Text("eSpeak NG"),
+                subtitle: Text(locale.windowsPersianVoiceMissing),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: () => launchUrl(
+                  Uri.parse(
+                    "https://github.com/espeak-ng/espeak-ng/releases/latest",
+                  ),
+                ),
+              );
+            },
+          ),
         const SizedBox(height: 12),
         ReorderableListView.builder(
           shrinkWrap: true,

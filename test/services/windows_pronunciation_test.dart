@@ -5,6 +5,23 @@ import "package:ciyue/services/windows_pronunciation.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("eSpeak discovery skips relative entries and prefers Program Files", () {
+    final env = {
+      "ProgramFiles(x86)": r"C:\Apps",
+      "PATH": r';.;relative;C:unsafe;"D:\Speech tools";E:\Other',
+    };
+    expect(
+      findWindowsEspeak(env, (_) => true),
+      r"C:\Apps\eSpeak NG\espeak-ng.exe",
+    );
+    env.remove("ProgramFiles(x86)");
+    expect(
+      findWindowsEspeak(env, (_) => true),
+      r"D:\Speech tools\espeak-ng.exe",
+    );
+    expect(findWindowsEspeak(env, (_) => false), isNull);
+  });
+
   test("Windows uses the MP3 derivative for a Persian WAV recording", () {
     expect(
       WiktionaryPronunciationSource.commonsTranscodeUrl(

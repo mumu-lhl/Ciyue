@@ -4,15 +4,36 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:ciyue/services/linux_tts.dart";
-import "package:path/path.dart" as p;
 
-String? windowsEspeakPath() {
-  if (!Platform.isWindows) return null;
-  final root = Platform.environment["ProgramFiles"];
-  if (root == null || !p.isAbsolute(root)) return null;
-  final path = p.join(root, "eSpeak NG", "espeak-ng.exe");
-  return File(path).existsSync() ? path : null;
+// Only consider explicit local drive paths. Empty or relative PATH entries
+// must never cause us to run an executable from a dictionary directory.
+String? findWindowsEspeak(
+  Map<String, String> env,
+  bool Function(String) exists,
+) {
+  final dirs = [
+    for (final name in ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"])
+      if (env[name]?.isNotEmpty == true) "${env[name]}\\eSpeak NG",
+    ...(env["PATH"] ?? "").split(";"),
+  ];
+  for (var dir in dirs) {
+    dir = dir.trim();
+    if (dir.length >= 2 && dir.startsWith('"') && dir.endsWith('"')) {
+      dir = dir.substring(1, dir.length - 1);
+    }
+    dir = dir.replaceAll("/", "\\").replaceFirst(RegExp(r"\\+$"), "");
+    if (!RegExp(r"^[A-Za-z]:\\").hasMatch(dir) ||
+        dir.split("\\").contains(".."))
+      continue;
+    final path = "$dir\\espeak-ng.exe";
+    if (exists(path)) return path;
+  }
+  return null;
 }
+
+String? windowsEspeakPath() => Platform.isWindows
+    ? findWindowsEspeak(Platform.environment, (path) => File(path).existsSync())
+    : null;
 
 bool isPersianVoice(String? tag) =>
     tag?.split(RegExp(r"[-_]")).first.toLowerCase() == "fa";
