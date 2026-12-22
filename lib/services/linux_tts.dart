@@ -676,7 +676,7 @@ class LinuxTtsService {
   }
 
   Future<bool> _ssipAvailable({bool refresh = false}) async {
-    if (_transport != null && _transport!.isOpen) return true;
+    if (!refresh && _transport != null && _transport!.isOpen) return true;
     return (await detect(refresh: refresh)).ssip;
   }
 

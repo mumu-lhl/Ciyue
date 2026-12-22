@@ -752,6 +752,40 @@ void main() {
       },
     );
 
+    test(
+      "language refresh re-probes backend availability with SSIP open",
+      () async {
+        final factory = _FakeTransportFactory(
+          scripts: [
+            _bytes(
+              "$_handshake$_setsEn"
+              "230 OK RECEIVING DATA\r\n"
+              "225 OK MESSAGE QUEUED\r\n"
+              "249-English (America)\ten-US\tnone\r\n"
+              "249 OK VOICE LIST SENT\r\n",
+            ),
+          ],
+        );
+        final espeak = _FakeEspeak(
+          result: const EspeakResult(exitCode: 1, stdout: [], stderr: []),
+        );
+        final service = makeService(factory: factory, espeak: espeak);
+
+        final spoken = await service.speak(
+          "hi",
+          language: "en-US",
+          rate: 0.5,
+          pitch: 1.0,
+        );
+        expect(spoken.success, isTrue);
+        expect((await service.detect()).espeak, isFalse);
+
+        espeak.result = const EspeakResult(exitCode: 0, stdout: [], stderr: []);
+        expect(await service.languages(refresh: true), ["en-US"]);
+        expect((await service.detect()).espeak, isTrue);
+      },
+    );
+
     test("refresh bypasses a cached language list", () async {
       final factory = _FakeTransportFactory(
         scripts: [_bytes("")],

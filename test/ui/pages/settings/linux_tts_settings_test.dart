@@ -276,10 +276,11 @@ void main() {
 
   test("changing language clears the saved Linux voice", () async {
     settings.ttsLanguage = "en";
-    settings.linuxTtsVoice = "English_(America)";
+    await settings.setLinuxTtsVoice("English_(America)");
 
     await settings.setTTSLanguage("en");
     expect(settings.linuxTtsVoice, "English_(America)");
+    expect(prefs.getString("linuxTtsVoice"), "English_(America)");
 
     await settings.setTTSLanguage("cmn");
     expect(settings.linuxTtsVoice, isNull);

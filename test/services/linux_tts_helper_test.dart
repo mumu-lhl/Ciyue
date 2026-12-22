@@ -94,13 +94,21 @@ class _WavPlayer extends Fake implements AudioPlayer {
   final disposing = Completer<void>();
   final disposed = Completer<void>();
   Completer<void>? delay;
+  bool failSource = false;
+  int resumeCalls = 0;
 
   @override
   Stream<void> get onPlayerComplete => events.stream;
   @override
-  Future<void> setSourceBytes(Uint8List bytes, {String? mimeType}) async {}
+  Future<void> setSourceBytes(Uint8List bytes, {String? mimeType}) async {
+    if (failSource) throw StateError("preparation failed");
+  }
+
   @override
-  Future<void> resume() async {}
+  Future<void> resume() async {
+    resumeCalls++;
+  }
+
   @override
   Future<void> stop() async {}
   @override
@@ -305,20 +313,34 @@ void main() {
   test("SSIP failure falls back to synthesized WAV", () async {
     fake.speakResult = SsipSpeakResult.failure("daemon down");
     fake.wavResult = Uint8List.fromList([0x52, 0x49, 0x46, 0x46, 1]);
-    final playbackBefore = TtsHelper.linuxWavPlaybackStarts;
+    final player = _WavPlayer();
+    TtsHelper.wavPlayerFactory = () => player;
 
     await TtsHelper.toggleSpeak("Hello");
 
     expect(fake.speakCalls, 1);
     expect(fake.wavCalls, 1);
     expect(fake.lastWavLanguage, "en-US");
-    expect(TtsHelper.linuxWavPlaybackStarts, playbackBefore + 1);
+    expect(player.resumeCalls, 1);
+  });
+
+  test("failed WAV preparation never resumes playback", () async {
+    fake.speakResult = SsipSpeakResult.failure("daemon down");
+    fake.wavResult = Uint8List.fromList([0x52, 0x49, 0x46, 0x46, 1]);
+    final player = _WavPlayer()..failSource = true;
+    TtsHelper.wavPlayerFactory = () => player;
+
+    await TtsHelper.toggleSpeak("Hello");
+
+    expect(player.resumeCalls, 0);
+    expect(TtsHelper.isSpeaking, isFalse);
   });
 
   test("canceling during WAV synthesis prevents stale playback", () async {
     fake.speakResult = SsipSpeakResult.failure("daemon down");
     fake.wavCompleter = Completer<Uint8List?>();
-    final playbackBefore = TtsHelper.linuxWavPlaybackStarts;
+    final player = _WavPlayer();
+    TtsHelper.wavPlayerFactory = () => player;
 
     final speaking = TtsHelper.toggleSpeak("Hello");
     while (fake.wavCalls == 0) {
@@ -330,14 +352,14 @@ void main() {
     );
     await speaking;
 
-    expect(TtsHelper.linuxWavPlaybackStarts, playbackBefore);
+    expect(player.resumeCalls, 0);
     expect(TtsHelper.isSpeaking, isFalse);
   });
 
   test("plain text speaking keeps headword punctuation", () async {
-    await TtsHelper.toggleSpeak("a_b", stripMarkdown: false);
+    await TtsHelper.toggleSpeak("__init__", stripMarkdown: false);
 
-    expect(fake.lastText, "a_b");
+    expect(fake.lastText, "__init__");
   });
 
   test(
