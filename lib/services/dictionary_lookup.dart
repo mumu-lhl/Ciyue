@@ -312,6 +312,7 @@ class DictionaryLookup {
     FullTextSearchService? fullText,
     int limit = defaultHeadwordSearchLimit,
     bool browseOrder = false,
+    bool Function()? isCurrent,
   }) async {
     if (query.isEmpty) {
       return const DictionarySearchSuggestions(
@@ -327,6 +328,7 @@ class DictionaryLookup {
         fullText,
         limit: limit,
         browseOrder: browseOrder,
+        isCurrent: isCurrent,
       );
     }
 
@@ -339,6 +341,7 @@ class DictionaryLookup {
     FullTextSearchService? fullText, {
     int limit = 50,
     bool browseOrder = false,
+    bool Function()? isCurrent,
   }) async {
     if (fullText == null) {
       return const DictionarySearchSuggestions(
@@ -350,7 +353,7 @@ class DictionaryLookup {
     // Same width handling as the prefix path: a full-width query must
     // still reach its half-width headwords.
     final byWord = <String, FullTextHit>{};
-    final generation = ++_indexedGen;
+    final generation = isCurrent == null ? ++_indexedGen : null;
     final variants = widthVariants(
       query,
       wildcard: mode == SearchMode.wildcard,
@@ -361,27 +364,34 @@ class DictionaryLookup {
           variant,
           limit: limit,
           browseOrder: browseOrder,
+          isCurrent: isCurrent,
         ),
         SearchMode.multiWord => await fullText.searchHeadwordAnd(
           variant,
           limit: limit,
           browseOrder: browseOrder,
+          isCurrent: isCurrent,
         ),
         SearchMode.fuzzy => await fullText.searchFuzzy(
           variant,
           limit: limit,
           browseOrder: browseOrder,
+          isCurrent: isCurrent,
         ),
         SearchMode.wildcard => await fullText.searchWildcard(
           variant,
+          isCurrent: isCurrent,
           limit: limit,
         ),
-        SearchMode.fullText => await fullText.search(variant),
+        SearchMode.fullText => await fullText.search(
+          variant,
+          isCurrent: isCurrent,
+        ),
         SearchMode.prefix => const <FullTextHit>[],
       };
       // A stale width variant must never start another service search
       // and supersede the user's newer query.
-      if (generation != _indexedGen) break;
+      if (!(isCurrent?.call() ?? (generation == _indexedGen))) break;
       for (final hit in variantHits) {
         final previous = byWord[hit.headword];
         if (previous == null ||

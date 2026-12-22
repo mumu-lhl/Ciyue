@@ -1206,6 +1206,36 @@ void main() {
       expect(result.dictionarySuggestions, ["cat", "ｃｕｔ"]);
     });
 
+    test("pane and overlay complete independent width searches", () async {
+      final service = await makeFtsService(const [
+        FullTextIndexRow(rowid: 1, headword: "Test", body: ""),
+        FullTextIndexRow(rowid: 2, headword: "Word", body: ""),
+      ]);
+      final lookup = makeLookup(
+        dictionary: FakeDictionarySource(id: 1, entries: const {}),
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      for (final paneFirst in [true, false]) {
+        final results = await Future.wait([
+          for (final pane in [paneFirst, !paneFirst])
+            lookup.searchSuggestions(
+              pane ? "Ｔｅｓｔ" : "Ｗｏｒｄ",
+              mode: SearchMode.fuzzy,
+              fullText: service,
+              browseOrder: pane,
+              isCurrent: pane ? () => true : null,
+            ),
+        ]);
+        expect(results.first.dictionarySuggestions, [
+          paneFirst ? "Test" : "Word",
+        ]);
+        expect(results.last.dictionarySuggestions, [
+          paneFirst ? "Word" : "Test",
+        ]);
+      }
+    });
+
     test("a stale width variant cannot cancel a newer search", () async {
       final service = await makeFtsService(const [
         FullTextIndexRow(rowid: 1, headword: "Test", body: ""),

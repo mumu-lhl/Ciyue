@@ -97,6 +97,16 @@ class DictionaryEntryLinksTest(unittest.TestCase):
                 self.assertEqual(calls[0][0], "openEntry")
                 self.assertEqual(json.loads(calls[0][1])["word"], "می‌رَوَم")
 
+    def test_persian_tap_without_bridge_navigates_to_whole_word(self):
+        self.page.close()
+        source = script(use_bridge=False).replace(
+            "var __CIYUE_TAP__ = false;", "var __CIYUE_TAP__ = true;")
+        self._open_page(BRIDGE_STUB + source)
+        self.page.evaluate("document.body.innerHTML = '<span>می‌<b>رَ</b>وَم</span>'")
+        self.page.locator("b").click()
+        self.assertEqual([self.word_of(url) for url in self.targets], ["می‌رَوَم"])
+        self.assertEqual(self.page.evaluate("window.__ciyueCalls"), [])
+
     def test_tap_joins_inline_fragments_only(self):
         self.page.close()
         source = script(use_bridge=True).replace(
@@ -106,6 +116,8 @@ class DictionaryEntryLinksTest(unittest.TestCase):
             ("<div>other</div><span>run<b>ning</b></span><div>next</div>", "running"),
             ("<span><b>run</b><i>ning</i></span>", "running"),
             ("می‌<b>رَ</b>وَم", "می‌رَوَم"),
+            ('<span style="visibility:hidden">bad</span><b>word</b>', "word"),
+            ('<b>word</b><span style="visibility:hidden">bad</span>', "word"),
             ("one<br><b>two</b><br>three", "two"),
         ]:
             self.page.evaluate("html => document.body.innerHTML = html", html)

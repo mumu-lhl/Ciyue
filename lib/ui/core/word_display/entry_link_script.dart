@@ -45,8 +45,11 @@ if (__CIYUE_TAP__) {
       const sibling = backward ? 'previousSibling' : 'nextSibling';
       const child = backward ? 'lastChild' : 'firstChild';
       function inline(el) {
-        return !el.matches('br,img,hr,a,button,input,textarea,select,[contenteditable]') &&
-          ['inline', 'contents'].includes(getComputedStyle(el).display);
+        const style = getComputedStyle(el);
+        return style.visibility === 'visible' && style.opacity !== '0' &&
+          style.contentVisibility !== 'hidden' &&
+          !el.matches('br,img,hr,a,button,input,textarea,select,[contenteditable]') &&
+          ['inline', 'contents'].includes(style.display);
       }
       let cursor = node, text = '';
       while (text.length < 257) {
