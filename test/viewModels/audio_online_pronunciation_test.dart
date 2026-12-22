@@ -47,6 +47,9 @@ class _NeverSpeaksLinuxTtsDriver implements LinuxTtsDriver {
       const LinuxTtsAvailability(ssip: false, espeak: false);
 
   @override
+  Future<List<String>> languages({bool refresh = false}) async => [];
+
+  @override
   Future<List<LinuxVoice>> voices({String? language}) async => [];
 
   @override
@@ -67,6 +70,7 @@ class _NeverSpeaksLinuxTtsDriver implements LinuxTtsDriver {
   @override
   Future<Uint8List?> synthesizeWav(
     String text, {
+    String? language,
     String? voice,
     double? rate,
     double? pitch,

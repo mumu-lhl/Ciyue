@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:typed_data";
 
 import "package:ciyue/core/app_globals.dart";
@@ -21,8 +22,12 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
     espeak: true,
   );
   List<LinuxVoice> voiceList = [];
+  List<String> languageList = [];
+  Completer<List<LinuxVoice>>? voicesCompleter;
   int detectCalls = 0;
+  int languageRefreshCalls = 0;
   String? lastVoicesLanguage;
+  bool? lastLanguagesRefresh;
 
   @override
   Future<LinuxTtsAvailability> detect({bool refresh = false}) async {
@@ -31,8 +36,17 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   }
 
   @override
+  Future<List<String>> languages({bool refresh = false}) async {
+    languageRefreshCalls++;
+    lastLanguagesRefresh = refresh;
+    return languageList;
+  }
+
+  @override
   Future<List<LinuxVoice>> voices({String? language}) async {
     lastVoicesLanguage = language;
+    final completer = voicesCompleter;
+    if (completer != null) return completer.future;
     return voiceList;
   }
 
@@ -51,6 +65,7 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   @override
   Future<Uint8List?> synthesizeWav(
     String text, {
+    String? language,
     String? voice,
     double? rate,
     double? pitch,
@@ -73,6 +88,7 @@ void main() {
   setUp(() {
     fake = _FakeLinuxTtsDriver();
     linuxTtsDriverOverride = fake;
+    ttsLanguages.clear();
     settings.ttsLanguage = "en";
     settings.linuxTtsVoice = null;
   });
@@ -144,7 +160,46 @@ void main() {
     expect(find.text("Default voice"), findsOneWidget);
   });
 
-  testWidgets("refresh re-probes detection", (tester) async {
+  testWidgets("reloads voices on language change and drops stale voice", (
+    tester,
+  ) async {
+    fake.voiceList = [
+      const LinuxVoice(
+        id: "English_(America)",
+        language: "en-us",
+        variant: "--/M",
+        displayName: "English_(America) (en-us)",
+      ),
+    ];
+    settings.ttsLanguage = "en";
+    settings.linuxTtsVoice = "English_(America)";
+    await pumpSettings(tester);
+    expect(fake.lastVoicesLanguage, "en");
+
+    fake.voiceList = [
+      const LinuxVoice(
+        id: "Chinese_(Mandarin)",
+        language: "cmn",
+        variant: "--/M",
+        displayName: "Chinese_(Mandarin) (cmn)",
+      ),
+    ];
+    settings.ttsLanguage = "cmn";
+    settings.refresh();
+    await tester.pumpAndSettle();
+
+    expect(fake.lastVoicesLanguage, "cmn");
+    expect(settings.linuxTtsVoice, isNull);
+    await tester.tap(find.byType(AppDropdown<String?>));
+    await tester.pumpAndSettle();
+    expect(find.text("Chinese_(Mandarin) (cmn)"), findsOneWidget);
+    expect(find.text("English_(America) (en-us)"), findsNothing);
+  });
+
+  testWidgets("refresh re-probes detection and reloads languages", (
+    tester,
+  ) async {
+    fake.languageList = ["en-US", "cmn"];
     await pumpSettings(tester);
     expect(fake.detectCalls, 1);
 
@@ -152,5 +207,85 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.detectCalls, 2);
+    expect(fake.lastLanguagesRefresh, isTrue);
+    expect(ttsLanguages, ["cmn", "en-US"]);
+  });
+
+  testWidgets("keeps a valid saved voice beyond the display cap", (
+    tester,
+  ) async {
+    fake.voiceList = [
+      for (var i = 0; i < 51; i++)
+        LinuxVoice(
+          id: "Voice_$i",
+          language: "en",
+          variant: "--/M",
+          displayName: "Voice $i",
+        ),
+    ];
+    settings.ttsLanguage = "en";
+    settings.linuxTtsVoice = "Voice_50";
+
+    await pumpSettings(tester);
+
+    expect(settings.linuxTtsVoice, "Voice_50");
+    expect(find.text("Voice 50"), findsOneWidget);
+    expect(find.text("Default voice"), findsNothing);
+  });
+
+  testWidgets("clears old voice options while the new language loads", (
+    tester,
+  ) async {
+    fake.voiceList = [
+      const LinuxVoice(
+        id: "English_(America)",
+        language: "en-us",
+        variant: "--/M",
+        displayName: "English_(America) (en-us)",
+      ),
+    ];
+    settings.ttsLanguage = "en";
+    settings.linuxTtsVoice = "English_(America)";
+    await pumpSettings(tester);
+    expect(find.text("English_(America) (en-us)"), findsOneWidget);
+
+    final completer = Completer<List<LinuxVoice>>();
+    fake.voicesCompleter = completer;
+    settings.ttsLanguage = "cmn";
+    settings.refresh();
+    await tester.pump();
+    await tester.pump();
+
+    expect(fake.lastVoicesLanguage, "cmn");
+    expect(find.text("English_(America) (en-us)"), findsNothing);
+    final dropdown = tester.widget<AppDropdown<String?>>(
+      find.byType(AppDropdown<String?>),
+    );
+    expect(dropdown.onChanged, isNull);
+
+    fake.voicesCompleter = null;
+    completer.complete([
+      const LinuxVoice(
+        id: "Chinese_(Mandarin)",
+        language: "cmn",
+        variant: "--/M",
+        displayName: "Chinese_(Mandarin) (cmn)",
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(settings.linuxTtsVoice, isNull);
+  });
+
+  test("changing language clears the saved Linux voice", () async {
+    settings.ttsLanguage = "en";
+    await settings.setLinuxTtsVoice("English_(America)");
+
+    await settings.setTTSLanguage("en");
+    expect(settings.linuxTtsVoice, "English_(America)");
+    expect(prefs.getString("linuxTtsVoice"), "English_(America)");
+
+    await settings.setTTSLanguage("cmn");
+    expect(settings.linuxTtsVoice, isNull);
+    expect(prefs.getString("linuxTtsVoice"), isNull);
   });
 }
