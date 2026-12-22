@@ -8,14 +8,22 @@ import type {
 export interface ApiTransport {
   fetch<T>(
     url: string,
-    options?: { method?: string; body?: any; headers?: Record<string, string> },
+    options?: {
+      method?: string;
+      body?: unknown;
+      headers?: Record<string, string>;
+    },
   ): Promise<T>;
 }
 
 export class FetchApiTransport implements ApiTransport {
   async fetch<T>(
     url: string,
-    options?: { method?: string; body?: any; headers?: Record<string, string> },
+    options?: {
+      method?: string;
+      body?: unknown;
+      headers?: Record<string, string>;
+    },
   ): Promise<T> {
     const init: RequestInit = {
       method: options?.method,

@@ -11,7 +11,7 @@
   "scripts": {
     "build": "bun --filter '*' build",
     "test": "bun --filter '*' test",
-    "lint": "bun --filter '*' lint",
+    "lint": "bun lint --no-script --max-warnings=0",
     "check": "bun --filter '*' check",
     "compile": "bun --filter '*' check",
     "format": "bun fmt",

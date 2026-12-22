@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import type { StreamChunkMessage } from "../api/types";
 import { proxyFetch, createAiStream } from "./messaging";
 
 describe("messaging utilities", () => {
@@ -10,11 +11,13 @@ describe("messaging utilities", () => {
 
   describe("proxyFetch", () => {
     it("returns data when background proxy responds with ok: true", async () => {
-      (vi.spyOn(chrome.runtime, "sendMessage") as any).mockResolvedValue({
-        ok: true,
-        status: 200,
-        data: { word: "apple", results: [] },
-      });
+      vi.spyOn(chrome.runtime, "sendMessage").mockImplementation(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          data: { word: "apple", results: [] },
+        }),
+      );
 
       const res = await proxyFetch({
         url: "http://127.0.0.1:47117/api/lookup?word=apple",
@@ -23,7 +26,9 @@ describe("messaging utilities", () => {
     });
 
     it("throws error when background returns no response", async () => {
-      (vi.spyOn(chrome.runtime, "sendMessage") as any).mockResolvedValue(null);
+      vi.spyOn(chrome.runtime, "sendMessage").mockImplementation(() =>
+        Promise.resolve(null),
+      );
 
       await expect(
         proxyFetch({ url: "http://127.0.0.1:47117/api/status" }),
@@ -31,11 +36,13 @@ describe("messaging utilities", () => {
     });
 
     it("throws error with background error message on failure", async () => {
-      (vi.spyOn(chrome.runtime, "sendMessage") as any).mockResolvedValue({
-        ok: false,
-        status: 500,
-        error: "服务内部错误",
-      });
+      vi.spyOn(chrome.runtime, "sendMessage").mockImplementation(() =>
+        Promise.resolve({
+          ok: false,
+          status: 500,
+          error: "服务内部错误",
+        }),
+      );
 
       await expect(
         proxyFetch({ url: "http://127.0.0.1:47117/api/status" }),
@@ -43,10 +50,12 @@ describe("messaging utilities", () => {
     });
 
     it("throws HTTP status error message if error string is empty", async () => {
-      (vi.spyOn(chrome.runtime, "sendMessage") as any).mockResolvedValue({
-        ok: false,
-        status: 404,
-      });
+      vi.spyOn(chrome.runtime, "sendMessage").mockImplementation(() =>
+        Promise.resolve({
+          ok: false,
+          status: 404,
+        }),
+      );
 
       await expect(
         proxyFetch({ url: "http://127.0.0.1:47117/api/unknown" }),
@@ -56,7 +65,7 @@ describe("messaging utilities", () => {
 
   describe("createAiStream", () => {
     it("establishes long-lived port and streams chunks to onChunk", () => {
-      const messageListeners: ((msg: any) => void)[] = [];
+      const messageListeners: ((msg: StreamChunkMessage) => void)[] = [];
       const disconnectListeners: (() => void)[] = [];
 
       const mockPort = {
@@ -70,7 +79,9 @@ describe("messaging utilities", () => {
         },
       };
 
-      vi.spyOn(chrome.runtime, "connect").mockReturnValue(mockPort as any);
+      vi.spyOn(chrome.runtime, "connect").mockReturnValue(
+        mockPort as unknown as chrome.runtime.Port,
+      );
 
       const onChunk = vi.fn();
       const onError = vi.fn();
@@ -114,7 +125,7 @@ describe("messaging utilities", () => {
     });
 
     it("calls onError when stream receives an error payload", () => {
-      const messageListeners: ((msg: any) => void)[] = [];
+      const messageListeners: ((msg: StreamChunkMessage) => void)[] = [];
 
       const mockPort = {
         postMessage: vi.fn(),
@@ -127,7 +138,9 @@ describe("messaging utilities", () => {
         },
       };
 
-      vi.spyOn(chrome.runtime, "connect").mockReturnValue(mockPort as any);
+      vi.spyOn(chrome.runtime, "connect").mockReturnValue(
+        mockPort as unknown as chrome.runtime.Port,
+      );
 
       const onChunk = vi.fn();
       const onError = vi.fn();
@@ -165,7 +178,9 @@ describe("messaging utilities", () => {
         },
       };
 
-      vi.spyOn(chrome.runtime, "connect").mockReturnValue(mockPort as any);
+      vi.spyOn(chrome.runtime, "connect").mockReturnValue(
+        mockPort as unknown as chrome.runtime.Port,
+      );
 
       const onChunk = vi.fn();
       const onError = vi.fn();
@@ -183,14 +198,17 @@ describe("messaging utilities", () => {
       );
 
       // Simulate chrome.runtime.lastError on disconnect
-      (chrome.runtime as any).lastError = {
+      const runtimeWithLastError = chrome.runtime as {
+        lastError?: chrome.runtime.LastError;
+      };
+      runtimeWithLastError.lastError = {
         message: "Extension context invalidated",
       };
 
       disconnectListeners.forEach((listener) => listener());
 
       expect(onError).toHaveBeenCalledWith("Extension context invalidated");
-      delete (chrome.runtime as any).lastError;
+      delete runtimeWithLastError.lastError;
     });
   });
 });

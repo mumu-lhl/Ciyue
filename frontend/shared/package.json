@@ -12,12 +12,11 @@
     "compile": "bun check",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
-    "lint": "oxlint --deny-warnings",
+    "lint": "bun lint --no-script --max-warnings=0",
     "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "oxlint": "^1.94.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }

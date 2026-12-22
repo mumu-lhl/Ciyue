@@ -8,7 +8,11 @@ import { proxyFetch } from "../utils/messaging";
 export class ExtensionApiTransport implements ApiTransport {
   async fetch<T>(
     url: string,
-    options?: { method?: string; body?: any; headers?: Record<string, string> },
+    options?: {
+      method?: string;
+      body?: unknown;
+      headers?: Record<string, string>;
+    },
   ): Promise<T> {
     const req: ProxyFetchRequest = { url };
     if (options?.method) req.method = options.method;

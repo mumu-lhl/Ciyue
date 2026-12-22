@@ -46,7 +46,9 @@ export function getStoredThemeMode(): ThemeMode {
     const stored = localStorage.getItem("ciyue_theme_mode");
     if (stored === "light" || stored === "dark" || stored === "auto")
       return stored;
-  } catch {}
+  } catch {
+    // localStorage may be unavailable in restricted contexts
+  }
   return "auto";
 }
 
@@ -55,7 +57,9 @@ export function setStoredThemeMode(mode: ThemeMode): void {
     if (typeof localStorage !== "undefined") {
       localStorage.setItem("ciyue_theme_mode", mode);
     }
-  } catch {}
+  } catch {
+    // localStorage may be unavailable in restricted contexts
+  }
 }
 
 export function getStoredThemeColor(): ThemeColor {
@@ -63,7 +67,9 @@ export function getStoredThemeColor(): ThemeColor {
     if (typeof localStorage === "undefined") return "blue";
     const stored = localStorage.getItem("ciyue_theme_color");
     if (THEME_OPTIONS.some((t) => t.id === stored)) return stored as ThemeColor;
-  } catch {}
+  } catch {
+    // localStorage may be unavailable in restricted contexts
+  }
   return "blue";
 }
 
@@ -72,7 +78,9 @@ export function setStoredThemeColor(color: ThemeColor): void {
     if (typeof localStorage !== "undefined") {
       localStorage.setItem("ciyue_theme_color", color);
     }
-  } catch {}
+  } catch {
+    // localStorage may be unavailable in restricted contexts
+  }
 }
 
 export function applyThemeColor(
