@@ -310,6 +310,8 @@
   "@showSearchBarInWordDisplayPage": {},
   "showSearchPane": "显示搜索面板",
   "@showSearchPane": {},
+  "showActionButtonLabels": "显示快捷按钮文字",
+  "@showActionButtonLabels": {},
   "hideSearchPane": "隐藏搜索面板",
   "@hideSearchPane": {},
   "switchToSideNavigation": "切换到侧边导航",

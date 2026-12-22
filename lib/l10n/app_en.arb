@@ -418,6 +418,8 @@
   "@showSearchBarInWordDisplayPage": {},
   "showSearchPane": "Show Search Pane",
   "@showSearchPane": {},
+  "showActionButtonLabels": "Show Action Button Labels",
+  "@showActionButtonLabels": {},
   "hideSearchPane": "Hide Search Pane",
   "@hideSearchPane": {},
   "switchToSideNavigation": "Switch to side navigation",

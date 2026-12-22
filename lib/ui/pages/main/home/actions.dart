@@ -1,19 +1,55 @@
 import "dart:async";
 
+import "package:ciyue/core/providers.dart";
 import "package:ciyue/services/image_ocr.dart";
 import "package:ciyue/services/reading.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/pages/image_ocr/image_ocr_picker.dart";
 import "package:ciyue/ui/pages/main/main.dart" show MainPage;
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:material_ui/material_ui.dart";
 import "package:go_router/go_router.dart";
 
-class ActionButtons extends StatelessWidget {
+Widget _buildActionButton({
+  required BuildContext context,
+  required bool showLabel,
+  required IconData icon,
+  required Color color,
+  required String label,
+  required VoidCallback onPressed,
+}) {
+  if (!showLabel) {
+    return Tooltip(
+      message: label,
+      child: IconButton(
+        icon: Icon(icon, color: color),
+        onPressed: onPressed,
+      ),
+    );
+  }
+
+  final colorScheme = Theme.of(context).colorScheme;
+  return ActionChip(
+    avatar: Icon(icon, size: 18, color: color),
+    label: Text(label),
+    backgroundColor: colorScheme.surfaceContainerLow,
+    side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    onPressed: onPressed,
+  );
+}
+
+class ActionButtons extends ConsumerWidget {
   const ActionButtons({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    final showLabels = ref.watch(
+      settingsProvider.select((value) => value.showActionButtonLabels),
+    );
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 500),
@@ -24,63 +60,30 @@ class ActionButtons extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                ActionChip(
-                  avatar: Icon(
-                    Icons.spellcheck_rounded,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  label: Text(l10n.writingCheck),
-                  backgroundColor: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerLow,
-                  side: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant
-                        .withValues(alpha: 0.5),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
+                _buildActionButton(
+                  context: context,
+                  showLabel: showLabels,
+                  icon: Icons.spellcheck_rounded,
+                  color: colorScheme.primary,
+                  label: l10n.writingCheck,
                   onPressed: () => context.push("/writing_check"),
                 ),
                 const SizedBox(width: 8),
-                ActionChip(
-                  avatar: Icon(
-                    Icons.style_outlined,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.secondary,
-                  ),
-                  label: Text(AppLocalizations.of(context)!.flashcards),
-                  backgroundColor: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerLow,
-                  side: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant
-                        .withValues(alpha: 0.5),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
+                _buildActionButton(
+                  context: context,
+                  showLabel: showLabels,
+                  icon: Icons.style_outlined,
+                  color: colorScheme.secondary,
+                  label: l10n.flashcards,
                   onPressed: () => context.push("/flashcards/review"),
                 ),
                 const SizedBox(width: 8),
-                ActionChip(
-                  avatar: Icon(
-                    Icons.shuffle,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.tertiary,
-                  ),
-                  label: Text(l10n.randomWord),
-                  backgroundColor: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerLow,
-                  side: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant
-                        .withValues(alpha: 0.5),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
+                _buildActionButton(
+                  context: context,
+                  showLabel: showLabels,
+                  icon: Icons.shuffle,
+                  color: colorScheme.tertiary,
+                  label: l10n.randomWord,
                   // Reading mode owns the position; the button only picks the
                   // starting word, so a tap always lands somewhere new to read.
                   onPressed: () async {
@@ -94,23 +97,12 @@ class ActionButtons extends StatelessWidget {
                 ),
                 if (ImageOcr.isSupported) ...[
                   const SizedBox(width: 8),
-                  ActionChip(
-                    avatar: Icon(
-                      Icons.document_scanner_outlined,
-                      size: 18,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    label: Text(l10n.imageOcrAction),
-                    backgroundColor: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerLow,
-                    side: BorderSide(
-                      color: Theme.of(context).colorScheme.outlineVariant
-                          .withValues(alpha: 0.5),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
+                  _buildActionButton(
+                    context: context,
+                    showLabel: showLabels,
+                    icon: Icons.document_scanner_outlined,
+                    color: colorScheme.primary,
+                    label: l10n.imageOcrAction,
                     onPressed: () async {
                       final path = await pickImageForOcr(context);
                       if (path == null || !context.mounted) return;
