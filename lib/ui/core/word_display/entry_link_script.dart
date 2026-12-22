@@ -17,6 +17,39 @@ const String _dictionaryEntryLinkScriptBody = r"""
 // rewrites the value of this declaration; the default keeps the script valid
 // when it is injected without the flag, which is what the browser regression
 // test does when it extracts this body verbatim.
+var __CIYUE_TAP__ = false;
+if (__CIYUE_TAP__) {
+  document.addEventListener('click', function (e) {
+    if (!e.isTrusted || e.defaultPrevented || e.button !== 0 || e.detail !== 1 ||
+        e.ctrlKey || e.altKey || e.metaKey || e.shiftKey ||
+        e.target.closest('a,button,input,textarea,select,label,summary,audio,video,[onclick],[role=button],[contenteditable]') ||
+        !window.getSelection().isCollapsed) return;
+    const x = e.clientX, y = e.clientY;
+    const pos = document.caretPositionFromPoint
+      ? document.caretPositionFromPoint(x, y)
+      : document.caretRangeFromPoint && document.caretRangeFromPoint(x, y);
+    if (!pos) return;
+    const node = pos.offsetNode || pos.startContainer;
+    if (!node || node.nodeType !== 3 || !e.target.contains(node)) return;
+    const offset = pos.offsetNode ? pos.offset : pos.startOffset;
+    const words = /[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c]*(?:['’-][\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c]*)*/gu;
+    let match;
+    while ((match = words.exec(node.data))) {
+      if (match.index > offset) break;
+      if (words.lastIndex < offset || match[0].length > 256) continue;
+      const range = document.createRange();
+      range.setStart(node, match.index);
+      range.setEnd(node, words.lastIndex);
+      for (const rect of range.getClientRects()) {
+        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
+        if (__CIYUE_BRIDGE__) _openEntry(match[0], '');
+        else window.location.href = _targetHref({word: match[0]});
+        return;
+      }
+    }
+  });
+}
+
 var __CIYUE_BRIDGE__ = false;
 var __CIYUE_ROUTE_LOCAL_ANCHORS__ = false;
 
@@ -350,10 +383,15 @@ document.addEventListener('mousedown', function (event) {
 /// The flags are declared inside the script body so it remains valid
 /// JavaScript when extracted for browser tests.
 String dictionaryEntryLinkScript({
+  bool tapToLookup = false,
   bool useBridge = false,
   bool routeLocalAnchors = false,
 }) {
   return _dictionaryEntryLinkScriptBody
+      .replaceFirst(
+        "var __CIYUE_TAP__ = false;",
+        "var __CIYUE_TAP__ = $tapToLookup;",
+      )
       .replaceFirst(
         "var __CIYUE_BRIDGE__ = false;",
         "var __CIYUE_BRIDGE__ = $useBridge;",

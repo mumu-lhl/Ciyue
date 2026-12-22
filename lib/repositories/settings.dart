@@ -114,6 +114,7 @@ class Settings extends ChangeNotifier {
   late SearchMode searchMode;
 
   late bool autoRemoveSearchWord;
+  late bool tapToLookup;
   late bool autoFocusSearch;
 
   late bool secureScreen;
@@ -278,6 +279,7 @@ class Settings extends ChangeNotifier {
     exportPath = prefs.getString("exportPath");
 
     autoRemoveSearchWord = prefs.getBool("autoRemoveSearchWord") ?? false;
+    tapToLookup = prefs.getBool("tapToLookup") ?? false;
     autoFocusSearch = prefs.getBool("autoFocusSearch") ?? false;
 
     secureScreen = prefs.getBool("secureScreen") ?? false;

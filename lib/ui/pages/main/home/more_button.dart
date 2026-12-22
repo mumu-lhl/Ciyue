@@ -31,9 +31,18 @@ class MoreButton extends ConsumerWidget {
             settings.autoFocusSearch = !settings.autoFocusSearch;
             await prefs.setBool("autoFocusSearch", settings.autoFocusSearch);
             ref.read(homeModelProvider).update();
+          } else if (value == "tapToLookup") {
+            settings.tapToLookup = !settings.tapToLookup;
+            await prefs.setBool("tapToLookup", settings.tapToLookup);
+            ref.read(homeModelProvider).update();
           }
         },
         itemBuilder: (context) => [
+          CheckedPopupMenuItem<String>(
+            value: "tapToLookup",
+            checked: settings.tapToLookup,
+            child: Text(l10n.tapToLookup),
+          ),
           PopupMenuItem<String>(
             value: "autoRemoveSearchWord",
             child: Row(

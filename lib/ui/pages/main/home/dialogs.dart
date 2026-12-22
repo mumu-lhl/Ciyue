@@ -117,6 +117,19 @@ class _MoreOptionsDialogState extends ConsumerState<MoreOptionsDialog> {
             },
             title: Text(l10n.autoRemoveSearchWord),
           ),
+          SwitchListTile(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            value: settings.tapToLookup,
+            onChanged: (value) async {
+              settings.tapToLookup = value;
+              await prefs.setBool("tapToLookup", value);
+              if (mounted) ref.read(homeModelProvider).update();
+              setState(() {});
+            },
+            title: Text(l10n.tapToLookup),
+          ),
           const SizedBox(height: 4),
           SwitchListTile(
             shape: RoundedRectangleBorder(

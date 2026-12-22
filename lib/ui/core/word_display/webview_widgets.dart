@@ -182,6 +182,7 @@ UnmodifiableListView<UserScript> dictionaryUserScripts({
   bool isDarkTheme = false,
   double contentScale = 1.0,
   bool? useBridge,
+  bool tapToLookup = false,
   bool routeLocalAnchors = false,
   bool isDesktop = false,
   bool desktopContextMenu = false,
@@ -233,6 +234,7 @@ UnmodifiableListView<UserScript> dictionaryUserScripts({
     UserScript(
       source: dictionaryEntryLinkScript(
         useBridge: useBridge ?? Platform.isWindows,
+        tapToLookup: tapToLookup,
         routeLocalAnchors: routeLocalAnchors,
       ),
       injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
@@ -843,6 +845,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
       settings.dictionaryCustomCss,
       settings.dictionaryBackgroundColor,
       settings.contentScale,
+      settings.tapToLookup,
       !isLightTheme,
       widget.isExpansion,
     );
@@ -852,6 +855,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         background: settings.dictionaryBackgroundColor,
         isDarkTheme: !isLightTheme,
         contentScale: settings.contentScale,
+        tapToLookup: settings.tapToLookup,
         routeLocalAnchors: widget.isExpansion,
       );
       _cachedUserScriptsKey = userScriptsKey;
@@ -1428,6 +1432,7 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
               darkReaderSource: darkReaderSource,
               isDarkTheme: !isLightTheme,
               contentScale: settings.contentScale,
+              tapToLookup: settings.tapToLookup,
               isDesktop: true,
               desktopContextMenu: useDesktopContextMenu,
             ),
@@ -1603,6 +1608,7 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
                   darkReaderSource: darkReaderSource,
                   isDarkTheme: !isLightTheme,
                   contentScale: settings.contentScale,
+                  tapToLookup: settings.tapToLookup,
                   isDesktop: true,
                   desktopContextMenu: useDesktopContextMenu,
                 ),

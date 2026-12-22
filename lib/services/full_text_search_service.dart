@@ -536,6 +536,16 @@ class FullTextSearchService extends ChangeNotifier {
     );
   }
 
+  Future<List<FullTextHit>> searchFuzzy(String query, {int limit = 50}) =>
+      _searchReady(
+        (store, id) => store.searchFuzzyOne(id, query, limit: limit),
+      );
+
+  Future<List<FullTextHit>> searchWildcard(String query, {int limit = 50}) =>
+      _searchReady(
+        (store, id) => store.searchWildcardOne(id, query, limit: limit),
+      );
+
   /// Whether [error] shows the index tables do not match the query
   /// (stale or damaged tables), as opposed to a transient failure or a
   /// bad query. User input only ever reaches MATCH expressions, never a

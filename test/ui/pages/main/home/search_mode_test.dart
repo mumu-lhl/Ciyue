@@ -229,6 +229,12 @@ void main() {
 
       await tester.tap(find.byTooltip("Search mode: Full text"));
       await tester.pumpAndSettle();
+      expect(prefs.getString("searchMode"), "wildcard");
+      await tester.tap(find.byTooltip("Search mode: Wildcard (* ?)"));
+      await tester.pumpAndSettle();
+      expect(prefs.getString("searchMode"), "fuzzy");
+      await tester.tap(find.byTooltip("Search mode: Fuzzy"));
+      await tester.pumpAndSettle();
       expect(find.byTooltip("Search mode: Prefix"), findsOneWidget);
       expect(prefs.getString("searchMode"), "prefix");
     });

@@ -1,5 +1,6 @@
 import "dart:io";
 
+import "package:ciyue/models/lookup_tools.dart";
 import "package:ciyue/services/full_text_search.dart";
 import "package:drift/drift.dart";
 import "package:drift/native.dart";
@@ -545,6 +546,75 @@ class FullTextIndexStore {
       // the list wants the dictionary's own order, not a score.
       order: browseOrder ? _SearchOrder.headword : _SearchOrder.rank,
     );
+  }
+
+  Future<List<FullTextHit>> searchFuzzyOne(
+    int dictionaryId,
+    String query, {
+    int limit = 50,
+  }) async {
+    final word = query.trim();
+    if (word.isEmpty || word.length > 96 || limit <= 0) return const [];
+    final patterns = typoPatterns(word);
+    if (patterns.isEmpty) return const [];
+    await _ensureMeta();
+    final alternatives = List.filled(
+      patterns.length,
+      "headword LIKE ? ESCAPE '!'",
+    ).join(" OR ");
+    final n = word.runes.length;
+    final rows = await _db
+        .customSelect(
+          "SELECT DISTINCT headword, CASE WHEN headword = ? COLLATE NOCASE THEN 0 ELSE 1 END AS score "
+          "FROM ${_contentTable(dictionaryId)} WHERE length(headword) BETWEEN ? AND ? "
+          "AND ($alternatives) ORDER BY score, headword LIMIT ?",
+          variables: [
+            Variable.withString(word),
+            Variable.withInt(n - 1),
+            Variable.withInt(n + 1),
+            for (final pattern in patterns) Variable.withString(pattern),
+            Variable.withInt(limit),
+          ],
+        )
+        .get();
+    return [
+      for (final row in rows)
+        FullTextHit(
+          dictionaryId: dictionaryId,
+          headword: row.read<String>("headword"),
+          snippet: "",
+          rank: row.read<int>("score").toDouble(),
+        ),
+    ];
+  }
+
+  Future<List<FullTextHit>> searchWildcardOne(
+    int dictionaryId,
+    String query, {
+    int limit = 50,
+  }) async {
+    if (query.trim().isEmpty || query.length > 256 || limit <= 0)
+      return const [];
+    await _ensureMeta();
+    final rows = await _db
+        .customSelect(
+          "SELECT DISTINCT headword FROM ${_contentTable(dictionaryId)} "
+          "WHERE headword LIKE ? ESCAPE '!' ORDER BY headword LIMIT ?",
+          variables: [
+            Variable.withString(wildcardPattern(query)),
+            Variable.withInt(limit),
+          ],
+        )
+        .get();
+    return [
+      for (final row in rows)
+        FullTextHit(
+          dictionaryId: dictionaryId,
+          headword: row.read<String>("headword"),
+          snippet: "",
+          rank: 0,
+        ),
+    ];
   }
 
   Future<List<FullTextHit>> _searchWithExpression(

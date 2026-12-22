@@ -362,6 +362,11 @@ class DictionaryLookup {
           limit: limit,
           browseOrder: browseOrder,
         ),
+        SearchMode.fuzzy => await fullText.searchFuzzy(variant, limit: limit),
+        SearchMode.wildcard => await fullText.searchWildcard(
+          variant,
+          limit: limit,
+        ),
         SearchMode.fullText => await fullText.search(variant),
         SearchMode.prefix => const <FullTextHit>[],
       };
@@ -380,7 +385,7 @@ class DictionaryLookup {
                 reverseHeadword(a.headword)
                     .compareTo(reverseHeadword(b.headword)),
           );
-        case SearchMode.multiWord:
+        case SearchMode.multiWord || SearchMode.wildcard || SearchMode.fuzzy:
           hits.sort((a, b) => a.headword.compareTo(b.headword));
         case SearchMode.prefix || SearchMode.fullText:
           break;
