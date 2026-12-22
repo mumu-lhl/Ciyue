@@ -736,8 +736,18 @@ class Settings extends ChangeNotifier {
   }
 
   Future<void> setTTSLanguage(String lang) async {
+    final previous = ttsLanguage;
     ttsLanguage = lang;
     await prefs.setString("ttsLanguage", lang);
+    // Linux voice ids are language-specific; switching language must
+    // clear the saved voice so the new language's default applies.
+    // Doing it here covers every language selector (settings page and
+    // pronunciation sheet), while re-selecting the same language keeps
+    // the saved voice.
+    if (previous != lang && linuxTtsVoice != null) {
+      linuxTtsVoice = null;
+      await prefs.remove("linuxTtsVoice");
+    }
     if (!ttsLanguageFavorites.contains(lang)) {
       ttsLanguageFavorites = [...ttsLanguageFavorites, lang];
       await prefs.setString(

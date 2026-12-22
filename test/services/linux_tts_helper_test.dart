@@ -15,7 +15,9 @@ import "package:shared_preferences_platform_interface/shared_preferences_async_p
 /// Fake Linux TTS driver: no processes, network, or audio.
 class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   SsipSpeakResult speakResult = SsipSpeakResult.success(null);
+  List<String> languageList = [];
   Uint8List? wavResult;
+  Completer<Uint8List?>? wavCompleter;
   Object? speakError;
   Completer<SsipSpeakResult>? pending;
 
@@ -27,10 +29,14 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   double? lastRate;
   double? lastPitch;
   String? lastVoice;
+  String? lastWavLanguage;
 
   @override
   Future<LinuxTtsAvailability> detect({bool refresh = false}) async =>
       const LinuxTtsAvailability(ssip: true, espeak: true);
+
+  @override
+  Future<List<String>> languages({bool refresh = false}) async => languageList;
 
   @override
   Future<List<LinuxVoice>> voices({String? language}) async => [];
@@ -62,11 +68,14 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   @override
   Future<Uint8List?> synthesizeWav(
     String text, {
+    String? language,
     String? voice,
     double? rate,
     double? pitch,
   }) async {
     wavCalls++;
+    lastWavLanguage = language;
+    if (wavCompleter != null) return wavCompleter!.future;
     return wavResult;
   }
 }
@@ -85,13 +94,21 @@ class _WavPlayer extends Fake implements AudioPlayer {
   final disposing = Completer<void>();
   final disposed = Completer<void>();
   Completer<void>? delay;
+  bool failSource = false;
+  int resumeCalls = 0;
 
   @override
   Stream<void> get onPlayerComplete => events.stream;
   @override
-  Future<void> setSourceBytes(Uint8List bytes, {String? mimeType}) async {}
+  Future<void> setSourceBytes(Uint8List bytes, {String? mimeType}) async {
+    if (failSource) throw StateError("preparation failed");
+  }
+
   @override
-  Future<void> resume() async {}
+  Future<void> resume() async {
+    resumeCalls++;
+  }
+
   @override
   Future<void> stop() async {}
   @override
@@ -296,12 +313,68 @@ void main() {
   test("SSIP failure falls back to synthesized WAV", () async {
     fake.speakResult = SsipSpeakResult.failure("daemon down");
     fake.wavResult = Uint8List.fromList([0x52, 0x49, 0x46, 0x46, 1]);
+    final player = _WavPlayer();
+    TtsHelper.wavPlayerFactory = () => player;
 
     await TtsHelper.toggleSpeak("Hello");
 
     expect(fake.speakCalls, 1);
     expect(fake.wavCalls, 1);
+    expect(fake.lastWavLanguage, "en-US");
+    expect(player.resumeCalls, 1);
   });
+
+  test("failed WAV preparation never resumes playback", () async {
+    fake.speakResult = SsipSpeakResult.failure("daemon down");
+    fake.wavResult = Uint8List.fromList([0x52, 0x49, 0x46, 0x46, 1]);
+    final player = _WavPlayer()..failSource = true;
+    TtsHelper.wavPlayerFactory = () => player;
+
+    await TtsHelper.toggleSpeak("Hello");
+
+    expect(player.resumeCalls, 0);
+    expect(TtsHelper.isSpeaking, isFalse);
+  });
+
+  test("canceling during WAV synthesis prevents stale playback", () async {
+    fake.speakResult = SsipSpeakResult.failure("daemon down");
+    fake.wavCompleter = Completer<Uint8List?>();
+    final player = _WavPlayer();
+    TtsHelper.wavPlayerFactory = () => player;
+
+    final speaking = TtsHelper.toggleSpeak("Hello");
+    while (fake.wavCalls == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    await TtsHelper.stop();
+    fake.wavCompleter!.complete(
+      Uint8List.fromList([0x52, 0x49, 0x46, 0x46, 1]),
+    );
+    await speaking;
+
+    expect(player.resumeCalls, 0);
+    expect(TtsHelper.isSpeaking, isFalse);
+  });
+
+  test("plain text speaking keeps headword punctuation", () async {
+    await TtsHelper.toggleSpeak("__init__", stripMarkdown: false);
+
+    expect(fake.lastText, "__init__");
+  });
+
+  test(
+    "refreshLinuxTtsLanguages updates the list and default language",
+    () async {
+      fake.languageList = ["cmn", "en-US"];
+      settings.ttsLanguage = null;
+      ttsLanguages.clear();
+
+      await refreshLinuxTtsLanguages();
+
+      expect(ttsLanguages, ["cmn", "en-US"]);
+      expect(settings.ttsLanguage, "en-US");
+    },
+  );
 
   test("both backends failing clears the speaking state", () async {
     fake.speakResult = SsipSpeakResult.failure("daemon down");

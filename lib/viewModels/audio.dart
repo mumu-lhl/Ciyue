@@ -384,6 +384,7 @@ class AudioModel extends ChangeNotifier {
     try {
       final wav = await linuxTtsDriver.synthesizeWav(
         word,
+        language: options.language,
         voice: options.voice,
         rate: options.rate,
         pitch: options.pitch,

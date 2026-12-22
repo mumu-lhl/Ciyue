@@ -33,6 +33,7 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   double? lastRate;
   double? lastPitch;
   String? lastVoice;
+  String? lastWavLanguage;
   String? lastWavVoice;
   double? lastWavRate;
   double? lastWavPitch;
@@ -40,6 +41,9 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   @override
   Future<LinuxTtsAvailability> detect({bool refresh = false}) async =>
       availability;
+
+  @override
+  Future<List<String>> languages({bool refresh = false}) async => [];
 
   @override
   Future<List<LinuxVoice>> voices({String? language}) async => voiceList;
@@ -70,11 +74,13 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   @override
   Future<Uint8List?> synthesizeWav(
     String text, {
+    String? language,
     String? voice,
     double? rate,
     double? pitch,
   }) async {
     wavCalls++;
+    lastWavLanguage = language;
     lastWavVoice = voice;
     lastWavRate = rate;
     lastWavPitch = pitch;
@@ -175,6 +181,7 @@ void main() {
 
   test("SSIP failure falls back to espeak WAV and returns .tts", () async {
     final model = newModel();
+    settings.ttsLanguage = "en-US";
     fake.speakResult = SsipSpeakResult.failure("daemon down");
     fake.wavResult = Uint8List.fromList([0x52, 0x49, 0x46, 0x46, 1, 2, 3]);
     settings.linuxTtsVoice = "en+f3";
@@ -184,6 +191,7 @@ void main() {
     expect(result, PronunciationResult.tts);
     expect(fake.speakCalls, 1);
     expect(fake.wavCalls, 1);
+    expect(fake.lastWavLanguage, "en-US");
     expect(fake.lastWavVoice, "en+f3");
     expect(fake.lastWavRate, 0.5);
     expect(fake.lastWavPitch, 1.0);

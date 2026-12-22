@@ -21,6 +21,7 @@ import "package:ciyue/services/selection_text_provider.dart";
 import "package:ciyue/services/selection_watcher.dart";
 import "package:ciyue/services/selection_watcher_x11.dart";
 import "package:ciyue/services/startup.dart";
+import "package:ciyue/services/tts.dart";
 import "package:ciyue/services/updater.dart";
 import "package:ciyue/services/web_server_service.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -363,17 +364,21 @@ Future<void> initApp({bool isFloatingWindow = false}) async {
       await Future.delayed(const Duration(milliseconds: 1000));
     }
 
-    try {
-      if (Platform.isAndroid && settings.ttsEngine != null) {
-        await flutterTts.setEngine(settings.ttsEngine!);
+    // flutter_tts has no Linux implementation; Linux speaks through the
+    // native backends instead (see services/linux_tts.dart).
+    if (!Platform.isLinux) {
+      try {
+        if (Platform.isAndroid && settings.ttsEngine != null) {
+          await flutterTts.setEngine(settings.ttsEngine!);
+        }
+        if (settings.ttsLanguage != null) {
+          await flutterTts.setLanguage(settings.ttsLanguage!);
+        }
+        await flutterTts.setSpeechRate(settings.ttsSpeechRate);
+        await flutterTts.setPitch(settings.ttsPitch);
+      } catch (e) {
+        talker.error("Failed to set TTS engine or language: $e");
       }
-      if (settings.ttsLanguage != null) {
-        await flutterTts.setLanguage(settings.ttsLanguage!);
-      }
-      await flutterTts.setSpeechRate(settings.ttsSpeechRate);
-      await flutterTts.setPitch(settings.ttsPitch);
-    } catch (e) {
-      talker.error("Failed to set TTS engine or language: $e");
     }
 
     if (Platform.isAndroid) {
@@ -384,8 +389,10 @@ Future<void> initApp({bool isFloatingWindow = false}) async {
       }
     }
 
-    if (!Platform.isLinux) {
-      try {
+    try {
+      if (Platform.isLinux) {
+        await refreshLinuxTtsLanguages();
+      } else {
         final List<dynamic> originalTTSLanguages =
             await flutterTts.getLanguages;
         for (final language in originalTTSLanguages) {
@@ -394,9 +401,9 @@ Future<void> initApp({bool isFloatingWindow = false}) async {
           }
         }
         ttsLanguages.sort((a, b) => a.toString().compareTo(b.toString()));
-      } catch (e) {
-        talker.error("Failed to get TTS languages: $e");
       }
+    } catch (e) {
+      talker.error("Failed to get TTS languages: $e");
     }
 
     if (Platform.isWindows) {
