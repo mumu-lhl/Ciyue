@@ -3,6 +3,8 @@
   "@storageBabylonCopies": {},
   "storageUnusedBabylonCopies": "Unused Babylon copies",
   "@storageUnusedBabylonCopies": {},
+  "storageClearIncomplete": "Could not clear all selected files.",
+  "@storageClearIncomplete": {},
   "@@locale": "en",
   "addDictionary": "Please add a dictionary in the settings first",
   "@addDictionary": {},

@@ -3,6 +3,8 @@
   "@storageBabylonCopies": {},
   "storageUnusedBabylonCopies": "نسخه‌های بدون استفادهٔ بابیلون",
   "@storageUnusedBabylonCopies": {},
+  "storageClearIncomplete": "پاک‌سازی کامل نشد. برخی فایل‌ها حذف نشدند.",
+  "@storageClearIncomplete": {},
   "@@locale": "fa",
   "addDictionary": "لطفا اول در تنظیمات یک دیکشنری اضافه کنید",
   "@addDictionary": {},

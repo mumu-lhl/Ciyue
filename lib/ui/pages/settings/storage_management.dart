@@ -393,9 +393,14 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
       ),
     );
     if (confirmed && context.mounted) {
-      await _viewModel.clearSelectedCache();
+      final result = await _viewModel.clearSelectedCache();
       if (context.mounted) {
-        await ToastService.show(locale.storageCleared, context);
+        await ToastService.show(
+          result.failed.isEmpty
+              ? locale.storageCleared
+              : locale.storageClearIncomplete,
+          context,
+        );
       }
     }
   }

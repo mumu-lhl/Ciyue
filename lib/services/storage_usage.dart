@@ -152,13 +152,14 @@ class StorageUsageService {
     return p.join(support.path, "dictionaries");
   }
 
-  Future<int> clearUnusedBabylonCopies() async {
+  Future<({int freed, int failures})> clearUnusedBabylonCopies() async {
     final root = Directory(p.join((await _supportDirectory()).path, "babylon"));
-    return (await babylonUsage(
+    final result = await babylonUsage(
       root,
       (base) => dictionaryListDao.dictionaryExist(base),
       clear: true,
-    )).unused;
+    );
+    return (freed: result.unused, failures: result.failures);
   }
 
   /// Measures every category. The order matches the page: dictionaries

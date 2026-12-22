@@ -1,4 +1,6 @@
 {
+  "storageClearIncomplete": "未能清除所有选中的文件。",
+  "@storageClearIncomplete": {},
   "@@locale": "zh",
   "addDictionary": "请先在设置中添加词典",
   "@addDictionary": {},

@@ -184,10 +184,12 @@ class StorageUsageViewModel extends ChangeNotifier {
   }
 
   /// Deletes the selected clearable categories (see [isSelected]),
-  /// continuing past individual failures. The full-text index goes first,
-  /// then the file-backed caches. Returns the total bytes freed.
-  Future<int> clearSelectedCache() async {
+  /// continuing past failures. Keep the outcome separate from the subsequent
+  /// refresh, which can succeed even when a file was locked.
+  Future<({int freed, Set<StorageCategoryKind> failed})>
+  clearSelectedCache() async {
     var freed = 0;
+    final failed = <StorageCategoryKind>{};
     for (final kind in [
       StorageCategoryKind.unusedBabylonCopies,
       StorageCategoryKind.fullTextIndex,
@@ -197,19 +199,23 @@ class StorageUsageViewModel extends ChangeNotifier {
     ]) {
       if (!isSelected(kind)) continue;
       try {
-        freed += await _clearOne(kind);
+        if (kind == StorageCategoryKind.unusedBabylonCopies) {
+          final result = await _service.clearUnusedBabylonCopies();
+          freed += result.freed;
+          if (result.failures > 0) failed.add(kind);
+        } else {
+          freed += await _clearOne(kind);
+        }
       } catch (_) {
-        // Keep going with the remaining categories.
+        failed.add(kind);
       }
     }
     await refresh();
-    return freed;
+    return (freed: freed, failed: failed);
   }
 
   Future<int> _clearOne(StorageCategoryKind kind) async {
     return switch (kind) {
-      StorageCategoryKind.unusedBabylonCopies =>
-        await _service.clearUnusedBabylonCopies(),
       StorageCategoryKind.fullTextIndex => await _clearFullTextIndex(),
       StorageCategoryKind.dictionaryIndexCache =>
         await _service.clearDictionaryIndexCache(),

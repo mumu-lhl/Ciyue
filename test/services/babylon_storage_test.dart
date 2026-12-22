@@ -5,6 +5,51 @@ import "package:flutter_test/flutter_test.dart";
 
 void main() {
   test(
+    "warm readers independently detect a replacement at the same path",
+    () async {
+      final root = Directory.systemTemp.createTempSync();
+      addTearDown(() => root.delete(recursive: true));
+      final dir = Directory("${root.path}/${'a' * 64}")..createSync();
+      final base = File("${dir.path}/glossary").absolute.path;
+      final file = File("$base.json")..writeAsStringSync("v1");
+      final warm = (await BabylonRevision.capture(root, base))!;
+      expect(await warm.changed(), isFalse);
+      file.deleteSync();
+      expect(await warm.changed(), isFalse);
+      file.writeAsStringSync("v2");
+      final fresh = (await BabylonRevision.capture(root, base))!;
+      expect(await fresh.changed(), isFalse);
+      expect(await warm.changed(), isTrue);
+      expect(await BabylonRevision.capture(root, "$base-other"), isNull);
+    },
+  );
+
+  test(
+    "an inaccessible copy is retained and other copies still clear",
+    () async {
+      final root = Directory.systemTemp.createTempSync();
+      addTearDown(() => root.delete(recursive: true));
+      File copy(String name) {
+        final dir = Directory("${root.path}/${name * 64}")..createSync();
+        return File("${dir.path}/glossary.idx")..writeAsStringSync("abc");
+      }
+
+      final locked = copy("a");
+      final free = copy("b");
+      final result = await babylonUsage(root, (base) async {
+        if ("$base.idx" == locked.absolute.path) {
+          throw const FileSystemException("locked");
+        }
+        return false;
+      }, clear: true);
+      expect(result.failures, 1);
+      expect(result.unused, 3);
+      expect(locked.existsSync(), isTrue);
+      expect(free.existsSync(), isFalse);
+    },
+  );
+
+  test(
     "clear only private unused copies and preserve sources and links",
     () async {
       final temp = Directory.systemTemp.createTempSync();

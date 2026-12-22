@@ -47,32 +47,33 @@ void removeBabylonCopy(Directory root, String base) {
 
 // Recheck registration at clear time. A disabled dictionary is still registered.
 // Do not yield between checking pending imports and removing the three files.
-Future<({int registered, int unused})> babylonUsage(
+Future<({int registered, int unused, int failures})> babylonUsage(
   Directory root,
   Future<bool> Function(String) registered, {
   bool clear = false,
 }) async {
-  var active = 0, unused = 0;
+  var active = 0, unused = 0, failures = 0;
   if (_realDirectory(root)) {
     await for (final dir in root.list(followLinks: false)) {
       if (dir is! Directory) continue;
       final name = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
       if (!_key.hasMatch(name) && !_backup.hasMatch(name)) continue;
       final base = _child(dir, "glossary");
-      final busy =
-          await registered(base) || pendingBabylonImports.contains(base);
+      var busy = false;
       try {
+        busy = await registered(base) || pendingBabylonImports.contains(base);
         if (busy) {
           active += _files(root, dir, remove: false);
         } else {
           unused += _files(root, dir, remove: clear);
         }
       } on FileSystemException {
-        // A locked copy can be retried on the next storage refresh.
+        // A failed registration check must never authorize deletion.
+        if (clear && !busy) failures++;
       }
     }
   }
-  return (registered: active, unused: unused);
+  return (registered: active, unused: unused, failures: failures);
 }
 
 /// Compare the small published source fingerprint, never the source BGL.
@@ -90,5 +91,23 @@ Future<String?> readBabylonRevision(String base) async {
     return null;
   } on FormatException {
     return null;
+  }
+}
+
+/// A warm engine holds the revision of its own reader until it reloads it.
+/// An absent sidecar during the directory swap is not a new revision.
+class BabylonRevision {
+  BabylonRevision._(this.base, this._loaded);
+  final String base;
+  final String? _loaded;
+
+  static Future<BabylonRevision?> capture(Directory root, String base) async {
+    if (!isBabylonCopy(root, base)) return null;
+    return BabylonRevision._(base, await readBabylonRevision(base));
+  }
+
+  Future<bool> changed() async {
+    final revision = await readBabylonRevision(base);
+    return revision != null && revision != _loaded;
   }
 }

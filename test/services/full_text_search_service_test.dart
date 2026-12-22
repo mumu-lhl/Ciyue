@@ -358,6 +358,23 @@ void main() {
     },
   );
 
+  test(
+    "failed publication releases the build guard for the old files",
+    () async {
+      await service.ensureBuilt(dictionary);
+      await expectLater(
+        service.replaceDictionaryFiles(1, () async {
+          throw const FileSystemException("locked");
+        }),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(service.stateFor(1).status, FullTextIndexStatus.notBuilt);
+      await service.ensureBuilt(dictionary);
+      expect(service.stateFor(1).status, FullTextIndexStatus.ready);
+      expect(await service.search("apple"), isNotEmpty);
+    },
+  );
+
   test("dropDictionary removes the index", () async {
     await service.ensureBuilt(dictionary);
     await service.dropDictionary(1);
