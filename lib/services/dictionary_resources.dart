@@ -20,7 +20,8 @@ class DictionaryResources {
 
   void close() {
     _closed = true;
-    for (final client in _clients) {
+    // Closing a client can complete a pending request and remove it here.
+    for (final client in _clients.toList(growable: false)) {
       client.close(force: true);
     }
     _clients.clear();

@@ -610,8 +610,9 @@ class FullTextIndexStore {
     String query, {
     int limit = 50,
   }) async {
-    if (query.trim().isEmpty || query.length > 256 || limit <= 0)
+    if (query.trim().isEmpty || query.length > 256 || limit <= 0) {
       return const [];
+    }
     await _ensureMeta();
     final rows = await _db
         .customSelect(

@@ -10,9 +10,8 @@ void main() {
     final dir = await Directory.systemTemp.createTemp();
     try {
       final list = DictionaryBlocklist(dir.path);
-      final text =
-          "# Number of entries: 1000\n" +
-          List.generate(1000, (i) => "*.ad$i.example\n").join();
+      final rows = List.generate(1000, (i) => "*.ad$i.example\n").join();
+      final text = "# Number of entries: 1000\n$rows";
       await list.install(utf8.encode(text));
       await expectLater(
         list.install(utf8.encode(text.substring(0, text.length - 20))),

@@ -19,14 +19,16 @@ Set<String> parseDomains(String content) {
   if (count == null ||
       count < 1000 ||
       count > 400000 ||
-      !content.endsWith("\n"))
+      !content.endsWith("\n")) {
     throw const FormatException();
+  }
   final valid = RegExp(r"^\*\.[a-z0-9.-]+\.[a-z0-9-]+$");
   final result = <String>{};
   for (final line in const LineSplitter().convert(content)) {
     if (line.startsWith("#") || line.isEmpty) continue;
-    if (line.length > 255 || !valid.hasMatch(line) || line.contains(".."))
+    if (line.length > 255 || !valid.hasMatch(line) || line.contains("..")) {
       throw const FormatException();
+    }
     result.add(line.substring(2));
   }
   if (result.length != count) throw const FormatException();
@@ -84,12 +86,14 @@ class DictionaryBlocklist {
     final request = await client.getUrl(Uri.parse(_source));
     request.followRedirects = false;
     final response = await request.close();
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw HttpException("HTTP ${response.statusCode}");
+    }
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in response) {
-      if (bytes.length + chunk.length > _maxBytes)
+      if (bytes.length + chunk.length > _maxBytes) {
         throw const FormatException();
+      }
       bytes.add(chunk);
     }
     return bytes.takeBytes();

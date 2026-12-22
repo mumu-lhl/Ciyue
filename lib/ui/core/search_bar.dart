@@ -883,14 +883,16 @@ class _WordSearchBarWithSuggestionsState
                 );
                 return;
               }
-              if (await launchUrl(uri, mode: LaunchMode.externalApplication))
+              if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
                 return;
+              }
             } catch (_) {
               // No external browser is available.
             }
-            if (mounted)
+            if (mounted) {
               ScaffoldMessenger.maybeOf(context)
                   ?.showSnackBar(SnackBar(content: Text(l10n.error)));
+            }
           },
           child: ListTile(
             leading: const Icon(Icons.language),
