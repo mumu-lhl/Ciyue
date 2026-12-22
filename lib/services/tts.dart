@@ -254,12 +254,12 @@ class TtsHelper {
   }
 
   static Future<void> _stopWavPlayer() async {
-    final subscription = _wavPlayerSub;
+    final cancellation = _wavPlayerSub?.cancel();
     _wavPlayerSub = null;
     final player = _wavPlayer;
     _wavPlayer = null;
     try {
-      await subscription?.cancel();
+      await cancellation;
     } catch (_) {
       // A stream error must not prevent disposal of the underlying player.
     }
