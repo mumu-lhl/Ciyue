@@ -80,10 +80,8 @@ class _PrereleaseUpdatesSwitchState extends State<PrereleaseUpdatesSwitch> {
     final locale = AppLocalizations.of(context);
     return ListTile(
       title: Text(locale!.updateChannel),
-      subtitle: Text(_channelDisplayName(settings.updateChannel, locale)),
-      trailing: AppDropdown<UpdateChannel>(
+      subtitle: AppDropdown<UpdateChannel>(
         value: settings.updateChannel,
-        dense: true,
         items: UpdateChannel.values.map((channel) {
           return DropdownMenuItem(
             value: channel,
