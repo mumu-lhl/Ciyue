@@ -178,4 +178,47 @@ void main() {
     );
     expect(settings.showActionButtonLabels, isFalse);
   });
+
+  testWidgets("a failed save rolls the switch back and allows retrying", (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    prefsPlatform.gateActionButtonLabelsWrite = gate;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: ActionButtonLabelsSwitch()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(settings.showActionButtonLabels, isTrue);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(settings.showActionButtonLabels, isFalse);
+
+    gate.completeError(StateError("save failed"));
+    await tester.pumpAndSettle();
+
+    expect(settings.showActionButtonLabels, isTrue);
+    final switchTile = tester.widget<SwitchListTile>(
+      find.byType(SwitchListTile),
+    );
+    expect(switchTile.value, isTrue);
+    expect(switchTile.onChanged, isNotNull);
+
+    prefsPlatform.gateActionButtonLabelsWrite = null;
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(settings.showActionButtonLabels, isFalse);
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isFalse,
+    );
+  });
 }
