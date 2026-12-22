@@ -30,8 +30,22 @@ on:
 jobs:
   build-macos:
     name: Build macOS (${{ inputs.workflow_profile }})
-    runs-on: macos-15
+    runs-on: ${{ inputs.workflow_profile == 'ci' && !inputs.package_release_artifacts && 'macos-26' || 'macos-15' }}
     steps:
+      # The default macOS 26 SDK rejects the presentationAnchor availability
+      # in flutter_inappwebview_macos 1.2.0-beta.3. Revisit after upgrading it.
+      - name: Select Xcode 26.0.1 for CI
+        if: ${{ inputs.workflow_profile == 'ci' && !inputs.package_release_artifacts }}
+        run: |
+          export DEVELOPER_DIR=/Applications/Xcode_26.0.1.app/Contents/Developer
+          test -d "$DEVELOPER_DIR" || {
+            echo "::error::Xcode 26.0.1 is missing from the runner image. Review the CI toolchain pin."
+            exit 1
+          }
+          xcodebuild -version
+          xcrun swift --version
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           submodules: recursive
