@@ -15,7 +15,6 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/audio.dart";
 import "package:ciyue/services/hunspell.dart";
 import "package:ciyue/services/mdd_reader_pool.dart";
-import "package:ciyue/services/ocr_model_catalog.dart";
 import "package:ciyue/services/screen_ocr_preferences.dart";
 import "package:ciyue/viewModels/audio.dart";
 import "package:dict_reader/dict_reader.dart";
@@ -276,18 +275,11 @@ class StoreService {
         .where((s) => s.enabled)
         .toList(growable: false);
 
-    // OCR models are app-provided so the category exists before (and without)
-    // a network round-trip to a catalog. Remote entries with the same id are
-    // ignored below, which lets the official catalog adopt them later.
-    final builtInEntries = [
-      for (final item in builtInOcrModels())
-        StoreItemEntry(source: StoreCatalogSource.official(), item: item),
-    ];
     if (enabledSources.isEmpty) {
-      return StoreCatalogFetchResult(
-        entries: builtInEntries,
-        failures: const [],
-        enabledSourceCount: builtInEntries.isEmpty ? 0 : 1,
+      return const StoreCatalogFetchResult(
+        entries: [],
+        failures: [],
+        enabledSourceCount: 0,
         remoteEntryCount: 0,
       );
     }
@@ -308,8 +300,8 @@ class StoreService {
       }),
     );
 
-    final entries = <StoreItemEntry>[...builtInEntries];
-    final seenKeys = builtInEntries.map((entry) => entry.storageKey).toSet();
+    final entries = <StoreItemEntry>[];
+    final seenKeys = <String>{};
     final failures = <StoreCatalogFailure>[];
     var remoteEntryCount = 0;
     for (final result in perSourceResults) {

@@ -227,24 +227,27 @@ void main() {
       expect(await empty.measureOcrModels(), isEmpty);
     });
 
-    test("uses the catalog name when an old model has no manifest", () async {
-      await _writeFile(
-        p.join(
-          supportDir.path,
-          "store",
-          "ocr_models",
-          "ppocr-v6-small",
-          "rec.onnx",
-        ),
-        10,
-      );
-      final estimates = await service().measureOcrModels();
-      final catalogNamed = estimates.where(
-        (estimate) => estimate.name == "PP-OCRv6 Small",
-      );
-      expect(catalogNamed, hasLength(1));
-      expect(catalogNamed.single.bytes, 10);
-    });
+    test(
+      "falls back to the directory name when an old model has no manifest",
+      () async {
+        await _writeFile(
+          p.join(
+            supportDir.path,
+            "store",
+            "ocr_models",
+            "ppocr-v6-small",
+            "rec.onnx",
+          ),
+          10,
+        );
+        final estimates = await service().measureOcrModels();
+        final dirNamed = estimates.where(
+          (estimate) => estimate.name == "ppocr-v6-small",
+        );
+        expect(dirNamed, hasLength(1));
+        expect(dirNamed.single.bytes, 10);
+      },
+    );
   });
 
   group("clear", () {

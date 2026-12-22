@@ -4,7 +4,6 @@ import "dart:isolate";
 
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/models/store.dart";
-import "package:ciyue/services/ocr_model_catalog.dart";
 import "package:ciyue/services/personal_dictionary_service.dart";
 import "package:ciyue/utils.dart";
 import "package:path/path.dart" as p;
@@ -380,10 +379,7 @@ String _ocrModelNameSync(Directory dir) {
     }
   } catch (_) {}
   // Models installed before manifests were written keep only their storage
-  // directory name; use the catalog's display name when one matches.
-  for (final item in builtInOcrModels()) {
-    if (item.id == dirName) return item.name;
-  }
+  // directory name.
   return dirName;
 }
 

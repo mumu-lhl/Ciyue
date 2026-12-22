@@ -617,9 +617,7 @@ items:
         expect(result.enabledSourceCount, 2);
         expect(result.failures, isEmpty);
         expect(result.allFailed, isFalse);
-        final remoteEntries = result.entries
-            .where((entry) => entry.item.type != StoreItemType.ocrModel)
-            .toList();
+        final remoteEntries = result.entries;
         expect(remoteEntries, hasLength(2));
         expect(remoteEntries[0].item.name, "Dict From Official");
         expect(remoteEntries[0].storageKey, "shared-item");
@@ -641,9 +639,7 @@ items:
           fetcher: (_) async => yamlB,
         );
         expect(
-          unnamedResult.entries
-              .singleWhere((entry) => entry.item.type != StoreItemType.ocrModel)
-              .displaySourceName("Official"),
+          unnamedResult.entries.single.displaySourceName("Official"),
           "Community Repo",
         );
       },
@@ -671,12 +667,7 @@ items:
       );
 
       expect(partial.enabledSourceCount, 2);
-      expect(
-        partial.entries.where(
-          (entry) => entry.item.type != StoreItemType.ocrModel,
-        ),
-        hasLength(1),
-      );
+      expect(partial.entries, hasLength(1));
       expect(partial.failures, hasLength(1));
       expect(partial.failures.single.source.id, "custom_bad");
       expect(partial.allFailed, isFalse);
@@ -695,14 +686,9 @@ items:
         sources: [StoreCatalogSource.official(enabled: false)],
         forceRefresh: true,
       );
-      expect(noneEnabled.enabledSourceCount, 1);
+      expect(noneEnabled.enabledSourceCount, 0);
       expect(noneEnabled.remoteEntryCount, 0);
-      expect(
-        noneEnabled.entries.every(
-          (entry) => entry.item.type == StoreItemType.ocrModel,
-        ),
-        isTrue,
-      );
+      expect(noneEnabled.entries, isEmpty);
       expect(noneEnabled.allFailed, isFalse);
     });
   });
