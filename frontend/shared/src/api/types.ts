@@ -60,10 +60,10 @@ export interface ProxyFetchRequest {
   url: string;
   method?: string;
   headers?: Record<string, string>;
-  body?: any;
+  body?: unknown;
 }
 
-export interface ProxyFetchResponse<T = any> {
+export interface ProxyFetchResponse<T = unknown> {
   ok: boolean;
   status: number;
   data?: T;

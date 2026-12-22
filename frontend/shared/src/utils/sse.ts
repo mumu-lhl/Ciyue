@@ -65,9 +65,9 @@ export function fetchSseStream(
         }
       }
       onDone();
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (controller.signal.aborted) return;
-      onError(e?.message ?? "Network error");
+      onError(e instanceof Error ? e.message : "Network error");
     }
   })();
 

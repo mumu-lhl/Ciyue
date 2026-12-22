@@ -27,7 +27,7 @@ describe("i18n utilities", () => {
   });
 
   it("has exact key parity between zh and en translations", () => {
-    function getKeys(obj: any, prefix = ""): string[] {
+    function getKeys(obj: object, prefix = ""): string[] {
       let keys: string[] = [];
       for (const [k, v] of Object.entries(obj)) {
         const fullKey = prefix ? `${prefix}.${k}` : k;
