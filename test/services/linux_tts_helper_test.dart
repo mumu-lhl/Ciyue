@@ -27,10 +27,14 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   double? lastRate;
   double? lastPitch;
   String? lastVoice;
+  String? lastWavLanguage;
 
   @override
   Future<LinuxTtsAvailability> detect({bool refresh = false}) async =>
       const LinuxTtsAvailability(ssip: true, espeak: true);
+
+  @override
+  Future<List<String>> languages() async => [];
 
   @override
   Future<List<LinuxVoice>> voices({String? language}) async => [];
@@ -62,11 +66,13 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   @override
   Future<Uint8List?> synthesizeWav(
     String text, {
+    String? language,
     String? voice,
     double? rate,
     double? pitch,
   }) async {
     wavCalls++;
+    lastWavLanguage = language;
     return wavResult;
   }
 }
@@ -301,6 +307,7 @@ void main() {
 
     expect(fake.speakCalls, 1);
     expect(fake.wavCalls, 1);
+    expect(fake.lastWavLanguage, "en-US");
   });
 
   test("both backends failing clears the speaking state", () async {

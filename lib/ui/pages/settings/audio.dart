@@ -59,13 +59,9 @@ class AudioSettingsPage extends ConsumerWidget {
                 const OnlinePronunciationSettings(),
                 const SizedBox(height: 24),
                 if (Platform.isAndroid) const TTSEngines(),
-                if (!Platform.isLinux) ...[
-                  const TTSLanguages(),
-                  const TTSSpeechControls(),
-                ] else ...[
-                  const LinuxTtsSettings(),
-                  const TTSSpeechControls(),
-                ],
+                const TTSLanguages(),
+                if (Platform.isLinux) const LinuxTtsSettings(),
+                const TTSSpeechControls(),
               ],
             ),
           ),
@@ -675,14 +671,19 @@ class _LinuxTtsSettingsState extends ConsumerState<LinuxTtsSettings> {
   LinuxTtsAvailability? _availability;
   List<LinuxVoice> _voices = [];
   bool _loading = true;
+  String? _loadedLanguage;
+  String? _pendingLanguage;
 
   @override
   void initState() {
     super.initState();
+    _loadedLanguage = settings.ttsLanguage;
     unawaited(_load());
   }
 
   Future<void> _load() async {
+    final language = settings.ttsLanguage;
+    _pendingLanguage = language;
     if (mounted) {
       setState(() => _loading = true);
     }
@@ -690,16 +691,35 @@ class _LinuxTtsSettingsState extends ConsumerState<LinuxTtsSettings> {
     List<LinuxVoice> voices = [];
     try {
       availability = await linuxTtsDriver.detect(refresh: true);
-      voices = await linuxTtsDriver.voices(language: settings.ttsLanguage);
+      voices = await linuxTtsDriver.voices(language: language);
     } catch (_) {
       // Detection/listing failure: keep the no-backend state.
     }
     if (!mounted) return;
+    if (settings.ttsLanguage != language) {
+      // The language changed while we were loading; fetch the current
+      // language's voices instead of showing the old ones.
+      unawaited(_load());
+      return;
+    }
+    final capped = voices.take(_maxVoices).toList();
     setState(() {
       _availability = availability;
-      _voices = voices.take(_maxVoices).toList();
+      _voices = capped;
+      _loadedLanguage = language;
+      _pendingLanguage = null;
       _loading = false;
     });
+    // A saved voice belongs to a language (and SSIP variant ids may no
+    // longer be offered): drop it when the language changed or the list
+    // no longer contains it, so speaking falls back to the backend
+    // default instead of a stale voice.
+    final savedVoice = settings.linuxTtsVoice;
+    if (savedVoice != null &&
+        capped.isNotEmpty &&
+        !capped.any((voice) => voice.id == savedVoice)) {
+      await settings.setLinuxTtsVoice(null);
+    }
   }
 
   @override
@@ -709,6 +729,12 @@ class _LinuxTtsSettingsState extends ConsumerState<LinuxTtsSettings> {
     // child whose widget instance did not change, so the parent rebuild
     // alone never refreshes it.
     ref.watch(settingsProvider);
+    ref.listen(settingsProvider, (previous, next) {
+      if (settings.ttsLanguage != _loadedLanguage &&
+          settings.ttsLanguage != _pendingLanguage) {
+        unawaited(_load());
+      }
+    });
     final localizations = AppLocalizations.of(context)!;
     final helperStyle = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
@@ -900,8 +926,15 @@ class TTSLanguages extends ConsumerWidget {
   }
 
   Future<void> _setCurrent(String language) async {
+    final previous = settings.ttsLanguage;
     await settings.setTTSLanguage(language);
-    if (!Platform.isLinux) {
+    if (Platform.isLinux) {
+      // Linux voice ids are language-specific; switching language must
+      // clear the saved voice so the new language's default applies.
+      if (previous != language && settings.linuxTtsVoice != null) {
+        await settings.setLinuxTtsVoice(null);
+      }
+    } else {
       await flutterTts.setLanguage(language);
     }
   }

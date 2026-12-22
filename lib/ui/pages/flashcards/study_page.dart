@@ -1,9 +1,9 @@
 import "dart:async";
 
-import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/services/flashcard_scheduler.dart";
 import "package:ciyue/services/flashcard_study_service.dart";
+import "package:ciyue/services/tts.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/word_display/utils.dart";
 import "package:ciyue/ui/pages/flashcards/providers.dart";
@@ -168,8 +168,7 @@ class _FlashcardStudyPageState extends ConsumerState<FlashcardStudyPage> {
         IconButton(
           icon: const Icon(Icons.volume_up),
           onPressed: () {
-            if (ttsDisabledByCommandLine) return;
-            unawaited(flutterTts.speak(word));
+            unawaited(TtsHelper.toggleSpeak(word));
           },
         ),
       ],

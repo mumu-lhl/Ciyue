@@ -40,6 +40,8 @@ linuxTtsSpeakOptions() => (
 abstract class LinuxTtsDriver {
   Future<LinuxTtsAvailability> detect({bool refresh = false});
 
+  Future<List<String>> languages();
+
   Future<List<LinuxVoice>> voices({String? language});
 
   Future<SsipSpeakResult> speak(
@@ -54,6 +56,7 @@ abstract class LinuxTtsDriver {
 
   Future<Uint8List?> synthesizeWav(
     String text, {
+    String? language,
     String? voice,
     double? rate,
     double? pitch,
@@ -68,6 +71,9 @@ class _RealLinuxTtsDriver implements LinuxTtsDriver {
   @override
   Future<LinuxTtsAvailability> detect({bool refresh = false}) =>
       _service.detect(refresh: refresh);
+
+  @override
+  Future<List<String>> languages() => _service.languages();
 
   @override
   Future<List<LinuxVoice>> voices({String? language}) =>
@@ -94,10 +100,17 @@ class _RealLinuxTtsDriver implements LinuxTtsDriver {
   @override
   Future<Uint8List?> synthesizeWav(
     String text, {
+    String? language,
     String? voice,
     double? rate,
     double? pitch,
-  }) => _service.synthesizeWav(text, voice: voice, rate: rate, pitch: pitch);
+  }) => _service.synthesizeWav(
+    text,
+    language: language,
+    voice: voice,
+    rate: rate,
+    pitch: pitch,
+  );
 }
 
 const _realLinuxTtsDriver = _RealLinuxTtsDriver();

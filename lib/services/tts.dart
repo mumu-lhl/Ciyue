@@ -15,6 +15,7 @@ import "package:flutter_tts/flutter_tts.dart";
 /// by [TtsHelper] so learning features speak with the same voice settings
 /// as word pronunciation instead of their own hardcoded ones.
 Future<void> applyTtsSettings(FlutterTts tts) async {
+  if (Platform.isLinux) return;
   if (Platform.isAndroid && settings.ttsEngine != null) {
     await tts.setEngine(settings.ttsEngine!);
   }
@@ -213,6 +214,7 @@ class TtsHelper {
     try {
       wav = await linuxTtsDriver.synthesizeWav(
         clean,
+        language: options.language,
         voice: options.voice,
         rate: options.rate,
         pitch: options.pitch,

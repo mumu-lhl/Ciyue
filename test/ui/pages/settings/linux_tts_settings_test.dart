@@ -31,6 +31,9 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   }
 
   @override
+  Future<List<String>> languages() async => [];
+
+  @override
   Future<List<LinuxVoice>> voices({String? language}) async {
     lastVoicesLanguage = language;
     return voiceList;
@@ -51,6 +54,7 @@ class _FakeLinuxTtsDriver implements LinuxTtsDriver {
   @override
   Future<Uint8List?> synthesizeWav(
     String text, {
+    String? language,
     String? voice,
     double? rate,
     double? pitch,
@@ -142,6 +146,42 @@ void main() {
 
     expect(find.textContaining("No TTS backend was found"), findsOneWidget);
     expect(find.text("Default voice"), findsOneWidget);
+  });
+
+  testWidgets("reloads voices on language change and drops stale voice", (
+    tester,
+  ) async {
+    fake.voiceList = [
+      const LinuxVoice(
+        id: "English_(America)",
+        language: "en-us",
+        variant: "--/M",
+        displayName: "English_(America) (en-us)",
+      ),
+    ];
+    settings.ttsLanguage = "en";
+    settings.linuxTtsVoice = "English_(America)";
+    await pumpSettings(tester);
+    expect(fake.lastVoicesLanguage, "en");
+
+    fake.voiceList = [
+      const LinuxVoice(
+        id: "Chinese_(Mandarin)",
+        language: "cmn",
+        variant: "--/M",
+        displayName: "Chinese_(Mandarin) (cmn)",
+      ),
+    ];
+    settings.ttsLanguage = "cmn";
+    settings.refresh();
+    await tester.pumpAndSettle();
+
+    expect(fake.lastVoicesLanguage, "cmn");
+    expect(settings.linuxTtsVoice, isNull);
+    await tester.tap(find.byType(AppDropdown<String?>));
+    await tester.pumpAndSettle();
+    expect(find.text("Chinese_(Mandarin) (cmn)"), findsOneWidget);
+    expect(find.text("English_(America) (en-us)"), findsNothing);
   });
 
   testWidgets("refresh re-probes detection", (tester) async {
