@@ -999,6 +999,34 @@ void main() {
       expect(dicts.single.searchCalls, 2);
     });
 
+    test(
+      "an old pane cannot repopulate a replacement dictionary cache",
+      () async {
+        var dicts = [
+          FakeDictionarySource(
+            id: 1,
+            entries: {"apple": "old"},
+            searchDelay: const Duration(milliseconds: 30),
+          ),
+        ];
+        final lookup = DictionaryLookup(
+          dictionaries: () => dicts,
+          morphology: FakeMorphology(stemsResult: const []),
+          morphologyEnabled: () => false,
+          lookupMode: () => HunspellLookupMode.fallback,
+        );
+        final pane = lookup.searchSuggestions("app", isCurrent: () => true);
+        dicts = [
+          FakeDictionarySource(id: 1, entries: {"application": "new"}),
+        ];
+        await lookup.searchSuggestions("app");
+        await pane;
+        expect((await lookup.searchSuggestions("app")).dictionarySuggestions, [
+          "application",
+        ]);
+      },
+    );
+
     test("switching the Hunspell word lists invalidates the cache", () async {
       var generation = 0;
       final morphology = FakeMorphology(

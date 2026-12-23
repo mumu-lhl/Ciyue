@@ -60,7 +60,11 @@ if (__CIYUE_TAP__) {
         cursor = cursor[sibling];
         while (cursor.nodeType === 1) {
           if (!inline(cursor)) return text;
-          if (!cursor[child]) break;
+          if (!cursor[child]) {
+            if (getComputedStyle(cursor).visibility !== 'visible' &&
+                cursor.getBoundingClientRect().width > 0) return text;
+            break;
+          }
           cursor = cursor[child];
         }
         if (cursor.nodeType !== 3) continue;

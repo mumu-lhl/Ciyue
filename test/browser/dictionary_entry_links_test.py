@@ -120,6 +120,7 @@ class DictionaryEntryLinksTest(unittest.TestCase):
             ('<b>word</b><span style="visibility:hidden">bad</span>', "word"),
             ('<span style="visibility:hidden"><b style="visibility:visible">run</b></span>ning', "running"),
             ('<span style="visibility:hidden"><i style="visibility:visible">run</i></span><b>ning</b>', "running"),
+            ('run<span style="visibility:hidden;padding-left:40px"></span><b>ning</b>', "ning"),
             ("one<br><b>two</b><br>three", "two"),
         ]:
             self.page.evaluate("html => document.body.innerHTML = html", html)

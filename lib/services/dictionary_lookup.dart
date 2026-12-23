@@ -443,12 +443,15 @@ class DictionaryLookup {
   }
 
   void _cachePrefixResult(
+    String fingerprint,
     int limit,
     String query,
     List<String> prefixResults,
     List<String> dictionarySuggestions,
     List<String> spellingSuggestions,
   ) {
+    // An independent pane may still be finishing a previous dictionary set.
+    if (fingerprint != _prefixCacheFingerprint) return;
     final cache = _prefixCache.putIfAbsent(limit, () => {});
     if (cache.length >= _maxPrefixCacheEntries) {
       cache.remove(cache.keys.first);
@@ -564,6 +567,7 @@ class DictionaryLookup {
 
     if (!morphologyEnabled()) {
       _cachePrefixResult(
+        fingerprint,
         limit,
         query,
         prefixSnapshot,
@@ -642,6 +646,7 @@ class DictionaryLookup {
       spellingSuggestions: spellingSuggestions.toList(growable: false),
     );
     _cachePrefixResult(
+      fingerprint,
       limit,
       query,
       prefixSnapshot,
