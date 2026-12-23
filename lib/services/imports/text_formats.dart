@@ -6,7 +6,7 @@ String _link(String key) =>
 String _markup(String text, String key) {
   final out = StringBuffer();
   final tags = RegExp(
-    r"\\(.)|<<([^>]+)>>|\[ref\](.*?)\[/ref\]|\[(/?)([a-z*'!0-9]+)(?: ([^\]]+))?\]|~",
+    r"\\(.)|<<([^>]+)>>|\[ref\](.*?)\[/ref\]|\[s\](.*?)\[/s\]|\[(/?)([a-z*'!0-9]+)(?: ([^\]]+))?\]|~",
     caseSensitive: false,
   );
   var pos = 0;
@@ -25,14 +25,36 @@ String _markup(String text, String key) {
       out.write(_html(key));
       continue;
     }
-    final tag = m[5]!.toLowerCase();
-    final end = m[4] == "/";
+    if (m[4] != null) {
+      final file = m[4]!.trim().replaceAll("\\", "/");
+      final parts = file.split("/");
+      if (parts.any((part) => part.isEmpty || part == "." || part == "..") ||
+          file.contains(":")) {
+        out.write(_html(file));
+        continue;
+      }
+      final src = parts.map(Uri.encodeComponent).join("/");
+      final label = const HtmlEscape().convert(file);
+      switch (p.extension(file).toLowerCase()) {
+        case ".png" || ".jpg" || ".jpeg" || ".gif" || ".webp" || ".bmp":
+          out.write('<img src="res/$src" alt="$label">');
+        case ".mp3" || ".wav" || ".ogg" || ".opus" || ".m4a":
+          out.write(
+            '<audio controls preload="none" src="res/$src">$label</audio>',
+          );
+        default:
+          out.write(_html(file));
+      }
+      continue;
+    }
+    final tag = m[6]!.toLowerCase();
+    final end = m[5] == "/";
     if (const {"b", "i", "u", "sub", "sup"}.contains(tag)) {
-      out.write("<${m[4]}$tag>");
+      out.write("<${m[5]}$tag>");
     } else if (tag == "s") {
       out.write(end ? "</span>" : '<span class="dsl-resource">');
     } else if (tag == "c") {
-      final color = m[6] ?? "green";
+      final color = m[7] ?? "green";
       out.write(
         end
             ? "</span>"

@@ -41,6 +41,38 @@ void main() {
       );
     }
   });
+  test(
+    "DSL resources stay in the ZIP and unsafe paths never become URLs",
+    () async {
+      final path = file(
+        "example.dsl.dz",
+        gzip.encode(
+          utf8.encode(
+            "term\n [s]fig 1.png[/s] [s]a.ogg[/s] [s]../private.jpg[/s]",
+          ),
+        ),
+      );
+      final zip = Archive()..addFile(ArchiveFile.bytes("fig 1.png", [1, 2, 3]));
+      final bytes = ZipEncoder().encodeBytes(zip);
+      final side = file("example.dsl.files.zip", bytes);
+      final html = await read([path, side], "term");
+      expect(html, contains('src="res/fig%201.png"'));
+      expect(html, contains('src="res/a.ogg"'));
+      expect(html, isNot(contains('src="res/..')));
+      final ifo = importDictionaryCopy([path], temp.path);
+      expect(
+        File(ifo.replaceFirst(".ifo", ".res.zip")).readAsBytesSync(),
+        bytes,
+      );
+      expect(
+        () => importDictionaryCopy([
+          path,
+          file("another.dsl.files.zip", bytes),
+        ], temp.path),
+        throwsFormatException,
+      );
+    },
+  );
   test("DSL nested articles keep their own lookup keys", () async {
     final path = file(
       "phrases.dsl",

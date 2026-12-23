@@ -56,7 +56,10 @@ String importDictionaryCopy(
 }) {
   final files = paths
       .where(
-        (s) => !RegExp(r"\.dict(\.dz)?$", caseSensitive: false).hasMatch(s),
+        (s) => !RegExp(
+          r"(\.dict(\.dz)?|\.dsl\.files\.zip)$",
+          caseSensitive: false,
+        ).hasMatch(s),
       )
       .toList();
   if (files.length != 1 || paths.length > 2) {
@@ -67,7 +70,7 @@ String importDictionaryCopy(
       .basename(path)
       .replaceFirst(RegExp(r"\.dz$", caseSensitive: false), "");
   final ext = p.extension(name).toLowerCase();
-  if (paths.length == 2 && ext != ".index") {
+  if (paths.length == 2 && ext != ".index" && ext != ".dsl") {
     throw const FormatException("Unexpected companion file");
   }
   final dict = _Book(p.basenameWithoutExtension(name));
@@ -85,6 +88,20 @@ String importDictionaryCopy(
   final data = _read(path, selection);
   switch (ext) {
     case ".dsl":
+      final companion =
+          "${path.replaceFirst(RegExp(r"\.dz$", caseSensitive: false), "")}.files.zip";
+      final chosen = paths.where((item) => item != path).firstOrNull;
+      if (chosen != null &&
+          p.basename(chosen).toLowerCase() !=
+              p.basename(companion).toLowerCase()) {
+        throw const FormatException("DSL resource file mismatch");
+      }
+      if (chosen != null ||
+          (selection == null && File(companion).existsSync())) {
+        final resources = _read(chosen ?? companion, selection);
+        ZipDecoder().decodeBytes(resources, throwOnError: true);
+        dict.resources = resources;
+      }
       _dsl(decodeDictionaryText(data), dict);
     case ".gls":
       _gls(decodeDictionaryText(data), dict);
@@ -117,6 +134,7 @@ String importDictionaryCopy(
 class _Book {
   _Book(this.title);
   String title;
+  Uint8List? resources;
   final entries = <String, List<String>>{};
   int size = 0;
   void add(String key, String body) {
@@ -175,7 +193,10 @@ class _Book {
       final info =
           "StarDict's dict ifo file\nversion=2.4.2\nwordcount=${keys.length}\nidxfilesize=${bytes.length}\nbookname=${title.replaceAll(RegExp(r"[\r\n\x00]"), " ")}\nsametypesequence=h\n";
       File("$base.ifo").writeAsStringSync(info);
+      final archive = resources;
+      if (archive != null) File("$base.res.zip").writeAsBytesSync(archive);
       final digest = sha256.convert([
+        if (archive != null) ...sha256.convert(archive).bytes,
         ...utf8.encode(info),
         ...sha256.convert(bytes).bytes,
         ...sha256.convert(File("$base.dict").readAsBytesSync()).bytes,

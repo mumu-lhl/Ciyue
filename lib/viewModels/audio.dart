@@ -97,8 +97,9 @@ final _lingvoReaders = <String, (DateTime, int, LingvoPack)>{};
 Future<LingvoPack> lingvoReaderFor(String path) async {
   final stat = await File(path).stat();
   final cached = _lingvoReaders[path];
-  if (cached != null && cached.$1 == stat.modified && cached.$2 == stat.size)
+  if (cached != null && cached.$1 == stat.modified && cached.$2 == stat.size) {
     return cached.$3;
+  }
   final pack = await Isolate.run(() => LingvoPack.open(path));
   _lingvoReaders[path] = (stat.modified, stat.size, pack);
   return pack;

@@ -66,8 +66,9 @@ class LingvoPack {
         r.expect(b);
       }
       final count = r.word();
-      if (count == 0 || count > 1000000 || count * 9 > file.lengthSync())
+      if (count == 0 || count > 1000000 || count * 9 > file.lengthSync()) {
         throw const FormatException("Invalid Lingvo recording count");
+      }
       final index = <String, (int, int)>{};
       for (var i = 0; i < count; i++) {
         final units = <int>[];
@@ -78,8 +79,9 @@ class LingvoPack {
             r.expect(0);
             break;
           }
-          if (ch == 0 || units.length >= 4096 || r.offset > 67108864)
+          if (ch == 0 || units.length >= 4096 || r.offset > 67108864) {
             throw const FormatException("Invalid recording name");
+          }
           units.add(ch);
         }
         final marker = r.byte();
@@ -97,8 +99,9 @@ class LingvoPack {
             .replaceFirst(RegExp(r"\.[^.]+$"), "")
             .trim()
             .toLowerCase();
-        if (name.isNotEmpty && frames > 0 && frames <= 2000000)
+        if (name.isNotEmpty && frames > 0 && frames <= 2000000) {
           index.putIfAbsent(name, () => (start, frames));
+        }
       }
       final offset = r.offset;
       for (final b in [79, 103, 103, 83]) {

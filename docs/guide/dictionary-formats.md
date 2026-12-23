@@ -35,7 +35,7 @@ Import again after editing the source. Identical conversions reuse the same
 files. Removing a registration leaves the snapshot on disk.
 Only import trusted dictionaries, since HTML articles can include active content.
 The converter runs in memory. Desktop ZIP files are opened on demand. The decoded bank set, other input
-files and decompressed text are limited to 128 MiB each. External resource packs, split SLOB volumes, legacy
+files and decompressed text are limited to 128 MiB each. Other external resource packs, split SLOB volumes, legacy
 code pages and custom presentation tags are not reproduced.
 
 ### Import details
@@ -43,7 +43,7 @@ code pages and custom presentation tags are not reproduced.
 Yomitan banks are processed in numerical order. Jitendex sense groups are
 numbered individually. Forms stay outside the numbering, example keywords
 are highlighted, and local query links open the corresponding headword.
-The converter also handles DSL subentries and right-to-left GLS targets.
+The converter also handles DSL subentries and right-to-left GLS targets. As in [SilverDict](https://github.com/AlanHuang99/SilverDict), DSL images and recordings can come from a matching `name.dsl.files.zip`. Keep it beside `name.dsl` or `name.dsl.dz` on desktop, or select both together on Android. Ciyue retains the archive as a private resource ZIP without extracting its members.
 
 Implementation references for interoperability and test cases include
 [JapanColorado/jidoujisho](https://github.com/JapanColorado/jidoujisho),
