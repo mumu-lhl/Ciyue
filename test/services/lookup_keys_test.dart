@@ -3,6 +3,10 @@ import "package:flutter_test/flutter_test.dart";
 
 void main() {
   group("widthVariants", () {
+    test("wildcard operators retain their meaning across widths", () {
+      expect(widthVariants("Ｔ*?", wildcard: true), ["Ｔ*?", "T*?"]);
+      expect(widthVariants("T＊？", wildcard: true), ["T＊？", "Ｔ＊？"]);
+    });
     test("ASCII full-width <-> half-width, both directions", () {
       expect(widthVariants("NHK"), containsAll(["NHK", "ＮＨＫ"]));
       expect(widthVariants("ＮＨＫ"), containsAll(["ＮＨＫ", "NHK"]));
@@ -82,6 +86,22 @@ void main() {
         lookupVariants("Nahida"),
         containsAll(["Nahida", "nahida", "NAHIDA"]),
       );
+    });
+  });
+
+  group("sqlLikeVariants", () {
+    test("non-ASCII cased letters get case spellings", () {
+      expect(sqlLikeVariants("тест"), containsAll(["тест", "Тест", "ТЕСТ"]));
+      expect(
+        sqlLikeVariants("école"),
+        containsAll(["école", "École", "ÉCOLE"]),
+      );
+      expect(sqlLikeVariants("т*", wildcard: true), containsAll(["т*", "Т*"]));
+    });
+
+    test("ASCII and caseless queries keep only width variants", () {
+      expect(sqlLikeVariants("test"), ["test", "ｔｅｓｔ"]);
+      expect(sqlLikeVariants("کتاب"), ["کتاب"]);
     });
   });
 

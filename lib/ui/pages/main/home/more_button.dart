@@ -11,6 +11,7 @@ class MoreButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    ref.watch(settingsProvider.select((s) => s.tapToLookup));
     ref.watch(homeModelProvider.select((m) => m.state));
 
     return Padding(
@@ -31,9 +32,16 @@ class MoreButton extends ConsumerWidget {
             settings.autoFocusSearch = !settings.autoFocusSearch;
             await prefs.setBool("autoFocusSearch", settings.autoFocusSearch);
             ref.read(homeModelProvider).update();
+          } else if (value == "tapToLookup") {
+            await settings.setTapToLookup(!settings.tapToLookup);
           }
         },
         itemBuilder: (context) => [
+          CheckedPopupMenuItem<String>(
+            value: "tapToLookup",
+            checked: settings.tapToLookup,
+            child: Text(l10n.tapToLookup),
+          ),
           PopupMenuItem<String>(
             value: "autoRemoveSearchWord",
             child: Row(

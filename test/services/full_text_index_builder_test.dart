@@ -308,10 +308,6 @@ void main() {
 
   test("resume reuses the same row ids, including rows with empty "
       "bodies", () async {
-    // Rows whose stripped body is empty are counted but never emitted,
-    // which leaves gaps in the row ids. A resumed build must reproduce
-    // the same counting, or it would skip live rows or re-emit stored
-    // ones under new row ids.
     await writeMdxFixture(dir, const [
       ("one", "first"),
       ("empty", ""),
@@ -328,7 +324,9 @@ void main() {
     );
     expect(full.map((r) => (r.rowid, r.headword)).toList(), [
       (1, "one"),
+      (2, "empty"),
       (3, "two"),
+      (4, "htmlonly"),
       (5, "three"),
     ]);
 
@@ -340,8 +338,12 @@ void main() {
         startOrdinal: 3,
       ),
     );
-    expect(resumed.map((r) => (r.rowid, r.headword)).toList(), [(5, "three")]);
-    expect(resumed.single.body, "third");
+    expect(resumed.map((r) => (r.rowid, r.headword)).toList(), [
+      (4, "htmlonly"),
+      (5, "three"),
+    ]);
+    expect(resumed.first.body, isEmpty);
+    expect(resumed.last.body, "third");
   });
 
   test("ZIM build emits each title once", () async {

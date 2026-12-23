@@ -86,6 +86,7 @@
                 <action android:name="colordict.intent.action.SEARCH" />
                 <action android:name="goldendict.intent.action.SEARCH" />
                 <action android:name="android.intent.action.SEARCH_LONG_PRESS" />
+                <action android:name="android.intent.action.SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

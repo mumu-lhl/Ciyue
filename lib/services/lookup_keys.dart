@@ -146,8 +146,8 @@ List<String> kanaVariants(String word) {
 /// Half-width katakana with a voiced/semi-voiced mark (`ﾊﾞ`) is a *2-codepoint
 /// to 1-codepoint* fold — not a bijection — so it stays out of this list and is
 /// left to the `ICONV` table of `hunspell_ja_JP` instead.
-List<String> widthVariants(String word) {
-  final mapped = _mapWidth(word);
+List<String> widthVariants(String word, {bool wildcard = false}) {
+  final mapped = _mapWidth(word, wildcard: wildcard);
   if (mapped == word) return [word];
   return [word, mapped];
 }
@@ -155,9 +155,13 @@ List<String> widthVariants(String word) {
 /// Swaps each rune of [value] between its full-width and half-width form for
 /// the 1:1 ranges handled by [widthVariants], leaving everything else
 /// untouched.
-String _mapWidth(String value) {
+String _mapWidth(String value, {bool wildcard = false}) {
   return String.fromCharCodes(
     value.runes.map((rune) {
+      // Keep ASCII operators active and full-width punctuation literal.
+      if (wildcard && const {0x2a, 0x3f, 0xff0a, 0xff1f}.contains(rune)) {
+        return rune;
+      }
       if (rune >= 0xFF01 && rune <= 0xFF5E) return rune - 0xFEE0;
       if (rune >= 0x21 && rune <= 0x7E) return rune + 0xFEE0;
       // Space and half-width CJK marks / corner brackets <-> their
@@ -193,6 +197,34 @@ String _mapWidth(String value) {
       return rune;
     }),
   );
+}
+
+/// Spellings to try for the SQL LIKE-backed modes (fuzzy and wildcard).
+///
+/// SQLite's LIKE and NOCASE collation fold ASCII case only, so a query like
+/// `тест` or `école` never reaches `Тест` / `École` on its own. A query with a
+/// non-ASCII cased letter therefore crosses [widthVariants] with
+/// [caseVariants]; ASCII-only queries keep the width variants, where LIKE
+/// already folds case, and caseless scripts add no work.
+List<String> sqlLikeVariants(String word, {bool wildcard = false}) {
+  final widths = widthVariants(word, wildcard: wildcard);
+  final hasNonAsciiCase = word.runes.any((rune) {
+    if (rune <= 0x7F) return false;
+    final char = String.fromCharCode(rune);
+    return char.toLowerCase() != char || char.toUpperCase() != char;
+  });
+  if (!hasNonAsciiCase) return widths;
+  final variants = <String>[];
+  void add(String value) {
+    if (value.isNotEmpty && !variants.contains(value)) variants.add(value);
+  }
+
+  for (final width in widths) {
+    for (final cased in caseVariants(width)) {
+      add(cased);
+    }
+  }
+  return variants;
 }
 
 /// Apostrophes that may sit at the edge of a word and must not be trimmed.

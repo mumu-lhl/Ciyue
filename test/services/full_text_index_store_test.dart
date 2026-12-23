@@ -32,6 +32,72 @@ void main() {
     await store.close();
   });
 
+  test("wildcards only match headwords and escape SQL patterns", () async {
+    await store.ensureDictionary(1, "fp1");
+    await store.insertBatch(1, const [
+      FullTextIndexRow(rowid: 1, headword: "Test", body: "تیر"),
+      FullTextIndexRow(rowid: 2, headword: "تار", body: ""),
+      FullTextIndexRow(rowid: 3, headword: "100%_!", body: ""),
+    ], 3);
+    await store.markComplete(1, 3);
+    for (final (pattern, expected) in const [
+      ("t*t", "Test"),
+      ("ت?ر", "تار"),
+      ("100%_!", "100%_!"),
+    ]) {
+      expect(
+        (await store.searchWildcardOne(1, pattern)).single.headword,
+        expected,
+      );
+    }
+    expect(await store.searchWildcardOne(1, "100___"), isEmpty);
+    expect(await store.searchWildcardOne(1, "*", limit: 1), hasLength(1));
+  });
+
+  test(
+    "fuzzy lookup handles a single edit and ranks exact matches first",
+    () async {
+      await store.ensureDictionary(1, "fp1");
+      const words = ["cat", "coat", "at", "cut", "cta", "dog"];
+      await store.insertBatch(1, [
+        for (var i = 0; i < words.length; i++)
+          FullTextIndexRow(rowid: i + 1, headword: words[i], body: ""),
+      ], words.length);
+      await store.markComplete(1, words.length);
+      final hits = await store.searchFuzzyOne(1, "cat");
+      expect(hits.first.headword, "cat");
+      expect(hits.map((h) => h.headword), unorderedEquals(words.take(5)));
+      expect(await store.searchFuzzyOne(1, ""), isEmpty);
+    },
+  );
+
+  test(
+    "fuzzy prefilter preserves Unicode swaps and literal punctuation",
+    () async {
+      await store.ensureDictionary(1, "fp1");
+      const words = ["A😃ب%_", "aب😃%_", "a😃%ب_", "A😃بXY", "ab"];
+      await store.insertBatch(1, [
+        for (var i = 0; i < words.length; i++)
+          FullTextIndexRow(rowid: i + 1, headword: words[i], body: ""),
+      ], words.length);
+      await store.markComplete(1, words.length);
+      final hits = await store.searchFuzzyOne(1, "a😃ب%_");
+      expect(hits.map((h) => h.headword), unorderedEquals(words.take(3)));
+      expect((await store.searchFuzzyOne(1, "ba")).single.headword, "ab");
+    },
+  );
+
+  test("fuzzy query length limit counts code points", () async {
+    await store.ensureDictionary(1, "fp1");
+    final word = "😀" * 48;
+    await store.insertBatch(1, [
+      FullTextIndexRow(rowid: 1, headword: word, body: ""),
+    ], 1);
+    await store.markComplete(1, 1);
+    expect((await store.searchFuzzyOne(1, word)).single.headword, word);
+    expect(await store.searchFuzzyOne(1, "$word😀"), isEmpty);
+  });
+
   test("indexes and finds English and Chinese content", () async {
     expect(await store.ensureDictionary(1, "fp1"), isTrue);
     await store.insertBatch(1, const [

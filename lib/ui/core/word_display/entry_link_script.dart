@@ -17,6 +17,119 @@ const String _dictionaryEntryLinkScriptBody = r"""
 // rewrites the value of this declaration; the default keeps the script valid
 // when it is injected without the flag, which is what the browser regression
 // test does when it extracts this body verbatim.
+var __CIYUE_TAP__ = false;
+if (__CIYUE_TAP__) {
+  document.addEventListener('click', function (e) {
+    if (!e.isTrusted || e.defaultPrevented || e.button !== 0 || e.detail !== 1 ||
+        e.ctrlKey || e.altKey || e.metaKey || e.shiftKey ||
+        e.target.closest('a,button,input,textarea,select,label,summary,audio,video,[onclick],[role=button],[contenteditable]') ||
+        !window.getSelection().isCollapsed) return;
+    const x = e.clientX, y = e.clientY;
+    const pos = document.caretPositionFromPoint
+      ? document.caretPositionFromPoint(x, y)
+      : document.caretRangeFromPoint && document.caretRangeFromPoint(x, y);
+    if (!pos) return;
+    const node = pos.offsetNode || pos.startContainer;
+    if (!node || node.nodeType !== 3 || !e.target.contains(node)) return;
+    const offset = pos.offsetNode ? pos.offset : pos.startOffset;
+    // Compile lazily so older WebViews can still handle ordinary links.
+    let words;
+    try {
+      words = new RegExp(String.raw`[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c]*(?:['’-][\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c]*)*`, 'gu');
+    } catch (_) {
+      return;
+    }
+    // Caret offsets and RegExp indices both count UTF-16 units. Gather
+    // enough context to reject overlong words without scanning the page.
+    function adjacent(backward) {
+      const sibling = backward ? 'previousSibling' : 'nextSibling';
+      const child = backward ? 'lastChild' : 'firstChild';
+      function inline(el) {
+        const style = getComputedStyle(el);
+        return style.opacity !== '0' &&
+          style.contentVisibility !== 'hidden' &&
+          !el.matches('br,img,hr,a,button,input,textarea,select,[contenteditable]') &&
+          ['inline', 'contents'].includes(style.display);
+      }
+      function edgeRect(fragment, first) {
+        const range = document.createRange();
+        range.selectNodeContents(fragment);
+        const rects = range.getClientRects();
+        return rects[first ? 0 : rects.length - 1];
+      }
+      function lineHeight(fragment, rect) {
+        const height = parseFloat(getComputedStyle(fragment.parentElement).lineHeight);
+        return Math.max(height || 0, rect.height);
+      }
+      let previous = node, checkGap = false;
+      let cursor = node, text = '';
+      while (text.length < 257) {
+        while (!cursor[sibling]) {
+          cursor = cursor.parentElement;
+          if (!cursor || !inline(cursor)) return text;
+        }
+        cursor = cursor[sibling];
+        while (cursor.nodeType === 1) {
+          if (!inline(cursor)) return text;
+          if (!cursor[child]) {
+            if (getComputedStyle(cursor).visibility !== 'visible') checkGap = true;
+            break;
+          }
+          cursor = cursor[child];
+        }
+        if (cursor.nodeType !== 3) continue;
+        // A visible descendant can override an ancestor's visibility.
+        if (getComputedStyle(cursor.parentElement).visibility !== 'visible') break;
+        if (!cursor.length) continue;
+        if (checkGap) {
+          // Negative margins can cancel padding. Measure the visible text
+          // edges in either direction, without splitting a soft line wrap.
+          const a = edgeRect(previous, backward);
+          const b = edgeRect(cursor, !backward);
+          if (a && b) {
+            const sameLine = a.bottom > b.top && b.bottom > a.top;
+            if (sameLine) {
+              if (Math.max(a.left - b.right, b.left - a.right) > 0.5) break;
+            } else {
+              // Allow one line of advance plus rounding and baseline variation.
+              const advance = Math.max(lineHeight(previous, a), lineHeight(cursor, b));
+              const distance = Math.abs((a.top + a.bottom) - (b.top + b.bottom)) / 2;
+              if (distance > advance * 1.25 + 1) break;
+            }
+          }
+          checkGap = false;
+        }
+        previous = cursor;
+        const data = cursor.data;
+        const size = 257 - text.length;
+        text = backward ? data.slice(-size) + text : text + data.slice(0, size);
+        if (/\s/.test(data)) break;
+      }
+      return text;
+    }
+    const before = adjacent(true);
+    const text = before + node.data + adjacent(false);
+    const position = before.length + offset;
+    let match;
+    while ((match = words.exec(text))) {
+      if (match.index > position) break;
+      if (words.lastIndex < position || match[0].length > 256) continue;
+      const range = document.createRange();
+      const start = Math.max(0, match.index - before.length);
+      const end = Math.min(node.length, words.lastIndex - before.length);
+      if (start >= end) continue;
+      range.setStart(node, start);
+      range.setEnd(node, end);
+      for (const rect of range.getClientRects()) {
+        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
+        if (__CIYUE_BRIDGE__) _openEntry(match[0], '');
+        else window.location.href = _targetHref({word: match[0]});
+        return;
+      }
+    }
+  });
+}
+
 var __CIYUE_BRIDGE__ = false;
 var __CIYUE_ROUTE_LOCAL_ANCHORS__ = false;
 
@@ -350,10 +463,15 @@ document.addEventListener('mousedown', function (event) {
 /// The flags are declared inside the script body so it remains valid
 /// JavaScript when extracted for browser tests.
 String dictionaryEntryLinkScript({
+  bool tapToLookup = false,
   bool useBridge = false,
   bool routeLocalAnchors = false,
 }) {
   return _dictionaryEntryLinkScriptBody
+      .replaceFirst(
+        "var __CIYUE_TAP__ = false;",
+        "var __CIYUE_TAP__ = $tapToLookup;",
+      )
       .replaceFirst(
         "var __CIYUE_BRIDGE__ = false;",
         "var __CIYUE_BRIDGE__ = $useBridge;",

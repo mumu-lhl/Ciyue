@@ -999,6 +999,34 @@ void main() {
       expect(dicts.single.searchCalls, 2);
     });
 
+    test(
+      "an old pane cannot repopulate a replacement dictionary cache",
+      () async {
+        var dicts = [
+          FakeDictionarySource(
+            id: 1,
+            entries: {"apple": "old"},
+            searchDelay: const Duration(milliseconds: 30),
+          ),
+        ];
+        final lookup = DictionaryLookup(
+          dictionaries: () => dicts,
+          morphology: FakeMorphology(stemsResult: const []),
+          morphologyEnabled: () => false,
+          lookupMode: () => HunspellLookupMode.fallback,
+        );
+        final pane = lookup.searchSuggestions("app", isCurrent: () => true);
+        dicts = [
+          FakeDictionarySource(id: 1, entries: {"application": "new"}),
+        ];
+        await lookup.searchSuggestions("app");
+        await pane;
+        expect((await lookup.searchSuggestions("app")).dictionarySuggestions, [
+          "application",
+        ]);
+      },
+    );
+
     test("switching the Hunspell word lists invalidates the cache", () async {
       var generation = 0;
       final morphology = FakeMorphology(
@@ -1081,6 +1109,35 @@ void main() {
         expect(stopwatch.elapsedMilliseconds, lessThan(900));
       },
     );
+
+    test("pane and overlay both finish prefix morphology", () async {
+      final morphology = FakeMorphology(stemsResult: ["rim"]);
+      final lookup = makeLookup(
+        dictionary: FakeDictionarySource(
+          id: 1,
+          entries: {"rims": "rims"},
+          searchDelay: const Duration(milliseconds: 20),
+        ),
+        others: [
+          FakeDictionarySource(
+            id: 2,
+            entries: {"rim": "rim"},
+            searchDelay: const Duration(milliseconds: 20),
+          ),
+        ],
+        morphology: morphology,
+        enabled: true,
+        mode: HunspellLookupMode.supplement,
+      );
+
+      final results = await Future.wait([
+        lookup.searchSuggestions("rims", isCurrent: () => true, limit: 200),
+        lookup.searchSuggestions("rims"),
+      ]);
+      for (final result in results) {
+        expect(result.dictionarySuggestions, ["rims", "rim"]);
+      }
+    });
 
     test("a superseded keystroke stops before the Hunspell stages", () async {
       final morphology = FakeMorphology(stemsResult: ["rim"]);
@@ -1187,6 +1244,103 @@ void main() {
       FullTextIndexRow(rowid: 9, headword: "行動", body: "行動すること"),
       FullTextIndexRow(rowid: 10, headword: "動詞", body: "品詞の一つ"),
     ];
+
+    test("fuzzy suggestions rank exact matches across widths first", () async {
+      final service = await makeFtsService(const [
+        FullTextIndexRow(rowid: 1, headword: "ｃｕｔ", body: ""),
+        FullTextIndexRow(rowid: 2, headword: "cat", body: ""),
+      ]);
+      final lookup = makeLookup(
+        dictionary: FakeDictionarySource(id: 1, entries: const {}),
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      final result = await lookup.searchSuggestions(
+        "ｃａｔ",
+        mode: SearchMode.fuzzy,
+        fullText: service,
+      );
+      expect(result.dictionarySuggestions, ["cat", "ｃｕｔ"]);
+    });
+
+    test("fuzzy and wildcard reach non-ASCII case spellings", () async {
+      final service = await makeFtsService(const [
+        FullTextIndexRow(rowid: 1, headword: "Тест", body: ""),
+        FullTextIndexRow(rowid: 2, headword: "École", body: ""),
+      ]);
+      final lookup = makeLookup(
+        dictionary: FakeDictionarySource(id: 1, entries: const {}),
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      for (final (mode, query, expected) in const [
+        (SearchMode.fuzzy, "тест", "Тест"),
+        (SearchMode.fuzzy, "école", "École"),
+        (SearchMode.wildcard, "те*", "Тест"),
+        (SearchMode.wildcard, "éco*", "École"),
+      ]) {
+        final result = await lookup.searchSuggestions(
+          query,
+          mode: mode,
+          fullText: service,
+        );
+        expect(result.dictionarySuggestions, contains(expected));
+      }
+    });
+
+    test("pane and overlay complete independent width searches", () async {
+      final service = await makeFtsService(const [
+        FullTextIndexRow(rowid: 1, headword: "Test", body: ""),
+        FullTextIndexRow(rowid: 2, headword: "Word", body: ""),
+      ]);
+      final lookup = makeLookup(
+        dictionary: FakeDictionarySource(id: 1, entries: const {}),
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      for (final paneFirst in [true, false]) {
+        final results = await Future.wait([
+          for (final pane in [paneFirst, !paneFirst])
+            lookup.searchSuggestions(
+              pane ? "Ｔｅｓｔ" : "Ｗｏｒｄ",
+              mode: SearchMode.fuzzy,
+              fullText: service,
+              browseOrder: pane,
+              isCurrent: pane ? () => true : null,
+            ),
+        ]);
+        expect(results.first.dictionarySuggestions, [
+          paneFirst ? "Test" : "Word",
+        ]);
+        expect(results.last.dictionarySuggestions, [
+          paneFirst ? "Word" : "Test",
+        ]);
+      }
+    });
+
+    test("a stale width variant cannot cancel a newer search", () async {
+      final service = await makeFtsService(const [
+        FullTextIndexRow(rowid: 1, headword: "Test", body: ""),
+      ]);
+      final lookup = makeLookup(
+        dictionary: FakeDictionarySource(id: 1, entries: const {}),
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      for (final mode in [SearchMode.fuzzy, SearchMode.wildcard]) {
+        final results = await Future.wait([
+          lookup.searchSuggestions("Te", mode: mode, fullText: service),
+          lookup.searchSuggestions("Test", mode: mode, fullText: service),
+        ]);
+        expect(results.last.dictionarySuggestions, contains("Test"));
+      }
+      final result = await lookup.searchSuggestions(
+        "Ｔ*",
+        mode: SearchMode.wildcard,
+        fullText: service,
+      );
+      expect(result.dictionarySuggestions, contains("Test"));
+    });
 
     test("suffix mode returns headwords ending with the query", () async {
       final service = await makeFtsService(ftsRows);

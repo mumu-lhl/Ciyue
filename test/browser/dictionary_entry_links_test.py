@@ -81,6 +81,82 @@ class DictionaryEntryLinksTest(unittest.TestCase):
         self.targets = []
         self.cdp.on("Page.frameRequestedNavigation", lambda e: self.targets.append(e["url"]))
 
+    def test_persian_tap_is_opt_in_and_ignores_buttons(self):
+        for enabled in (False, True):
+            self.page.close()
+            source = script(use_bridge=True)
+            if enabled:
+                source = source.replace("var __CIYUE_TAP__ = false;", "var __CIYUE_TAP__ = true;")
+            self._open_page(BRIDGE_STUB + source)
+            self.page.evaluate("document.body.innerHTML = '<button>واژه</button><span>می‌رَوَم</span>'")
+            self.page.locator("button").click()
+            self.page.locator("span").click()
+            calls = self.page.evaluate("window.__ciyueCalls")
+            self.assertEqual(len(calls), int(enabled))
+            if enabled:
+                self.assertEqual(calls[0][0], "openEntry")
+                self.assertEqual(json.loads(calls[0][1])["word"], "می‌رَوَم")
+
+    def test_persian_tap_without_bridge_navigates_to_whole_word(self):
+        self.page.close()
+        source = script(use_bridge=False).replace(
+            "var __CIYUE_TAP__ = false;", "var __CIYUE_TAP__ = true;")
+        self._open_page(BRIDGE_STUB + source)
+        self.page.evaluate("document.body.innerHTML = '<span>می‌<b>رَ</b>وَم</span>'")
+        self.page.locator("b").click()
+        self.assertEqual([self.word_of(url) for url in self.targets], ["می‌رَوَم"])
+        self.assertEqual(self.page.evaluate("window.__ciyueCalls"), [])
+
+    def test_tap_joins_inline_fragments_only(self):
+        self.page.close()
+        source = script(use_bridge=True).replace(
+            "var __CIYUE_TAP__ = false;", "var __CIYUE_TAP__ = true;")
+        self._open_page(BRIDGE_STUB + source)
+        for html, expected in [
+            ("<div>other</div><span>run<b>ning</b></span><div>next</div>", "running"),
+            ("<span><b>run</b><i>ning</i></span>", "running"),
+            ("می‌<b>رَ</b>وَم", "می‌رَوَم"),
+            ('<span style="visibility:hidden">bad</span><b>word</b>', "word"),
+            ('<b>word</b><span style="visibility:hidden">bad</span>', "word"),
+            ('<span style="visibility:hidden"><b style="visibility:visible">run</b></span>ning', "running"),
+            ('<span style="visibility:hidden"><i style="visibility:visible">run</i></span><b>ning</b>', "running"),
+            ('run<span style="visibility:hidden;padding-left:40px"></span><b>ning</b>', "ning"),
+            ('run<span style="visibility:hidden;padding-left:40px;margin-left:-40px"></span><b>ning</b>', "running"),
+            ('<b>run</b><span style="visibility:hidden;padding-left:40px"></span>ning', "run"),
+            ("one<br><b>two</b><br>three", "two"),
+        ]:
+            self.page.evaluate("html => document.body.innerHTML = html", html)
+            self.page.locator("b").click()
+            calls = self.page.evaluate("window.__ciyueCalls.splice(0)")
+            self.assertEqual([json.loads(call[1])["word"] for call in calls], [expected])
+
+    def check_spacer_layout(self, markup, expected):
+        self.page.close()
+        source = script(use_bridge=True).replace(
+            "var __CIYUE_TAP__ = false;", "var __CIYUE_TAP__ = true;")
+        self._open_page(BRIDGE_STUB + source)
+        self.page.evaluate("html => document.body.innerHTML = html", markup)
+        first = self.page.locator("i").bounding_box()
+        last = self.page.locator("b").bounding_box()
+        self.assertGreater(last["y"], first["y"])
+        self.page.locator("b").click()
+        calls = self.page.evaluate("window.__ciyueCalls")
+        self.assertEqual([json.loads(call[1])["word"] for call in calls], [expected])
+
+    def test_displaced_suffix_after_hidden_spacer(self):
+        self.check_spacer_layout(
+            '<i>run</i><span style="visibility:hidden;padding-left:40px"></span>'
+            '<b style="position:relative;top:40px">ning</b>', "ning")
+
+    def test_soft_wrapped_suffix_after_hidden_spacer(self):
+        for style in ("", "transform:translateY(0)", "translate:0 0",
+                      "position:relative;top:1px"):
+            with self.subTest(style=style):
+                self.check_spacer_layout(
+                    '<div style="font:16px monospace;width:3ch;word-break:break-all">'
+                    '<i>run</i><span style="visibility:hidden"></span>'
+                    f'<b style="font-size:10px;{style}">ning</b></div>', "running")
+
     def tearDown(self):
         self.page.close()
 

@@ -483,12 +483,16 @@ class FullTextSearchService extends ChangeNotifier {
 
   /// Searches every active dictionary with a ready index. Dictionaries
   /// still building or never built are skipped; the page drives builds.
-  Future<List<FullTextHit>> search(String query) async {
+  Future<List<FullTextHit>> search(
+    String query, {
+    bool Function()? isCurrent,
+  }) async {
     final expression = buildFtsMatchExpression(query);
     if (expression.isEmpty) return const [];
     return _searchReady(
       (store, dictionaryId) =>
           store.searchOne(dictionaryId, expression, limit: 50),
+      isCurrent: isCurrent,
     );
   }
 
@@ -502,6 +506,7 @@ class FullTextSearchService extends ChangeNotifier {
     String query, {
     int limit = 50,
     bool browseOrder = false,
+    bool Function()? isCurrent,
   }) async {
     if (buildSuffixMatchExpression(query).isEmpty) return const [];
     return _searchReady(
@@ -511,6 +516,7 @@ class FullTextSearchService extends ChangeNotifier {
         limit: limit,
         browseOrder: browseOrder,
       ),
+      isCurrent: isCurrent,
     );
   }
 
@@ -524,6 +530,7 @@ class FullTextSearchService extends ChangeNotifier {
     String query, {
     int limit = 50,
     bool browseOrder = false,
+    bool Function()? isCurrent,
   }) async {
     if (buildHeadwordAndMatchExpression(query).isEmpty) return const [];
     return _searchReady(
@@ -533,8 +540,31 @@ class FullTextSearchService extends ChangeNotifier {
         limit: limit,
         browseOrder: browseOrder,
       ),
+      isCurrent: isCurrent,
     );
   }
+
+  Future<List<FullTextHit>> searchFuzzy(
+    String query, {
+    int limit = 50,
+    bool browseOrder = false,
+    bool Function()? isCurrent,
+  }) => _searchReady(
+    (store, id) =>
+        store.searchFuzzyOne(id, query, limit: limit, browseOrder: browseOrder),
+    isCurrent: isCurrent,
+    headwordLimit: browseOrder ? limit : null,
+  );
+
+  Future<List<FullTextHit>> searchWildcard(
+    String query, {
+    int limit = 50,
+    bool Function()? isCurrent,
+  }) => _searchReady(
+    (store, id) => store.searchWildcardOne(id, query, limit: limit),
+    isCurrent: isCurrent,
+    headwordLimit: limit,
+  );
 
   /// Whether [error] shows the index tables do not match the query
   /// (stale or damaged tables), as opposed to a transient failure or a
@@ -549,7 +579,7 @@ class FullTextSearchService extends ChangeNotifier {
   }
 
   /// Runs [run] against every active dictionary with a ready index and
-  /// merges the hits, best rank first, capped at 100. A dictionary still
+  /// merges by headword up to [headwordLimit] or by rank up to 100. A dictionary still
   /// building, never built, or unreadable contributes nothing.
   ///
   /// The per-dictionary queries run concurrently ([Future.wait]): with the
@@ -561,9 +591,13 @@ class FullTextSearchService extends ChangeNotifier {
       FullTextIndexStore store,
       int dictionaryId,
     )
-    run,
-  ) async {
-    final generation = ++_searchGeneration;
+    run, {
+    int? headwordLimit,
+    bool Function()? isCurrent,
+  }) async {
+    // A pane owns its own generation. It must neither cancel the overlay
+    // nor be cancelled by an unrelated overlay query.
+    final generation = isCurrent == null ? ++_searchGeneration : null;
     await _reconcileOnce();
     final FullTextIndexStore store;
     try {
@@ -580,12 +614,20 @@ class FullTextSearchService extends ChangeNotifier {
       perDictionary.add(_searchOne(store, dictionary.id, run));
     }
     final results = await Future.wait(perDictionary);
-    if (generation != _searchGeneration) {
+    if (!(isCurrent?.call() ?? (generation == _searchGeneration))) {
       // A newer search started while this one was running: its hits are
       // stale — the caller only ever shows the newest query.
       return const [];
     }
     final hits = results.expand((list) => list).toList();
+    if (headwordLimit != null) {
+      hits.sort((a, b) => compareHeadwords(a.headword, b.headword));
+      final seen = <String>{};
+      return hits
+          .where((hit) => seen.add(hit.headword))
+          .take(headwordLimit)
+          .toList();
+    }
     // bm25 ranks are per-table estimates, so cross-dictionary ordering is
     // approximate — good enough for a merged list.
     hits.sort((a, b) => a.rank.compareTo(b.rank));

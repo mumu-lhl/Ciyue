@@ -132,6 +132,7 @@ class HeadwordPaneModel extends ChangeNotifier {
         fullText: fullText,
         limit: limit,
         browseOrder: true,
+        isCurrent: () => !_disposed && generation == _generation,
       );
     } catch (_) {
       // A broken dictionary contributes nothing instead of emptying the pane:

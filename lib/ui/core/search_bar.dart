@@ -1,4 +1,10 @@
 import "dart:async";
+import "dart:io" show Platform;
+
+import "package:ciyue/ui/core/online_lookup.dart";
+
+import "package:ciyue/models/lookup_tools.dart";
+import "package:url_launcher/url_launcher.dart" show launchUrl, LaunchMode;
 
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
@@ -22,6 +28,8 @@ IconData _searchModeIcon(SearchMode mode) => switch (mode) {
   SearchMode.prefix => Icons.first_page,
   SearchMode.suffix => Icons.last_page,
   SearchMode.multiWord => Icons.link,
+  SearchMode.wildcard => Icons.pattern,
+  SearchMode.fuzzy => Icons.spellcheck,
   SearchMode.fullText => Icons.find_in_page,
 };
 
@@ -31,6 +39,8 @@ String _searchModeLabel(AppLocalizations l10n, SearchMode mode) =>
       SearchMode.prefix => l10n.searchModePrefix,
       SearchMode.suffix => l10n.searchModeSuffix,
       SearchMode.multiWord => l10n.searchModeMultiWord,
+      SearchMode.wildcard => l10n.searchModeWildcard,
+      SearchMode.fuzzy => l10n.searchModeFuzzy,
       SearchMode.fullText => l10n.searchModeFullText,
     };
 
@@ -857,6 +867,38 @@ class _WordSearchBarWithSuggestionsState
           _openFullTextPage(controller, searchWord);
         },
       ),
+      if (searchWord.trim().isNotEmpty)
+        PopupMenuButton<Uri>(
+          tooltip: l10n.lookupOnline,
+          itemBuilder: (_) => [
+            for (final site in onlineDictionaries(searchWord).entries)
+              PopupMenuItem(value: site.value, child: Text(site.key)),
+          ],
+          onSelected: (uri) async {
+            if (!mounted) return;
+            try {
+              if (Platform.isAndroid) {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => OnlineLookup(uri: uri)),
+                );
+                return;
+              }
+              if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+                return;
+              }
+            } catch (_) {
+              // No external browser is available.
+            }
+            if (mounted) {
+              ScaffoldMessenger.maybeOf(context)
+                  ?.showSnackBar(SnackBar(content: Text(l10n.error)));
+            }
+          },
+          child: ListTile(
+            leading: const Icon(Icons.language),
+            title: Text(l10n.lookupOnline),
+          ),
+        ),
     ];
     return _lastSuggestions!;
   }

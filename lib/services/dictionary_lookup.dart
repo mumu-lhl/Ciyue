@@ -107,6 +107,7 @@ class DictionaryLookup {
   /// prefix results already in hand instead of doing the rest of the
   /// pipeline for a query the user has already moved past.
   int _prefixGen = 0;
+  int _indexedGen = 0;
 
   /// Prefix-suggestion answers by per-dictionary limit, then by query.
   ///
@@ -311,6 +312,7 @@ class DictionaryLookup {
     FullTextSearchService? fullText,
     int limit = defaultHeadwordSearchLimit,
     bool browseOrder = false,
+    bool Function()? isCurrent,
   }) async {
     if (query.isEmpty) {
       return const DictionarySearchSuggestions(
@@ -326,10 +328,11 @@ class DictionaryLookup {
         fullText,
         limit: limit,
         browseOrder: browseOrder,
+        isCurrent: isCurrent,
       );
     }
 
-    return _prefixSuggestions(query, limit);
+    return _prefixSuggestions(query, limit, isCurrent);
   }
 
   Future<DictionarySearchSuggestions> _fullTextSuggestions(
@@ -338,6 +341,7 @@ class DictionaryLookup {
     FullTextSearchService? fullText, {
     int limit = 50,
     bool browseOrder = false,
+    bool Function()? isCurrent,
   }) async {
     if (fullText == null) {
       return const DictionarySearchSuggestions(
@@ -348,27 +352,54 @@ class DictionaryLookup {
     }
     // Same width handling as the prefix path: a full-width query must
     // still reach its half-width headwords.
-    final hits = <FullTextHit>[];
-    final seenHeadwords = <String>{};
-    for (final variant in widthVariants(query)) {
+    final byWord = <String, FullTextHit>{};
+    final generation = isCurrent == null ? ++_indexedGen : null;
+    final variants = mode == SearchMode.fuzzy || mode == SearchMode.wildcard
+        ? sqlLikeVariants(query, wildcard: mode == SearchMode.wildcard)
+        : widthVariants(query);
+    for (final variant in variants) {
       final variantHits = switch (mode) {
         SearchMode.suffix => await fullText.searchSuffix(
           variant,
           limit: limit,
           browseOrder: browseOrder,
+          isCurrent: isCurrent,
         ),
         SearchMode.multiWord => await fullText.searchHeadwordAnd(
           variant,
           limit: limit,
           browseOrder: browseOrder,
+          isCurrent: isCurrent,
         ),
-        SearchMode.fullText => await fullText.search(variant),
+        SearchMode.fuzzy => await fullText.searchFuzzy(
+          variant,
+          limit: limit,
+          browseOrder: browseOrder,
+          isCurrent: isCurrent,
+        ),
+        SearchMode.wildcard => await fullText.searchWildcard(
+          variant,
+          isCurrent: isCurrent,
+          limit: limit,
+        ),
+        SearchMode.fullText => await fullText.search(
+          variant,
+          isCurrent: isCurrent,
+        ),
         SearchMode.prefix => const <FullTextHit>[],
       };
+      // A stale width variant must never start another service search
+      // and supersede the user's newer query.
+      if (!(isCurrent?.call() ?? (generation == _indexedGen))) break;
       for (final hit in variantHits) {
-        if (seenHeadwords.add(hit.headword)) hits.add(hit);
+        final previous = byWord[hit.headword];
+        if (previous == null ||
+            (mode == SearchMode.fuzzy && hit.rank < previous.rank)) {
+          byWord[hit.headword] = hit;
+        }
       }
     }
+    final hits = byWord.values.toList();
     // Each dictionary applied [limit] before the merge, so its own list is
     // already in browse order; sorting the union by the same key keeps the
     // result a prefix of the order a reader would see without the cap.
@@ -376,15 +407,21 @@ class DictionaryLookup {
       switch (mode) {
         case SearchMode.suffix:
           hits.sort(
-            (a, b) =>
-                reverseHeadword(a.headword)
-                    .compareTo(reverseHeadword(b.headword)),
+            (a, b) => compareHeadwords(
+              reverseHeadword(a.headword),
+              reverseHeadword(b.headword),
+            ),
           );
-        case SearchMode.multiWord:
-          hits.sort((a, b) => a.headword.compareTo(b.headword));
+        case SearchMode.multiWord || SearchMode.wildcard || SearchMode.fuzzy:
+          hits.sort((a, b) => compareHeadwords(a.headword, b.headword));
         case SearchMode.prefix || SearchMode.fullText:
           break;
       }
+    } else if (mode == SearchMode.fuzzy) {
+      hits.sort((a, b) {
+        final order = a.rank.compareTo(b.rank);
+        return order != 0 ? order : compareHeadwords(a.headword, b.headword);
+      });
     }
     final status = await fullText.indexStatus();
     if (mode == SearchMode.fullText) {
@@ -396,19 +433,24 @@ class DictionaryLookup {
       );
     }
     return DictionarySearchSuggestions(
-      dictionarySuggestions: [for (final hit in hits) hit.headword],
+      dictionarySuggestions: [
+        for (final hit in (browseOrder ? hits.take(limit) : hits)) hit.headword,
+      ],
       spellingSuggestions: const [],
       fullTextIndexStatus: status,
     );
   }
 
   void _cachePrefixResult(
+    String fingerprint,
     int limit,
     String query,
     List<String> prefixResults,
     List<String> dictionarySuggestions,
     List<String> spellingSuggestions,
   ) {
+    // An independent pane may still be finishing a previous dictionary set.
+    if (fingerprint != _prefixCacheFingerprint) return;
     final cache = _prefixCache.putIfAbsent(limit, () => {});
     if (cache.length >= _maxPrefixCacheEntries) {
       cache.remove(cache.keys.first);
@@ -430,11 +472,12 @@ class DictionaryLookup {
   Future<DictionarySearchSuggestions> _prefixSuggestions(
     String query,
     int limit,
+    bool Function()? isCurrent,
   ) async {
     // A newer keystroke cancels this run: bump first, so even a cache hit
     // abandons the in-flight pipeline for the older query.
-    final gen = ++_prefixGen;
-    bool isCancelled() => gen != _prefixGen;
+    final gen = isCurrent == null ? ++_prefixGen : null;
+    bool isCancelled() => !(isCurrent?.call() ?? (gen == _prefixGen));
 
     final activeDictionaries = dictionaries();
     final fingerprint = _suggestionFingerprint(
@@ -523,6 +566,7 @@ class DictionaryLookup {
 
     if (!morphologyEnabled()) {
       _cachePrefixResult(
+        fingerprint,
         limit,
         query,
         prefixSnapshot,
@@ -601,6 +645,7 @@ class DictionaryLookup {
       spellingSuggestions: spellingSuggestions.toList(growable: false),
     );
     _cachePrefixResult(
+      fingerprint,
       limit,
       query,
       prefixSnapshot,

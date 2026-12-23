@@ -19,6 +19,8 @@ enum SearchMode {
 
   /// Matches inside definitions, served by the full-text index.
   fullText,
+  wildcard,
+  fuzzy,
 }
 
 extension SearchModeCycle on SearchMode {
