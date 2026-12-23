@@ -16,6 +16,11 @@ String _shortWeekday(AppLocalizations locale, int weekday) => switch (weekday) {
   _ => "",
 };
 
+/// Converts Material's first-day index (0 = Sunday) to TableCalendar's
+/// Monday-based enum.
+StartingDayOfWeek _startingDayOfWeek(int firstDayOfWeekIndex) =>
+    StartingDayOfWeek.values[((firstDayOfWeekIndex % 7) + 6) % 7];
+
 class StatsCalendar extends StatelessWidget {
   final StatsViewModel viewModel;
   const StatsCalendar({super.key, required this.viewModel});
@@ -23,6 +28,9 @@ class StatsCalendar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locale = AppLocalizations.of(context)!;
+    final startingDayOfWeek = _startingDayOfWeek(
+      MaterialLocalizations.of(context).firstDayOfWeekIndex,
+    );
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, child) {
@@ -62,6 +70,7 @@ class StatsCalendar extends StatelessWidget {
             firstDay: DateTime.utc(2024, 8, 15),
             lastDay: DateTime.utc(2077, 12, 31),
             focusedDay: viewModel.focusedDay,
+            startingDayOfWeek: startingDayOfWeek,
             eventLoader: (day) {
               final events = viewModel.getEventsForDay(day);
               return events.where((event) => event > 0).toList();
