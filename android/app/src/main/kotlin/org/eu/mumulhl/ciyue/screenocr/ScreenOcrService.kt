@@ -658,6 +658,7 @@ class ScreenOcrService : Service() {
             } catch (error: Exception) {
                 FloatingWindowActivity.setOcrBackdrop(null)
                 lookupGate.markOpenFailed()
+                if (overlay != null) bubble?.setVisible(false)
                 restoreBubble()
                 toast(getString(R.string.screen_ocr_error))
                 return@postDelayed
@@ -666,7 +667,10 @@ class ScreenOcrService : Service() {
                 if (attempt == lookupOpenAttempt.get() &&
                     lookupGate.state == LookupWindowGate.State.OPENING
                 ) {
-                    FloatingWindowActivity.setOcrBackdrop(null)
+                    // No window reported onStart. Keep the backdrop: a slow
+                    // launch may still create the activity and would otherwise
+                    // fall back to a black background. A later lookup replaces
+                    // it through setOcrBackdrop.
                     lookupGate.markOpenFailed()
                     if (overlay != null) bubble?.setVisible(false)
                     restoreBubble()
