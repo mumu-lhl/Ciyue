@@ -45,6 +45,8 @@ class FloatingBubble(
     private var params: WindowManager.LayoutParams? = null
     private var snapAnimator: ValueAnimator? = null
     private var hidden = false
+    private var edgeDocked = true
+    private var touching = false
     private var edgeLeft = false
     private val handler = Handler(Looper.getMainLooper())
     private val idleRunnable = Runnable { hideToEdge() }
@@ -110,6 +112,7 @@ class FloatingBubble(
                     cancelAnimation()
                     cancelIdle()
                     restore()
+                    touching = true
                     startX = layoutParams.x
                     startY = layoutParams.y
                     downX = event.rawX
@@ -129,6 +132,7 @@ class FloatingBubble(
                 }
 
                 MotionEvent.ACTION_UP -> {
+                    touching = false
                     if (moved) {
                         settleAfterDrag()
                     } else {
@@ -139,6 +143,7 @@ class FloatingBubble(
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
+                    touching = false
                     if (moved) settleAfterDrag()
                     scheduleIdle()
                     true
@@ -185,6 +190,8 @@ class FloatingBubble(
         view = null
         params = null
         hidden = false
+        edgeDocked = true
+        touching = false
     }
 
     private fun scheduleIdle() {
@@ -198,14 +205,15 @@ class FloatingBubble(
         val container = view ?: return
         val layoutParams = params ?: return
         layoutParams.y = layoutParams.y.coerceIn(0, maxY(layoutParams.height))
-        if (BubblePlacement.isOnEdge(
-                layoutParams.x,
-                screenWidth(),
-                layoutParams.width,
-                edgeMargin(),
-                edgeTolerance(),
-            )
-        ) {
+        val onEdge = BubblePlacement.isOnEdge(
+            layoutParams.x,
+            screenWidth(),
+            layoutParams.width,
+            edgeMargin(),
+            edgeTolerance(),
+        )
+        edgeDocked = onEdge
+        if (onEdge) {
             snapToEdge()
         } else {
             cancelAnimation()
@@ -231,16 +239,7 @@ class FloatingBubble(
     private fun hideToEdge() {
         val container = view ?: return
         val layoutParams = params ?: return
-        if (!BubblePlacement.isOnEdge(
-                layoutParams.x,
-                screenWidth(),
-                layoutParams.width,
-                edgeMargin(),
-                edgeTolerance(),
-            )
-        ) {
-            return
-        }
+        if (!BubblePlacement.canHide(edgeDocked, touching)) return
         hidden = true
         edgeLeft = !isOnRight(layoutParams)
         container.alpha = HIDDEN_ALPHA

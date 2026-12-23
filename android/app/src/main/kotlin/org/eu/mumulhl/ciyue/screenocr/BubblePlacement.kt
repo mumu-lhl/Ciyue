@@ -40,4 +40,12 @@ internal object BubblePlacement {
         val rightSnap = snapX(false, screenWidth, width, margin)
         return x <= leftSnap + tolerance || x >= rightSnap - tolerance
     }
+
+    /**
+     * Whether an idle bubble should hide. An interior placement stays visible
+     * even if a display-size change clamps its coordinates to an edge, and an
+     * active touch must never be hidden mid-gesture.
+     */
+    fun canHide(edgeDocked: Boolean, touching: Boolean): Boolean =
+        edgeDocked && !touching
 }

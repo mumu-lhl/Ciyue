@@ -66,6 +66,13 @@ class BubblePlacementTest {
     }
 
     @Test
+    fun `only an edge-docked bubble can hide when idle`() {
+        assertTrue(BubblePlacement.canHide(edgeDocked = true, touching = false))
+        assertFalse(BubblePlacement.canHide(edgeDocked = false, touching = false))
+        assertFalse(BubblePlacement.canHide(edgeDocked = true, touching = true))
+    }
+
+    @Test
     fun `only positions close to a horizontal edge count as on edge`() {
         val tolerance = 40
         val rightSnap = BubblePlacement.snapX(false, screenWidth, width, margin)
