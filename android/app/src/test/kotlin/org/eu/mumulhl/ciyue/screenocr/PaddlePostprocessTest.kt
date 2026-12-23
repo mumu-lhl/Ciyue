@@ -60,6 +60,86 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `merges fragments separated by a small horizontal gap`() {
+        val width = 30
+        val height = 10
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (y in 3..5) {
+            for (x in 4..6) probabilities[y * width + x] = 0.9f
+            for (x in 11..14) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+            unclipRatio = 0f,
+        )
+
+        assertEquals(1, boxes.size)
+        val box = boxes.single()
+        assertEquals(4, box.left)
+        assertEquals(15, box.right)
+    }
+
+    @Test
+    fun `keeps a faint leading glyph without lowering the box score`() {
+        val width = 24
+        val height = 10
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (y in 3..5) {
+            // Faint leading glyph: above the connectivity threshold but below
+            // the scoring threshold.
+            for (x in 4..6) probabilities[y * width + x] = 0.24f
+            // Strong rest of the line.
+            for (x in 7..12) probabilities[y * width + x] = 0.8f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+            unclipRatio = 0f,
+        )
+
+        assertEquals(1, boxes.size)
+        val box = boxes.single()
+        assertEquals(4, box.left)
+        assertEquals(13, box.right)
+        assertTrue(box.score > 0.75f)
+    }
+
+    @Test
+    fun `faint pixels do not drag the box score below the threshold`() {
+        val width = 24
+        val height = 10
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (y in 3..5) {
+            for (x in 4..10) probabilities[y * width + x] = 0.21f
+            for (x in 11..14) probabilities[y * width + x] = 0.65f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+            unclipRatio = 0f,
+        )
+
+        assertEquals(1, boxes.size)
+        val box = boxes.single()
+        assertEquals(4, box.left)
+        assertEquals(15, box.right)
+        assertTrue(box.score in 0.63f..0.67f)
+    }
+
+    @Test
     fun `orders boxes left to right inside a row`() {
         val width = 30
         val height = 10

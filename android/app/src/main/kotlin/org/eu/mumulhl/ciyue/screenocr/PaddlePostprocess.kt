@@ -102,11 +102,14 @@ internal object PaddlePostprocess {
      * Turns the detector's probability map into line boxes in screenshot
      * coordinates.
      *
-     * A component must be large enough to be text and its mean probability must
-     * clear [boxThreshold]. Its minimum-area rectangle is then expanded by the
-     * same distance PaddleOCR's `unclip` uses (`area * ratio / perimeter`).
-     * Expansion restores the margins that the DB detector shrinks away, which
-     * the recognizer needs to see whole glyphs.
+     * A component must be large enough to be text and the mean probability of
+     * its stronger pixels must clear [boxThreshold]. Fainter pixels are still
+     * kept for connectivity and box bounds so a faint first glyph stays in the
+     * line even though it does not lower the box score. Its minimum-area
+     * rectangle is then expanded by the same distance PaddleOCR's `unclip`
+     * uses (`area * ratio / perimeter`). Expansion restores the margins that
+     * the DB detector shrinks away, which the recognizer needs to see whole
+     * glyphs.
      */
     fun detectBoxes(
         probabilities: FloatArray,
@@ -114,7 +117,7 @@ internal object PaddlePostprocess {
         height: Int,
         originalWidth: Int,
         originalHeight: Int,
-        threshold: Float = 0.3f,
+        threshold: Float = 0.2f,
         boxThreshold: Float = 0.6f,
         unclipRatio: Float = 1.5f,
     ): List<Box> {
@@ -126,6 +129,39 @@ internal object PaddlePostprocess {
             mask[index] = probabilities[index] >= threshold
         }
 
+        // DB can split one line into separate components when a glyph or a
+        // word space dips just below the pixel threshold. A lower threshold
+        // recovers faint edge glyphs, and a small dilation bridges the small
+        // gaps between fragments before grouping so a clipped first letter
+        // stays part of its line. Box scores still use the stronger pixels so
+        // the weaker pixels do not make a line fall below boxThreshold.
+        val scoreThreshold = max(threshold, 0.3f)
+        val dilateX = 3
+        val dilateY = 1
+        val horizontal = BooleanArray(width * height)
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                if (!mask[row + x]) continue
+                val startX = max(0, x - dilateX)
+                val endX = min(width - 1, x + dilateX)
+                for (nx in startX..endX) {
+                    horizontal[row + nx] = true
+                }
+            }
+        }
+        val groupedMask = BooleanArray(width * height)
+        for (y in 0 until height) {
+            val startY = max(0, y - dilateY)
+            val endY = min(height - 1, y + dilateY)
+            for (x in 0 until width) {
+                if (!horizontal[y * width + x]) continue
+                for (ny in startY..endY) {
+                    groupedMask[ny * width + x] = true
+                }
+            }
+        }
+
         val visited = BooleanArray(width * height)
         val stack = IntArray(width * height)
         val componentPixels = IntArray(width * height)
@@ -134,21 +170,28 @@ internal object PaddlePostprocess {
         val scaleY = originalHeight.toFloat() / height
 
         for (start in 0 until width * height) {
-            if (!mask[start] || visited[start]) continue
+            if (!groupedMask[start] || visited[start]) continue
 
             var stackSize = 0
             stack[stackSize++] = start
             visited[start] = true
 
             var count = 0
+            var strongCount = 0
             var probabilitySum = 0f
 
             while (stackSize > 0) {
                 val index = stack[--stackSize]
                 val x = index % width
                 val y = index / width
-                componentPixels[count++] = index
-                probabilitySum += probabilities[index]
+                if (mask[index]) {
+                    componentPixels[count++] = index
+                    val probability = probabilities[index]
+                    if (probability >= scoreThreshold) {
+                        strongCount++
+                        probabilitySum += probability
+                    }
+                }
 
                 for (dy in -1..1) {
                     val ny = y + dy
@@ -158,15 +201,15 @@ internal object PaddlePostprocess {
                         val nx = x + dx
                         if (nx !in 0 until width) continue
                         val next = ny * width + nx
-                        if (!mask[next] || visited[next]) continue
+                        if (!groupedMask[next] || visited[next]) continue
                         visited[next] = true
                         stack[stackSize++] = next
                     }
                 }
             }
 
-            if (count < 6) continue
-            val score = probabilitySum / count
+            if (count < 6 || strongCount < 6) continue
+            val score = probabilitySum / strongCount
             if (score < boxThreshold) continue
 
             val rect = orientedRect(componentPixels, count, width) ?: continue
