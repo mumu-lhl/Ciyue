@@ -27,8 +27,10 @@ String _markup(String text, String key) {
     }
     final tag = m[5]!.toLowerCase();
     final end = m[4] == "/";
-    if (const {"b", "i", "u", "sub", "sup", "s"}.contains(tag)) {
+    if (const {"b", "i", "u", "sub", "sup"}.contains(tag)) {
       out.write("<${m[4]}$tag>");
+    } else if (tag == "s") {
+      out.write(end ? "</span>" : '<span class="dsl-resource">');
     } else if (tag == "c") {
       final color = m[6] ?? "green";
       out.write(
@@ -60,7 +62,34 @@ void _dsl(String raw, _Book book) {
   void emit() {
     if (lines.isEmpty) return;
     if (keys.isEmpty) throw const FormatException("DSL article without a key");
-    final body = _markup(lines.join("\n"), keys.first);
+    final main = <String>[];
+    final subKeys = <String>[];
+    final subLines = <String>[];
+    void finishSubentry() {
+      if (subKeys.isNotEmpty && subLines.isNotEmpty) {
+        final subBody = _markup(subLines.join("\n"), keys.first);
+        for (final sub in subKeys.toSet()) {
+          book.add(sub, subBody);
+          main.add(_link(sub));
+        }
+      }
+      subKeys.clear();
+      subLines.clear();
+    }
+
+    for (final line in lines) {
+      if (line.startsWith("@")) {
+        final sub = line.substring(1).trim().replaceAll("~", keys.first);
+        if (subLines.isNotEmpty || sub.isEmpty) finishSubentry();
+        if (sub.isNotEmpty) subKeys.add(sub);
+      } else if (subKeys.isNotEmpty) {
+        subLines.add(line);
+      } else {
+        main.add(_markup(line, keys.first));
+      }
+    }
+    finishSubentry();
+    final body = main.join("<br>");
     for (final k in keys.toSet()) {
       book.add(k, body);
     }
@@ -105,11 +134,14 @@ void _dsl(String raw, _Book book) {
 
 void _gls(String text, _Book book) {
   String? head;
+  var rtl = false;
+  var inHeader = false;
   final body = <String>[];
   void emit() {
     if (head != null && body.isNotEmpty) {
-      for (final key in head!.split("|")) {
-        book.add(key, body.join("<br>"));
+      final article = body.join("<br>");
+      for (final key in head!.split("|").map((v) => v.trim()).toSet()) {
+        book.add(key, rtl ? '<div dir="rtl">$article</div>' : article);
       }
     }
     head = null;
@@ -118,9 +150,27 @@ void _gls(String text, _Book book) {
 
   for (final line in const LineSplitter().convert(text)) {
     if (line.startsWith("###")) {
-      if (line.toLowerCase().startsWith("### glossary title:")) {
+      final field = line.toLowerCase();
+      inHeader = !field.startsWith("### glossary section:");
+      if (field.startsWith("### target language:")) {
+        final language = field.substring(field.indexOf(":") + 1).trim();
+        rtl = const {
+          "persian",
+          "farsi",
+          "arabic",
+          "hebrew",
+          "urdu",
+          "fa",
+          "ar",
+          "he",
+          "ur",
+        }.contains(language);
+      }
+      if (field.startsWith("### glossary title:")) {
         book.title = line.substring(line.indexOf(":") + 1).trim();
       }
+    } else if (inHeader) {
+      continue;
     } else if (line.trim().isEmpty) {
       emit();
     } else if (head == null) {

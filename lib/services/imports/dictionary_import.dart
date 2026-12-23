@@ -20,8 +20,9 @@ String _html(String s) => _escape.convert(s).replaceAll("\n", "<br>");
 Uint8List _read(String path, Map<String, Uint8List>? selection) {
   if (selection != null) {
     final bytes = selection[path];
-    if (bytes == null)
+    if (bytes == null) {
       throw const FormatException("Select .index with .dict or .dict.dz");
+    }
     return _inflate(path, bytes);
   }
   final file = File(path);
@@ -32,8 +33,9 @@ Uint8List _read(String path, Map<String, Uint8List>? selection) {
 }
 
 Uint8List _inflate(String path, Uint8List bytes) {
-  if (bytes.length > _limit)
+  if (bytes.length > _limit) {
     throw const FormatException("File exceeds 128 MiB");
+  }
   return path.toLowerCase().endsWith(".dz")
       ? GZipDecoder().decodeBytes(
           bytes,
@@ -56,17 +58,30 @@ String importDictionaryCopy(
         (s) => !RegExp(r"\.dict(\.dz)?$", caseSensitive: false).hasMatch(s),
       )
       .toList();
-  if (files.length != 1 || paths.length > 2)
+  if (files.length != 1 || paths.length > 2) {
     throw const FormatException("Select one dictionary");
+  }
   final path = files.single;
   final name = p
       .basename(path)
       .replaceFirst(RegExp(r"\.dz$", caseSensitive: false), "");
   final ext = p.extension(name).toLowerCase();
-  if (paths.length == 2 && ext != ".index")
+  if (paths.length == 2 && ext != ".index") {
     throw const FormatException("Unexpected companion file");
-  final data = _read(path, selection);
+  }
   final dict = _Book(p.basenameWithoutExtension(name));
+  if (ext == ".zip") {
+    final input = selection == null
+        ? InputFileStream(path)
+        : InputMemoryStream(_read(path, selection));
+    try {
+      _yomitan(input, dict);
+    } finally {
+      input.closeSync();
+    }
+    return dict.save(support);
+  }
+  final data = _read(path, selection);
   switch (ext) {
     case ".dsl":
       _dsl(decodeDictionaryText(data), dict);
@@ -92,8 +107,6 @@ String importDictionaryCopy(
       _dictd(utf8.decode(data), _read(file, selection), dict);
     case ".slob":
       _slob(data, dict);
-    case ".zip":
-      _yomitan(data, dict);
     default:
       throw const FormatException("Unsupported file");
   }
@@ -134,6 +147,7 @@ class _Book {
       final output = File("$base.dict").openSync(mode: FileMode.write);
       try {
         var offset = 0;
+        final batch = BytesBuilder(copy: false);
         for (final key in keys) {
           final body = utf8.encode(entries[key]!.join("<hr>"));
           index.add(utf8.encode(key));
@@ -145,9 +159,13 @@ class _Book {
                 .buffer
                 .asUint8List(),
           );
-          output.writeFromSync(body);
+          batch.add(body);
+          if (batch.length >= 1024 * 1024) {
+            output.writeFromSync(batch.takeBytes());
+          }
           offset += body.length;
         }
+        if (batch.isNotEmpty) output.writeFromSync(batch.takeBytes());
       } finally {
         output.closeSync();
       }

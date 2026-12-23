@@ -41,6 +41,14 @@ void main() {
       );
     }
   });
+  test("DSL nested articles keep their own lookup keys", () async {
+    final path = file(
+      "phrases.dsl",
+      utf8.encode("look\n  [i]verb[/i]\n  @ ~ up\n  search\n  @\n  end"),
+    );
+    expect(await read([path], "look up"), "search");
+    expect(await read([path], "look"), contains("entry://look%20up"));
+  });
   test("compressed XDXF aliases and nested markup", () async {
     final path = file(
       "demo.xdxf.dz",
@@ -68,6 +76,76 @@ void main() {
     );
     expect(await read([path], "A1"), "<b>first</b>");
     expect(await read([path], "a"), "<b>first</b><hr>second");
+  });
+  test("GLS skips multiline headers and respects RTL metadata", () async {
+    final path = file(
+      "fa.gls",
+      utf8.encode(
+        "### Description: Demo\nsecond line\n### Target language: Persian\n### Glossary section:\nbook|book\nکتاب",
+      ),
+    );
+    expect(await read([path], "book"), '<div dir="rtl">کتاب</div>');
+  });
+  test("Jitendex keeps forms separate and orders banks numerically", () async {
+    final zip = Archive();
+    void add(String name, Object value) =>
+        zip.addFile(ArchiveFile.bytes(name, utf8.encode(jsonEncode(value))));
+    add("index.json", {"title": "Examples", "format": 3});
+    add("term_bank_10.json", [
+      [
+        "cat",
+        "",
+        "",
+        "",
+        0,
+        ["last"],
+        0,
+        "",
+      ],
+    ]);
+    add("tag_bank_1.json", [
+      ["n", "pos", 0, "noun", 0],
+    ]);
+    Map<String, Object> node(String tag, String role, Object content) => {
+      "tag": tag,
+      "data": {"content": role},
+      "content": content,
+    };
+    add("term_bank_2.json", [
+      [
+        "cat",
+        "",
+        "n",
+        "",
+        0,
+        [
+          {
+            "type": "structured-content",
+            "content": node("ul", "sense-groups", [
+              node("li", "sense-group", node("div", "sense-note", "pet")),
+              node("li", "sense-group", [
+                node("div", "example-sentence", "a cat"),
+                node("div", "xref", {
+                  "tag": "a",
+                  "href": "?query=dog",
+                  "content": "dog",
+                }),
+              ]),
+              node("li", "forms", "cats"),
+            ]),
+          },
+        ],
+        0,
+        "",
+      ],
+    ]);
+    final path = file("examples.zip", ZipEncoder().encodeBytes(zip));
+    final html = await read([path], "cat");
+    expect(html, contains("n (noun)"));
+    expect(html, contains("entry://dog"));
+    expect(html, contains("<aside"));
+    expect("<section>".allMatches(html).length, 2);
+    expect(html.indexOf("cats"), lessThan(html.indexOf("last")));
   });
   test("Yomitan structured content, readings, frequency and pitch", () async {
     final archive = Archive();

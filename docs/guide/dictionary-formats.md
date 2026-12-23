@@ -34,9 +34,22 @@ The app keeps the original intact and creates a private StarDict snapshot.
 Import again after editing the source. Identical conversions reuse the same
 files. Removing a registration leaves the snapshot on disk.
 Only import trusted dictionaries, since HTML articles can include active content.
-The converter runs in memory. Each input and decompressed text or bank set
-is limited to 128 MiB. External resource packs, split SLOB volumes, legacy
+The converter runs in memory. Desktop ZIP files are opened on demand. The decoded bank set, other input
+files and decompressed text are limited to 128 MiB each. External resource packs, split SLOB volumes, legacy
 code pages and custom presentation tags are not reproduced.
+
+### Import details
+
+Yomitan banks are processed in numerical order. Jitendex sense groups are
+numbered individually. Forms stay outside the numbering, example keywords
+are highlighted, and local query links open the corresponding headword.
+The converter also handles DSL subentries and right-to-left GLS targets.
+
+Implementation references for interoperability and test cases include
+[JapanColorado/jidoujisho](https://github.com/JapanColorado/jidoujisho),
+[Manabitan](https://github.com/ManabiIO/manabitan),
+[OwOtan](https://github.com/AuroraWright/owotan) and
+[initial-ddl/GoldenDict](https://github.com/initial-ddl/goldendict).
 
 ## MDict
 
