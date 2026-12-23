@@ -402,21 +402,25 @@ const _extraFormats = "DSL · XDXF · DictD · SLOB · GLS · Yomitan ZIP";
 Future<void> _importExtraFormat(BuildContext context) async {
   final l10n = AppLocalizations.of(context)!;
   final files = await openFiles(
-    acceptedTypeGroups: const [
-      XTypeGroup(
-        label: _extraFormats,
-        extensions: [
-          "dsl",
-          "dz",
-          "xdxf",
-          "index",
-          "dict",
-          "slob",
-          "gls",
-          "zip",
-        ],
-      ),
-    ],
+    // Android drops unknown extensions and can restrict the picker to ZIP alone.
+    // Validate the selected file names in importDictionaryCopy instead.
+    acceptedTypeGroups: Platform.isAndroid
+        ? const []
+        : const [
+            XTypeGroup(
+              label: _extraFormats,
+              extensions: [
+                "dsl",
+                "dz",
+                "xdxf",
+                "index",
+                "dict",
+                "slob",
+                "gls",
+                "zip",
+              ],
+            ),
+          ],
   );
   if (files.isEmpty || !context.mounted) return;
   showLoadingDialog(context, text: l10n.loading);
