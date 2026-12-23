@@ -174,6 +174,57 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `does not join stacked rows through a connected faint bridge`() {
+        val width = 40
+        val height = 16
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (x in 4..24) {
+            for (y in 2..4) probabilities[y * width + x] = 0.9f
+            for (y in 8..10) probabilities[y * width + x] = 0.9f
+        }
+        for (y in 5..7) {
+            probabilities[y * width + 14] = 0.24f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].top < boxes[1].top)
+    }
+
+    @Test
+    fun `merges a vertical faint glyph stroke into its line`() {
+        val width = 60
+        val height = 16
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (y in 3..8) {
+            for (x in 4..5) probabilities[y * width + x] = 0.24f
+            for (x in 10..49) probabilities[y * width + x] = 0.8f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+            unclipRatio = 0f,
+        )
+
+        assertEquals(1, boxes.size)
+        val box = boxes.single()
+        assertEquals(4, box.left)
+        assertEquals(50, box.right)
+        assertTrue(box.score > 0.75f)
+    }
+
+    @Test
     fun `does not join stacked rows through a narrow bridge`() {
         val width = 48
         val height = 14
@@ -370,6 +421,32 @@ class PaddlePostprocessTest {
 
         assertEquals(2, boxes.size)
         assertTrue(boxes[0].left < boxes[1].left)
+    }
+
+    @Test
+    fun `orders unequal-length slanted rows along their shared normal`() {
+        val width = 220
+        val height = 140
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (x in 20..179) {
+            val y = x / 2 + 10
+            for (dy in 0..2) probabilities[(y + dy) * width + x] = 0.9f
+        }
+        for (x in 20..59) {
+            val y = x / 2 + 35
+            for (dy in 0..2) probabilities[(y + dy) * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].quad.width > boxes[1].quad.width * 2f)
     }
 
     @Test
