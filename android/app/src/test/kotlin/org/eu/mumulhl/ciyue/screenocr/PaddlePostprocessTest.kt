@@ -189,6 +189,50 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `orders overlapping slanted lines by their oriented centre`() {
+        val width = 220
+        val height = 140
+        val probabilities = FloatArray(width * height) { 0.05f }
+        val angle = Math.toRadians(20.0)
+        fun fillLine(centerX: Double, centerY: Double, halfWidth: Double) {
+            val alongX = cos(angle)
+            val alongY = sin(angle)
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val dx = x + 0.5 - centerX
+                    val dy = y + 0.5 - centerY
+                    val along = dx * alongX + dy * alongY
+                    val across = -dx * alongY + dy * alongX
+                    if (abs(along) <= halfWidth && abs(across) <= 5.0) {
+                        probabilities[y * width + x] = 0.9f
+                    }
+                }
+            }
+        }
+        // The upper line starts farther right, so a plain left-to-right sweep
+        // once their tall bounding boxes overlap would put it second.
+        fillLine(centerX = 120.0, centerY = 42.0, halfWidth = 40.0)
+        fillLine(centerX = 95.0, centerY = 62.0, halfWidth = 48.0)
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        val firstCenterY = boxes[0].quad.let {
+            (it.topLeft.y + it.topRight.y + it.bottomRight.y + it.bottomLeft.y) / 4f
+        }
+        val secondCenterY = boxes[1].quad.let {
+            (it.topLeft.y + it.topRight.y + it.bottomRight.y + it.bottomLeft.y) / 4f
+        }
+        assertTrue(firstCenterY < secondCenterY - 10f)
+    }
+
+    @Test
     fun `decodes CTC with blanks and repeated characters`() {
         val characters = listOf("A", "B", "C")
         val classes = characters.size + 1

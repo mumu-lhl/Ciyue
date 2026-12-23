@@ -442,7 +442,10 @@ internal object PaddlePostprocess {
      */
     private fun sortInReadingOrder(boxes: MutableList<Box>): List<Box> {
         if (boxes.size < 2) return boxes
-        boxes.sortWith(compareBy({ it.top }, { it.left }))
+        // Use oriented line centres instead of the axis-aligned top edge:
+        // slanted lines have tall bounding boxes whose tops belong to their
+        // right-hand end, so sorting by `top` can reorder a whole paragraph.
+        boxes.sortWith(compareBy({ quadCenterY(it) }, { it.left }))
         val rows = mutableListOf<MutableList<Box>>()
         for (box in boxes) {
             val row = rows.lastOrNull()
@@ -453,20 +456,24 @@ internal object PaddlePostprocess {
             }
         }
         return rows.flatMap { row ->
-            row.sortedWith(compareBy({ it.left }, { it.top }))
+            row.sortedWith(compareBy({ it.left }, { quadCenterY(it) }))
         }
     }
 
+    private fun quadCenterY(box: Box): Float = (
+        box.quad.topLeft.y +
+            box.quad.topRight.y +
+            box.quad.bottomRight.y +
+            box.quad.bottomLeft.y
+    ) / 4f
+
     private fun sharesRow(row: List<Box>, box: Box): Boolean {
-        val rowTop = row.minOf { it.top }
-        val rowBottom = row.maxOf { it.bottom }
-        val rowHeight = rowBottom - rowTop
-        val boxHeight = box.bottom - box.top
-        if (rowHeight <= 0 || boxHeight <= 0) return false
-        val overlap = min(rowBottom, box.bottom) - max(rowTop, box.top)
-        if (overlap <= 0) return false
+        val reference = row.first()
+        val rowHeight = reference.quad.height
+        val boxHeight = box.quad.height
         val minHeight = min(rowHeight, boxHeight)
-        return overlap >= (minHeight + 1) / 2
+        if (minHeight <= 0f) return false
+        return abs(quadCenterY(box) - quadCenterY(reference)) <= minHeight * 0.45f
     }
 
     /**
