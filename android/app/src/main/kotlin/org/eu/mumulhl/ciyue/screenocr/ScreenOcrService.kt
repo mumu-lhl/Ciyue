@@ -69,6 +69,17 @@ class ScreenOcrService : Service() {
         private const val CAPTURE_POLL_MS = 50L
         private const val CAPTURE_SETTLE_MS = 220L
 
+        // A background activity start can be silently aborted by the system
+        // (some EMUI builds return START_ABORTED without throwing). Wait this
+        // long for the lookup window to report onStart before treating the
+        // start as failed and restoring the bubble.
+        private const val LOOKUP_OPEN_TIMEOUT_MS = 2_000L
+
+        // EMUI only allows a background activity start when the calling uid
+        // has a visible window. Give the window manager time to register the
+        // bubble becoming visible before starting the lookup activity.
+        private const val LOOKUP_START_DELAY_MS = 120L
+
         @Volatile
         var isRunning: Boolean = false
             private set
@@ -173,6 +184,7 @@ class ScreenOcrService : Service() {
     @Volatile
     private var destroyed = false
     private val recognitionGeneration = AtomicLong(0)
+    private val lookupOpenAttempt = AtomicLong(0)
     private var recognitionJob: Job? = null
     private var foregroundStarted = false
     private var foregroundHasProjection = false
@@ -629,11 +641,18 @@ class ScreenOcrService : Service() {
             // hidden until the popup goes away and calls restoreBubble().
             dismissOverlay(showBubble = false)
         }
+        val attempt = lookupOpenAttempt.incrementAndGet()
+        // The capture hid the bubble; show it again so this uid owns a visible
+        // window while the lookup activity starts (some OEM builds, EMUI
+        // included, abort background activity starts otherwise). The lookup
+        // window hides it again in onStart.
+        bubble?.setVisible(true)
+        val startDelay = if (bubble?.isAttached() == true) LOOKUP_START_DELAY_MS else 0L
         // Start the activity only after the overlay window has been hidden
         // (or removed). `removeView` unregisters the window synchronously;
         // posting defers the start to the next main-loop turn, so the
         // dictionary can never open on top of the overlay's frozen bitmap.
-        Handler(Looper.getMainLooper()).post {
+        Handler(Looper.getMainLooper()).postDelayed({
             try {
                 DictionaryPopup.show(this, text, anchor, backdrop)
             } catch (error: Exception) {
@@ -641,8 +660,20 @@ class ScreenOcrService : Service() {
                 lookupGate.markOpenFailed()
                 restoreBubble()
                 toast(getString(R.string.screen_ocr_error))
+                return@postDelayed
             }
-        }
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (attempt == lookupOpenAttempt.get() &&
+                    lookupGate.state == LookupWindowGate.State.OPENING
+                ) {
+                    FloatingWindowActivity.setOcrBackdrop(null)
+                    lookupGate.markOpenFailed()
+                    if (overlay != null) bubble?.setVisible(false)
+                    restoreBubble()
+                    toast(getString(R.string.screen_ocr_error))
+                }
+            }, LOOKUP_OPEN_TIMEOUT_MS)
+        }, startDelay)
     }
 
     private fun dismissOverlay(showBubble: Boolean = true) {
