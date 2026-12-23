@@ -21,6 +21,28 @@ List<LoadedDictionary> browsableDictionaries() {
   return result;
 }
 
+/// The position of [word] in [dictionary]'s reading sequence.
+///
+/// [word] is often a typed query rather than the spelling the dictionary
+/// stores (`arbeit` for `Arbeit`), so a direct position lookup is tried first
+/// and, when that fails, the dictionary's own key resolution is asked for the
+/// stored spelling. Null means the dictionary does not hold the word under
+/// any spelling it resolves.
+Future<int?> locateHeadword(LoadedDictionary dictionary, String word) async {
+  final browsable = dictionary as BrowsableDictionary;
+  final direct = await browsable.indexOf(word);
+  if (direct != null) return direct;
+
+  String? resolved;
+  try {
+    resolved = await dictionary.resolveExactKey(word);
+  } catch (_) {
+    return null;
+  }
+  if (resolved == null || resolved == word) return null;
+  return browsable.indexOf(resolved);
+}
+
 /// A random headword, for the "random word" buttons.
 ///
 /// [avoid] and [avoidDictId] are skipped when the group offers something
