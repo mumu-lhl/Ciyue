@@ -130,6 +130,30 @@ class DictionaryEntryLinksTest(unittest.TestCase):
             calls = self.page.evaluate("window.__ciyueCalls.splice(0)")
             self.assertEqual([json.loads(call[1])["word"] for call in calls], [expected])
 
+    def check_spacer_layout(self, markup, expected):
+        self.page.close()
+        source = script(use_bridge=True).replace(
+            "var __CIYUE_TAP__ = false;", "var __CIYUE_TAP__ = true;")
+        self._open_page(BRIDGE_STUB + source)
+        self.page.evaluate("html => document.body.innerHTML = html", markup)
+        first = self.page.locator("i").bounding_box()
+        last = self.page.locator("b").bounding_box()
+        self.assertGreater(last["y"], first["y"])
+        self.page.locator("b").click()
+        calls = self.page.evaluate("window.__ciyueCalls")
+        self.assertEqual([json.loads(call[1])["word"] for call in calls], [expected])
+
+    def test_displaced_suffix_after_hidden_spacer(self):
+        self.check_spacer_layout(
+            '<i>run</i><span style="visibility:hidden;padding-left:40px"></span>'
+            '<b style="position:relative;top:40px">ning</b>', "ning")
+
+    def test_soft_wrapped_suffix_after_hidden_spacer(self):
+        self.check_spacer_layout(
+            '<div style="font:16px monospace;width:3ch;word-break:break-all">'
+            '<i>run</i><span style="visibility:hidden"></span><b style="font-size:10px">ning</b></div>',
+            "running")
+
     def tearDown(self):
         self.page.close()
 

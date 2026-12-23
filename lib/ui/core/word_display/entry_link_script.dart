@@ -57,6 +57,16 @@ if (__CIYUE_TAP__) {
         const rects = range.getClientRects();
         return rects[first ? 0 : rects.length - 1];
       }
+      function displaced(fragment, other) {
+        for (let el = fragment.parentElement; el && !el.contains(other); el = el.parentElement) {
+          const style = getComputedStyle(el);
+          if (style.position === 'relative' &&
+              (parseFloat(style.top) || parseFloat(style.bottom))) return true;
+          if (style.transform !== 'none' ||
+              (style.translate && style.translate !== 'none')) return true;
+        }
+        return false;
+      }
       let previous = node, checkGap = false;
       let cursor = node, text = '';
       while (text.length < 257) {
@@ -82,8 +92,11 @@ if (__CIYUE_TAP__) {
           // edges in either direction, without splitting a soft line wrap.
           const a = edgeRect(previous, backward);
           const b = edgeRect(cursor, !backward);
-          if (a && b && a.bottom > b.top && b.bottom > a.top &&
-              Math.max(a.left - b.right, b.left - a.right) > 0.5) break;
+          if (a && b) {
+            const sameLine = a.bottom > b.top && b.bottom > a.top;
+            if (sameLine ? Math.max(a.left - b.right, b.left - a.right) > 0.5
+                         : displaced(previous, cursor) || displaced(cursor, previous)) break;
+          }
           checkGap = false;
         }
         previous = cursor;
