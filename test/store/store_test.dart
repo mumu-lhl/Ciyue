@@ -24,11 +24,12 @@ import "package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
 
 /// Serves a catalog with one updatable OCR model and a GitHub release whose
-/// version can be gated, so tests can control when an update check completes.
+/// response can be gated, so tests can control when an update check completes.
 class _StoreUpdateAdapter implements HttpClientAdapter {
-  _StoreUpdateAdapter({required this.repo});
+  _StoreUpdateAdapter({required this.repo, this.releaseGate});
 
   final String repo;
+  final Completer<void>? releaseGate;
   var _releaseRequestCount = 0;
 
   int get releaseRequestCount => _releaseRequestCount;
@@ -66,6 +67,7 @@ items:
     }
     if (url.contains("api.github.com/repos/$repo/releases/latest")) {
       _releaseRequestCount++;
+      if (releaseGate != null) await releaseGate!.future;
       return ResponseBody.fromString(
         jsonEncode({
           "tag_name": "v2",
@@ -1119,6 +1121,56 @@ PostProcess:
         expect(find.text("Uninstall"), findsOneWidget);
       },
     );
+
+    testWidgets("ignores an update check that finishes after a reload", (
+      tester,
+    ) async {
+      await settings.setStoreOfficialCatalogEnabled(true);
+      final installed = (await tester.runAsync(() {
+        return seedInstalledOcrModel(
+          storageKey: "ppocr-updatable",
+          manifestId: "ppocr-updatable",
+          name: "Updatable OCR Model",
+          remoteVersion: "v1@2026-01-01T00:00:00Z",
+        );
+      }))!;
+      cleanupInstalledKeys.add(installed.itemId);
+
+      final gate = Completer<void>();
+      final originalAdapter = AppHttp.dio.httpClientAdapter;
+      final adapter = _StoreUpdateAdapter(
+        repo: "example/delayed",
+        releaseGate: gate,
+      );
+      AppHttp.dio.httpClientAdapter = adapter;
+      addTearDown(() => AppHttp.dio.httpClientAdapter = originalAdapter);
+
+      // Warm only the catalog cache so the first load renders the card while
+      // its release check stays gated until after the source is disabled.
+      await tester.runAsync(() {
+        return StoreService.instance.fetchCatalogs(forceRefresh: true);
+      });
+
+      await pumpStorePage(tester);
+      for (var i = 0; i < 30 && adapter.releaseRequestCount == 0; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(adapter.releaseRequestCount, greaterThan(0));
+
+      await tester.runAsync(
+        () => settings.setStoreOfficialCatalogEnabled(false),
+      );
+      await tester.tap(find.byTooltip("Refresh"));
+      await pumpStore(tester);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text("Updatable OCR Model"), findsOneWidget);
+      expect(find.text("Update"), findsNothing);
+      expect(find.text("Re-download"), findsNothing);
+      expect(find.text("Use"), findsOneWidget);
+    });
   });
 
   group("StoreService local OCR import", () {
