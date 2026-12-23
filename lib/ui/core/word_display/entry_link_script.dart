@@ -51,6 +51,13 @@ if (__CIYUE_TAP__) {
           !el.matches('br,img,hr,a,button,input,textarea,select,[contenteditable]') &&
           ['inline', 'contents'].includes(style.display);
       }
+      function edgeRect(fragment, first) {
+        const range = document.createRange();
+        range.selectNodeContents(fragment);
+        const rects = range.getClientRects();
+        return rects[first ? 0 : rects.length - 1];
+      }
+      let previous = node, checkGap = false;
       let cursor = node, text = '';
       while (text.length < 257) {
         while (!cursor[sibling]) {
@@ -61,8 +68,7 @@ if (__CIYUE_TAP__) {
         while (cursor.nodeType === 1) {
           if (!inline(cursor)) return text;
           if (!cursor[child]) {
-            if (getComputedStyle(cursor).visibility !== 'visible' &&
-                cursor.getBoundingClientRect().width > 0) return text;
+            if (getComputedStyle(cursor).visibility !== 'visible') checkGap = true;
             break;
           }
           cursor = cursor[child];
@@ -70,6 +76,17 @@ if (__CIYUE_TAP__) {
         if (cursor.nodeType !== 3) continue;
         // A visible descendant can override an ancestor's visibility.
         if (getComputedStyle(cursor.parentElement).visibility !== 'visible') break;
+        if (!cursor.length) continue;
+        if (checkGap) {
+          // Negative margins can cancel padding. Measure the visible text
+          // edges in either direction, without splitting a soft line wrap.
+          const a = edgeRect(previous, backward);
+          const b = edgeRect(cursor, !backward);
+          if (a && b && a.bottom > b.top && b.bottom > a.top &&
+              Math.max(a.left - b.right, b.left - a.right) > 0.5) break;
+          checkGap = false;
+        }
+        previous = cursor;
         const data = cursor.data;
         const size = 257 - text.length;
         text = backward ? data.slice(-size) + text : text + data.slice(0, size);

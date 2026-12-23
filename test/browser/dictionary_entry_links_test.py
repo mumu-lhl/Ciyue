@@ -121,6 +121,8 @@ class DictionaryEntryLinksTest(unittest.TestCase):
             ('<span style="visibility:hidden"><b style="visibility:visible">run</b></span>ning', "running"),
             ('<span style="visibility:hidden"><i style="visibility:visible">run</i></span><b>ning</b>', "running"),
             ('run<span style="visibility:hidden;padding-left:40px"></span><b>ning</b>', "ning"),
+            ('run<span style="visibility:hidden;padding-left:40px;margin-left:-40px"></span><b>ning</b>', "running"),
+            ('<b>run</b><span style="visibility:hidden;padding-left:40px"></span>ning', "run"),
             ("one<br><b>two</b><br>three", "two"),
         ]:
             self.page.evaluate("html => document.body.innerHTML = html", html)
