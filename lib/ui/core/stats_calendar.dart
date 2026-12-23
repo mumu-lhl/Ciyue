@@ -5,12 +5,24 @@ import "package:material_ui/material_ui.dart" as flutter_material;
 import "package:material_ui/material_ui.dart";
 import "package:table_calendar/table_calendar.dart";
 
+String _shortWeekday(AppLocalizations locale, int weekday) => switch (weekday) {
+  DateTime.monday => locale.weekdayShortMon,
+  DateTime.tuesday => locale.weekdayShortTue,
+  DateTime.wednesday => locale.weekdayShortWed,
+  DateTime.thursday => locale.weekdayShortThu,
+  DateTime.friday => locale.weekdayShortFri,
+  DateTime.saturday => locale.weekdayShortSat,
+  DateTime.sunday => locale.weekdayShortSun,
+  _ => "",
+};
+
 class StatsCalendar extends StatelessWidget {
   final StatsViewModel viewModel;
   const StatsCalendar({super.key, required this.viewModel});
 
   @override
   Widget build(BuildContext context) {
+    final locale = AppLocalizations.of(context)!;
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, child) {
@@ -55,9 +67,11 @@ class StatsCalendar extends StatelessWidget {
               return events.where((event) => event > 0).toList();
             },
             onPageChanged: viewModel.onPageChanged,
-            availableCalendarFormats: {
-              CalendarFormat.month: AppLocalizations.of(context)!.month,
-            },
+            availableCalendarFormats: {CalendarFormat.month: locale.month},
+            daysOfWeekStyle: DaysOfWeekStyle(
+              dowTextFormatter: (date, _) =>
+                  _shortWeekday(locale, date.weekday),
+            ),
             calendarStyle: const CalendarStyle(
               todayDecoration: BoxDecoration(),
               defaultTextStyle: TextStyle(fontWeight: FontWeight.bold),

@@ -1014,5 +1014,12 @@
   "tapToLookup": "Нажимайте на слова в определениях, чтобы искать их",
   "storageBabylonCopies": "Преобразованные копии Babylon",
   "storageUnusedBabylonCopies": "Неиспользуемые копии Babylon",
-  "storageClearIncomplete": "Не удалось удалить все выбранные файлы."
+  "storageClearIncomplete": "Не удалось удалить все выбранные файлы.",
+  "weekdayShortMon": "Пн",
+  "weekdayShortTue": "Вт",
+  "weekdayShortWed": "Ср",
+  "weekdayShortThu": "Чт",
+  "weekdayShortFri": "Пт",
+  "weekdayShortSat": "Сб",
+  "weekdayShortSun": "Вс"
 }
