@@ -54,10 +54,13 @@ String importDictionaryCopy(
   String support, {
   Map<String, Uint8List>? selection,
 }) {
+  final hasDsl = paths.any(
+    (item) => RegExp(r"\.dsl(\.dz)?$", caseSensitive: false).hasMatch(item),
+  );
   final files = paths
       .where(
         (s) => !RegExp(
-          r"(\.dict(\.dz)?|\.dsl\.files\.zip)$",
+          hasDsl ? r"(\.dict(\.dz)?|\.files\.zip)$" : r"\.dict(\.dz)?$",
           caseSensitive: false,
         ).hasMatch(s),
       )
@@ -88,17 +91,31 @@ String importDictionaryCopy(
   final data = _read(path, selection);
   switch (ext) {
     case ".dsl":
-      final companion =
-          "${path.replaceFirst(RegExp(r"\.dz$", caseSensitive: false), "")}.files.zip";
+      final plain = path.replaceFirst(
+        RegExp(r"\.dz$", caseSensitive: false),
+        "",
+      );
+      final companions = {
+        "$path.files.zip",
+        "$plain.files.zip",
+        "${p.withoutExtension(plain)}.files.zip",
+      };
       final chosen = paths.where((item) => item != path).firstOrNull;
       if (chosen != null &&
-          p.basename(chosen).toLowerCase() !=
-              p.basename(companion).toLowerCase()) {
+          !companions.any(
+            (item) =>
+                p.basename(item).toLowerCase() ==
+                p.basename(chosen).toLowerCase(),
+          )) {
         throw const FormatException("DSL resource file mismatch");
       }
-      if (chosen != null ||
-          (selection == null && File(companion).existsSync())) {
-        final resources = _read(chosen ?? companion, selection);
+      final companion =
+          chosen ??
+          (selection == null
+              ? companions.where((item) => File(item).existsSync()).firstOrNull
+              : null);
+      if (companion != null) {
+        final resources = _read(companion, selection);
         ZipDecoder().decodeBytes(resources, throwOnError: true);
         dict.resources = resources;
       }

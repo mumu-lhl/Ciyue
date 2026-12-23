@@ -73,6 +73,29 @@ void main() {
       );
     },
   );
+  test("DSL title tabs and alternate resource ZIP names from Android", () {
+    final bytes = ZipEncoder().encodeBytes(
+      Archive()..addFile(ArchiveFile.bytes("a.png", [1])),
+    );
+    for (final side in ["example.files.zip", "example.dsl.dz.files.zip"]) {
+      final selection = {
+        "example.dsl.dz": Uint8List.fromList(
+          gzip.encode(utf8.encode('#NAME\t"Demo"\nterm\n [s]a.png[/s]')),
+        ),
+        side: bytes,
+      };
+      final ifo = importDictionaryCopy(
+        selection.keys.toList(),
+        temp.path,
+        selection: selection,
+      );
+      expect(File(ifo).readAsStringSync(), contains("bookname=Demo"));
+      expect(
+        File(ifo.replaceFirst(".ifo", ".res.zip")).readAsBytesSync(),
+        bytes,
+      );
+    }
+  });
   test("DSL nested articles keep their own lookup keys", () async {
     final path = file(
       "phrases.dsl",

@@ -123,7 +123,7 @@ void _dsl(String raw, _Book book) {
   for (final line in const LineSplitter().convert(text)) {
     if (line.trim().isEmpty) continue;
     if (line.startsWith("#")) {
-      if (line.startsWith("#NAME ")) {
+      if (line.startsWith("#NAME ") || line.startsWith("#NAME\t")) {
         book.title = line.substring(6).replaceAll('"', "").trim();
       }
       continue;
