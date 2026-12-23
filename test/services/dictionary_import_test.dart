@@ -1,0 +1,174 @@
+import "dart:convert";
+import "dart:io";
+import "dart:typed_data";
+
+import "package:archive/archive.dart";
+import "package:ciyue/services/imports/dictionary_import.dart";
+import "package:dict_reader/dict_reader.dart";
+import "package:flutter_test/flutter_test.dart";
+
+void main() {
+  late Directory temp;
+  setUp(() => temp = Directory.systemTemp.createTempSync("formats-"));
+  tearDown(() => temp.deleteSync(recursive: true));
+  String file(String name, List<int> data) =>
+      (File("${temp.path}/$name")..writeAsBytesSync(data)).path;
+  Future<String> read(List<String> files, String key) async {
+    final ifo = importDictionaryCopy(files, temp.path);
+    final reader = StarDictReader(ifo.substring(0, ifo.length - 4));
+    try {
+      await reader.init();
+      return (await reader.lookup(key)).single.content;
+    } finally {
+      await reader.close();
+    }
+  }
+
+  test("UTF-16 dictzip DSL aliases, formatting and references", () async {
+    const text = '#NAME "FA"\ncolo(u)r\nرنگ\n\t[b]~[/b] <<red>> {{comment}}';
+    final path = file(
+      "fa.dsl.dz",
+      gzip.encode([
+        255,
+        254,
+        for (final c in text.codeUnits) ...[c & 255, c >> 8],
+      ]),
+    );
+    for (final word in ["color", "colour", "رنگ"]) {
+      expect(
+        await read([path], word),
+        contains('<b>color</b> <a href="entry://red">red</a>'),
+      );
+    }
+  });
+  test("compressed XDXF aliases and nested markup", () async {
+    final path = file(
+      "demo.xdxf.dz",
+      gzip.encode(
+        utf8.encode(
+          "<xdxf><ar><k>one</k><k>1</k><def><b>یک</b></def></ar></xdxf>",
+        ),
+      ),
+    );
+    expect(await read([path], "1"), contains("<b>یک</b>"));
+  });
+  test("DictD uses byte offsets with compressed and plain data", () async {
+    final index = file("demo.index", utf8.encode("one\tC\tE\n"));
+    final data = utf8.encode("xxیک");
+    expect(await read([index, file("demo.dict", data)], "one"), "یک");
+    file("demo.dict.dz", gzip.encode(data));
+    expect(await read([index], "one"), "یک");
+  });
+  test("GLS preserves HTML, alternatives and duplicate senses", () async {
+    final path = file(
+      "demo.gls",
+      utf8.encode(
+        "### Glossary title: Demo\r\n### Glossary section:\r\na|A1\r\n<b>first</b>\r\n\r\na\r\nsecond",
+      ),
+    );
+    expect(await read([path], "A1"), "<b>first</b>");
+    expect(await read([path], "a"), "<b>first</b><hr>second");
+  });
+  test("Yomitan structured content, readings, frequency and pitch", () async {
+    final archive = Archive();
+    void add(String name, Object data) =>
+        archive.addFile(ArchiveFile.bytes(name, utf8.encode(jsonEncode(data))));
+    add("index.json", {"title": "test", "format": 3});
+    add("term_bank_1.json", [
+      [
+        "犬",
+        "いぬ",
+        "",
+        "",
+        1,
+        [
+          {
+            "type": "structured-content",
+            "content": {"tag": "b", "content": "dog & pup"},
+          },
+        ],
+        1,
+        "",
+      ],
+    ]);
+    add("term_meta_bank_1.json", [
+      ["犬", "freq", 12],
+      [
+        "犬",
+        "pitch",
+        {
+          "reading": "いぬ",
+          "pitches": [
+            {"position": 2},
+          ],
+        },
+      ],
+    ]);
+    final path = file("demo.zip", ZipEncoder().encodeBytes(archive));
+    expect(await read([path], "いぬ"), contains("<b>dog &amp; pup</b>"));
+    expect(await read([path], "犬"), contains("Frequency: 12"));
+    expect(await read([path], "犬"), contains("Pitch: 2"));
+  });
+  for (final codec in ["", "zlib", "bz2", "lzma2"]) {
+    test("SLOB $codec reads bin offsets and content types", () async {
+      final bin = [0, 0, 0, 0, 0, 0, 1, 44, ...utf8.encode("abc" * 100)];
+      final compressed = switch (codec) {
+        "zlib" => zlib.encode(bin),
+        "bz2" => BZip2Encoder().encodeBytes(bin),
+        // Python lzma.compress with FORMAT_RAW and FILTER_LZMA2.
+        "lzma2" => base64Decode("4AEzAA9dAABpfp/zyTt4ihVU01HAAAA="),
+        _ => bin,
+      };
+      List<int> u32(int n) =>
+          (ByteData(4)..setUint32(0, n)).buffer.asUint8List();
+      final header = [
+        ...ascii.encode("!-1SLOB\x1f"),
+        ...List.filled(16, 0),
+        5,
+        ...ascii.encode("utf-8"),
+        codec.length,
+        ...ascii.encode(codec),
+        0,
+        1,
+        0,
+        10,
+        ...ascii.encode("text/plain"),
+        ...u32(1),
+      ];
+      final refs = [
+        ...u32(1),
+        ...List.filled(8, 0),
+        0,
+        3,
+        ...ascii.encode("key"),
+        ...List.filled(7, 0),
+      ];
+      final store = [
+        ...u32(1),
+        ...List.filled(8, 0),
+        ...u32(1),
+        0,
+        ...u32(compressed.length),
+        ...compressed,
+      ];
+      final start = header.length + 16 + refs.length;
+      final path = file("demo.slob", [
+        ...header,
+        ...u32(0),
+        ...u32(start),
+        ...u32(0),
+        ...u32(start + store.length),
+        ...refs,
+        ...store,
+      ]);
+      expect(await read([path], "key"), "abc" * 100);
+    });
+  }
+  test("invalid input leaves no converted copy", () {
+    for (final ext in ["slob", "zip", "gls", "dsl", "xdxf", "index"]) {
+      final path = file("bad.$ext", [1, 2, 3]);
+      expect(() => importDictionaryCopy([path], temp.path), throwsA(anything));
+    }
+    expect(temp.listSync().whereType<Directory>(), isEmpty);
+  });
+}

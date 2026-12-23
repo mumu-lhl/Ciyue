@@ -1,0 +1,152 @@
+import "dart:convert";
+import "dart:io";
+import "dart:typed_data";
+
+import "package:archive/archive.dart";
+import "package:ciyue/services/imports/text_encoding.dart";
+import "package:crypto/crypto.dart";
+import "package:path/path.dart" as p;
+import "package:xml/xml.dart";
+
+part "slob.dart";
+part "text_formats.dart";
+part "yomitan.dart";
+
+const _limit = 128 * 1024 * 1024;
+const _escape = HtmlEscape(HtmlEscapeMode.element);
+
+String _html(String s) => _escape.convert(s).replaceAll("\n", "<br>");
+
+Uint8List _read(String path) {
+  final file = File(path);
+  if (file.lengthSync() > _limit) {
+    throw const FormatException("File exceeds 128 MiB");
+  }
+  final bytes = file.readAsBytesSync();
+  return path.toLowerCase().endsWith(".dz")
+      ? GZipDecoder().decodeBytes(
+          bytes,
+          verify: true,
+          throwOnError: true,
+          maxOutputSize: _limit,
+        )
+      : bytes;
+}
+
+/// Run in a worker isolate. Only publish a complete StarDict triple, and
+/// never use a user-supplied filename or an archive member as an output path.
+String importDictionaryCopy(List<String> paths, String support) {
+  final files = paths
+      .where(
+        (s) => !RegExp(r"\.dict(\.dz)?$", caseSensitive: false).hasMatch(s),
+      )
+      .toList();
+  final path = files.single;
+  final name = p
+      .basename(path)
+      .replaceFirst(RegExp(r"\.dz$", caseSensitive: false), "");
+  final ext = p.extension(name).toLowerCase();
+  final data = _read(path);
+  final dict = _Book(p.basenameWithoutExtension(name));
+  switch (ext) {
+    case ".dsl":
+      _dsl(decodeDictionaryText(data), dict);
+    case ".gls":
+      _gls(decodeDictionaryText(data), dict);
+    case ".xdxf":
+      _xdxf(decodeDictionaryText(data), dict);
+    case ".index":
+      final stem = p.withoutExtension(path);
+      final side = paths.where((s) => s != path).toList();
+      final file = side.isEmpty
+          ? (File("$stem.dict.dz").existsSync()
+                ? "$stem.dict.dz"
+                : "$stem.dict")
+          : side.single;
+      if (p
+              .basename(file)
+              .toLowerCase()
+              .replaceFirst(RegExp(r"\.dict(\.dz)?$"), "") !=
+          p.basename(stem).toLowerCase()) {
+        throw const FormatException("DictD file mismatch");
+      }
+      _dictd(utf8.decode(data), _read(file), dict);
+    case ".slob":
+      _slob(data, dict);
+    case ".zip":
+      _yomitan(data, dict);
+    default:
+      throw const FormatException("Unsupported file");
+  }
+  return dict.save(support);
+}
+
+class _Book {
+  _Book(this.title);
+  String title;
+  final entries = <String, List<String>>{};
+  int size = 0;
+  void add(String key, String body) {
+    key = key.trim();
+    if (key.isEmpty || body.trim().isEmpty) return;
+    if (key.contains("\x00") || utf8.encode(key).length > 255) {
+      throw const FormatException("Invalid StarDict key");
+    }
+    size += key.length + body.length;
+    if (size > _limit || entries.length >= 1000000) {
+      throw const FormatException("Dictionary too large");
+    }
+    (entries[key] ??= []).add(body);
+  }
+
+  String save(String support) {
+    if (entries.isEmpty) throw const FormatException("Empty dictionary");
+    final root = Directory(p.join(support, "converted_dictionaries"))
+      ..createSync(recursive: true);
+    final stage = root.createTempSync("import-");
+    try {
+      final base = p.join(stage.path, "book");
+      final keys = entries.keys.toList()
+        ..sort((a, b) {
+          final order = a.toLowerCase().compareTo(b.toLowerCase());
+          return order == 0 ? a.compareTo(b) : order;
+        });
+      final index = BytesBuilder(copy: false);
+      final output = File("$base.dict").openSync(mode: FileMode.write);
+      try {
+        var offset = 0;
+        for (final key in keys) {
+          final body = utf8.encode(entries[key]!.join("<hr>"));
+          index.add(utf8.encode(key));
+          index.addByte(0);
+          index.add(
+            (ByteData(8)
+                  ..setUint32(0, offset)
+                  ..setUint32(4, body.length))
+                .buffer
+                .asUint8List(),
+          );
+          output.writeFromSync(body);
+          offset += body.length;
+        }
+      } finally {
+        output.closeSync();
+      }
+      final bytes = index.takeBytes();
+      File("$base.idx").writeAsBytesSync(bytes);
+      final info =
+          "StarDict's dict ifo file\nversion=2.4.2\nwordcount=${keys.length}\nidxfilesize=${bytes.length}\nbookname=${title.replaceAll(RegExp(r"[\r\n\x00]"), " ")}\nsametypesequence=h\n";
+      File("$base.ifo").writeAsStringSync(info);
+      final digest = sha256.convert([
+        ...utf8.encode(info),
+        ...sha256.convert(bytes).bytes,
+        ...sha256.convert(File("$base.dict").readAsBytesSync()).bytes,
+      ]);
+      final target = p.join(root.path, digest.toString());
+      if (!Directory(target).existsSync()) stage.renameSync(target);
+      return p.join(target, "book.ifo");
+    } finally {
+      if (stage.existsSync()) stage.deleteSync(recursive: true);
+    }
+  }
+}

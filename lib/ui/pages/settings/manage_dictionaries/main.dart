@@ -1,5 +1,6 @@
 import "dart:async";
 import "dart:io";
+import "dart:isolate";
 
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
@@ -8,6 +9,7 @@ import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/repositories/dictionary.dart";
 import "package:ciyue/repositories/dictionary_files.dart";
 import "package:ciyue/repositories/hunspell.dart";
+import "package:ciyue/services/imports/dictionary_import.dart";
 import "package:ciyue/services/personal_dictionary_service.dart";
 import "package:ciyue/services/platform.dart";
 import "package:ciyue/services/toast.dart";
@@ -15,11 +17,13 @@ import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/loading_dialog.dart";
 import "package:ciyue/ui/pages/settings/personal_dictionary/personal_dictionary_io.dart";
 import "package:ciyue/utils.dart";
+import "package:file_selector/file_selector.dart" show openFiles, XTypeGroup;
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:go_router/go_router.dart";
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart";
+import "package:path_provider/path_provider.dart";
 import "package:url_launcher/url_launcher.dart";
 
 /// Shows the name dialog for a new personal dictionary, or for renaming
@@ -391,6 +395,62 @@ void showRecommendedDialog(BuildContext context) {
       ],
     ),
   );
+}
+
+const _extraFormats = "DSL · XDXF · DictD · SLOB · GLS · Yomitan ZIP";
+
+Future<void> _importExtraFormat(BuildContext context) async {
+  final l10n = AppLocalizations.of(context)!;
+  final files = await openFiles(
+    acceptedTypeGroups: const [
+      XTypeGroup(
+        label: _extraFormats,
+        extensions: [
+          "dsl",
+          "dz",
+          "xdxf",
+          "index",
+          "dict",
+          "slob",
+          "gls",
+          "zip",
+        ],
+      ),
+    ],
+  );
+  if (files.isEmpty || !context.mounted) return;
+  showLoadingDialog(context, text: l10n.loading);
+  late final String ifo;
+  try {
+    final support = (await getApplicationSupportDirectory()).path;
+    final paths = files.map((f) => f.path).toList();
+    ifo = await Isolate.run(() => importDictionaryCopy(paths, support));
+  } catch (e, stack) {
+    talker.error("Dictionary conversion failed", e, stack);
+    if (!context.mounted) return;
+    closeLoadingDialog(context);
+    await ToastService.show(
+      e is FormatException
+          ? "${l10n.error}: ${e.message}"
+          : l10n.personalDictionaryOperationFailed,
+      context,
+      type: ToastType.error,
+    );
+    return;
+  }
+  if (context.mounted) await selectStardict(context, [ifo]);
+}
+
+class _OtherFormatsButton extends StatelessWidget {
+  const _OtherFormatsButton();
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: "${AppLocalizations.of(context)!.import} · $_extraFormats",
+      icon: const Icon(Icons.import_export),
+      onPressed: () => _importExtraFormat(context),
+    );
+  }
 }
 
 class AddButton extends StatelessWidget {
@@ -2041,6 +2101,11 @@ class ManageDictionariesBody extends ConsumerWidget {
                               label: Text(l10n.add),
                             ),
                             OutlinedButton.icon(
+                              onPressed: () => _importExtraFormat(context),
+                              icon: const Icon(Icons.import_export),
+                              label: const Text(_extraFormats),
+                            ),
+                            OutlinedButton.icon(
                               onPressed: () => showRecommendedDialog(context),
                               icon: const Icon(
                                 Icons.explore_outlined,
@@ -2187,6 +2252,7 @@ class ManageDictionariesPageState extends State<ManageDictionariesPage> {
             onPressed: () => context.push("/full-text-index-overview"),
           ),
           const AddButton(),
+          const _OtherFormatsButton(),
           const NewPersonalDictionaryButton(),
         ],
       ),

@@ -1,0 +1,203 @@
+part of "dictionary_import.dart";
+
+String _link(String key) =>
+    '<a href="entry://${Uri.encodeComponent(key)}">${_html(key)}</a>';
+
+String _markup(String text, String key) {
+  final out = StringBuffer();
+  final tags = RegExp(
+    r"\\(.)|<<([^>]+)>>|\[ref\](.*?)\[/ref\]|\[(/?)([a-z*'!0-9]+)(?: ([^\]]+))?\]|~",
+    caseSensitive: false,
+  );
+  var pos = 0;
+  for (final m in tags.allMatches(text)) {
+    out.write(_html(text.substring(pos, m.start)));
+    pos = m.end;
+    if (m[1] != null) {
+      out.write(_html(m[1]!));
+      continue;
+    }
+    if (m[2] != null || m[3] != null) {
+      out.write(_link(m[2] ?? m[3]!));
+      continue;
+    }
+    if (m[0] == "~") {
+      out.write(_html(key));
+      continue;
+    }
+    final tag = m[5]!.toLowerCase();
+    final end = m[4] == "/";
+    if (const {"b", "i", "u", "sub", "sup", "s"}.contains(tag)) {
+      out.write("<${m[4]}$tag>");
+    } else if (tag == "c") {
+      final color = m[6] ?? "green";
+      out.write(
+        end
+            ? "</span>"
+            : RegExp(r"^(?:[a-zA-Z]+|#[0-9a-fA-F]{6})$").hasMatch(color)
+            ? '<span style="color:$color">'
+            : "<span>",
+      );
+    } else if (RegExp(r"^m[0-9]?$").hasMatch(tag)) {
+      out.write(
+        end
+            ? "</div>"
+            : '<div style="margin-inline-start:${int.tryParse(tag.substring(1)) ?? 0}em">',
+      );
+    } else if (tag == "ex" || tag == "p" || tag == "trn" || tag == "t") {
+      out.write(end ? "</span>" : '<span class="dsl-$tag">');
+    } else if (tag == "br") {
+      out.write("<br>");
+    }
+  }
+  out.write(_html(text.substring(pos)));
+  return out.toString();
+}
+
+void _dsl(String raw, _Book book) {
+  final keys = <String>[];
+  final lines = <String>[];
+  void emit() {
+    if (lines.isEmpty) return;
+    if (keys.isEmpty) throw const FormatException("DSL article without a key");
+    final body = _markup(lines.join("\n"), keys.first);
+    for (final k in keys.toSet()) {
+      book.add(k, body);
+    }
+    keys.clear();
+    lines.clear();
+  }
+
+  final text = raw.replaceAll(RegExp(r"(?<!\\)\{\{.*?\}\}", dotAll: true), "");
+  for (final line in const LineSplitter().convert(text)) {
+    if (line.trim().isEmpty) continue;
+    if (line.startsWith("#")) {
+      if (line.startsWith("#NAME ")) {
+        book.title = line.substring(6).replaceAll('"', "").trim();
+      }
+      continue;
+    }
+    if (line.startsWith(" ") || line.startsWith("\t")) {
+      lines.add(line.trimLeft());
+      continue;
+    }
+    emit();
+    final head = line.replaceAll(RegExp(r"(?<!\\)\{.*?\}"), "");
+    var variants = [head];
+    final optional = RegExp(r"(?<!\\)\(([^()]*)\)");
+    while (optional.hasMatch(variants.first)) {
+      if (variants.length >= 64) {
+        throw const FormatException("Too many optional parts");
+      }
+      variants = [
+        for (final v in variants) ...[
+          v.replaceFirst(optional, ""),
+          v.replaceFirstMapped(optional, (m) => m[1]!),
+        ],
+      ];
+    }
+    keys.addAll(
+      variants.map((v) => v.replaceAllMapped(RegExp(r"\\(.)"), (m) => m[1]!)),
+    );
+  }
+  emit();
+}
+
+void _gls(String text, _Book book) {
+  String? head;
+  final body = <String>[];
+  void emit() {
+    if (head != null && body.isNotEmpty) {
+      for (final key in head!.split("|")) {
+        book.add(key, body.join("<br>"));
+      }
+    }
+    head = null;
+    body.clear();
+  }
+
+  for (final line in const LineSplitter().convert(text)) {
+    if (line.startsWith("###")) {
+      if (line.toLowerCase().startsWith("### glossary title:")) {
+        book.title = line.substring(line.indexOf(":") + 1).trim();
+      }
+    } else if (line.trim().isEmpty) {
+      emit();
+    } else if (head == null) {
+      head = line;
+    } else {
+      body.add(line);
+    }
+  }
+  emit();
+}
+
+void _xdxf(String text, _Book book) {
+  final root = XmlDocument.parse(text).rootElement;
+  if (root.name.local != "xdxf") throw const FormatException("Expected XDXF");
+  final title = root.getElement("full_name")?.innerText;
+  if (title != null) book.title = title;
+  String render(XmlNode n) {
+    if (n is XmlText || n is XmlCDATA) return _html(n.value ?? "");
+    if (n is! XmlElement) return "";
+    final tag = n.name.local;
+    if (tag == "k") return "";
+    if (tag == "kref") return _link(n.innerText);
+    if (tag == "br") return "<br>";
+    final body = n.children.map(render).join();
+    return switch (tag) {
+      "b" || "i" || "u" || "sup" || "sub" => "<$tag>$body</$tag>",
+      "def" || "ex" || "deftext" => "<div>$body</div>",
+      "tr" => "[$body]",
+      _ => body,
+    };
+  }
+
+  for (final article in root.findAllElements("ar")) {
+    final body = render(article);
+    for (final key in article.findElements("k")) {
+      book.add(key.innerText, body);
+      if (key.findElements("opt").isNotEmpty) {
+        book.add(
+          key.children
+              .where((n) => n is! XmlElement || n.name.local != "opt")
+              .map((n) => n.innerText)
+              .join(),
+          body,
+        );
+      }
+    }
+  }
+}
+
+void _dictd(String index, Uint8List data, _Book book) {
+  int number(String digits) {
+    if (digits.isEmpty || digits.length > 6) {
+      throw const FormatException("Invalid DictD offset");
+    }
+    var value = 0;
+    for (final c in digits.split("")) {
+      final n =
+          "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+              .indexOf(c);
+      if (n < 0) throw const FormatException("Invalid DictD digit");
+      value = value * 64 + n;
+    }
+    return value;
+  }
+
+  for (final line in const LineSplitter().convert(index)) {
+    if (line.isEmpty) continue;
+    final parts = line.split("\t");
+    if (parts.length < 3) throw const FormatException("Invalid DictD row");
+    final start = number(parts[1]);
+    final end = start + number(parts[2]);
+    if (end > data.length) throw const FormatException("Truncated DictD data");
+    if (!parts.first.startsWith("00database")) {
+      book.add(
+        parts.first,
+        _html(utf8.decode(Uint8List.sublistView(data, start, end))),
+      );
+    }
+  }
+}

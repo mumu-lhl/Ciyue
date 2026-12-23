@@ -14,6 +14,30 @@ is imported. To keep both, give them different base names — `dict-mdx.mdx` and
 `dict-stardict.ifo`, for example.
 :::
 
+## Importing other formats
+
+In **Manage dictionaries**, choose the import/export arrows (or the
+button listing formats on an empty library). Select one dictionary at a
+time. On Android, select both DictD files together, since the document
+picker may give the app access to just the selected files.
+
+| Source | What to select |
+| --- | --- |
+| Lingvo | `.dsl` or `.dsl.dz` with Unicode text. Common styles, indentation, aliases, optional spellings and references are converted to HTML. |
+| XDXF | `.xdxf` or `.xdxf.dz` with article keys, definitions and references |
+| DictD | `.index` with the matching UTF-8 `.dict` or `.dict.dz` |
+| Aard 2 | Single UTF-8 `.slob` file with plain or HTML articles, uncompressed or using zlib, bzip2 or LZMA2 |
+| Babylon source | Unicode `.gls` or `.gls.dz` with blank lines separating articles |
+| Yomitan | ZIP containing index.json and numbered term, kanji or metadata banks. Readings are searchable. Frequency and pitch positions appear in the article. |
+
+The app keeps the original intact and creates a private StarDict snapshot.
+Import again after editing the source. Identical conversions reuse the same
+files. Removing a registration leaves the snapshot on disk.
+Only import trusted dictionaries, since HTML articles can include active content.
+The converter runs in memory. Each input and decompressed text or bank set
+is limited to 128 MiB. External resource packs, split SLOB volumes, legacy
+code pages and custom presentation tags are not reproduced.
+
 ## MDict
 
 An MDict dictionary is one `.mdx` file plus optional resource files:
