@@ -143,15 +143,23 @@ class StorageUsageViewModel extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  int _refreshGeneration = 0;
+
   Future<void> refresh() async {
+    final generation = ++_refreshGeneration;
     _isLoading = true;
     _errorMessage = null;
     _notify();
     try {
-      _usages = await _service.measure();
-      _personalDictionaryEstimates = await _service
-          .measurePersonalDictionaries();
-      _ocrModelEstimates = await _service.measureOcrModels();
+      final usages = await _service.measure();
+      final personal = await _service.measurePersonalDictionaries();
+      final models = await _service.measureOcrModels();
+      // Publish one consistent snapshot. Returning from dictionary management
+      // can overlap the refresh triggered by clearing unused copies.
+      if (_disposed || generation != _refreshGeneration) return;
+      _usages = usages;
+      _personalDictionaryEstimates = personal;
+      _ocrModelEstimates = models;
       // Drop unchecked kinds that are gone or no longer clearable, so a
       // stale entry can never exclude a category that was re-measured
       // with bytes again.
@@ -162,22 +170,28 @@ class StorageUsageViewModel extends ChangeNotifier {
             (_usageFor(kind)!.bytes ?? 0) <= 0,
       );
     } catch (e) {
+      if (_disposed || generation != _refreshGeneration) return;
       _errorMessage = e.toString();
       _usages = [];
       _personalDictionaryEstimates = [];
       _ocrModelEstimates = [];
     } finally {
-      _isLoading = false;
-      _notify();
+      if (generation == _refreshGeneration) {
+        _isLoading = false;
+        _notify();
+      }
     }
   }
 
   /// Deletes the selected clearable categories (see [isSelected]),
-  /// continuing past individual failures. The full-text index goes first,
-  /// then the file-backed caches. Returns the total bytes freed.
-  Future<int> clearSelectedCache() async {
+  /// continuing past failures. Keep the outcome separate from the subsequent
+  /// refresh, which can succeed even when a file was locked.
+  Future<({int freed, Set<StorageCategoryKind> failed})>
+  clearSelectedCache() async {
     var freed = 0;
+    final failed = <StorageCategoryKind>{};
     for (final kind in [
+      StorageCategoryKind.unusedBabylonCopies,
       StorageCategoryKind.fullTextIndex,
       StorageCategoryKind.dictionaryIndexCache,
       StorageCategoryKind.pronunciationCache,
@@ -185,13 +199,19 @@ class StorageUsageViewModel extends ChangeNotifier {
     ]) {
       if (!isSelected(kind)) continue;
       try {
-        freed += await _clearOne(kind);
+        if (kind == StorageCategoryKind.unusedBabylonCopies) {
+          final result = await _service.clearUnusedBabylonCopies();
+          freed += result.freed;
+          if (result.failures > 0) failed.add(kind);
+        } else {
+          freed += await _clearOne(kind);
+        }
       } catch (_) {
-        // Keep going with the remaining categories.
+        failed.add(kind);
       }
     }
     await refresh();
-    return freed;
+    return (freed: freed, failed: failed);
   }
 
   Future<int> _clearOne(StorageCategoryKind kind) async {

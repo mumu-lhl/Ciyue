@@ -120,6 +120,12 @@
       }
     }
   },
+  "storageBabylonCopies": "نسخه‌های تبدیل‌شدهٔ بابیلون",
+  "@storageBabylonCopies": {},
+  "storageUnusedBabylonCopies": "نسخه‌های بدون استفادهٔ بابیلون",
+  "@storageUnusedBabylonCopies": {},
+  "storageClearIncomplete": "پاک‌سازی کامل نشد. برخی فایل‌ها حذف نشدند.",
+  "@storageClearIncomplete": {},
   "clearHistory": "حذف سوابق",
   "@clearHistory": {},
   "clearHistoryConfirm": "آیا از حذف سوابق اطمینان دارید؟",

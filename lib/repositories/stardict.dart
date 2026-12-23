@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/services/babylon_storage.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/repositories/base_dictionary.dart";
 import "package:ciyue/services/lookup_keys.dart";
@@ -31,6 +32,10 @@ class Stardict extends BaseLoadedDictionary {
 
   Stardict({required super.path});
 
+  BabylonRevision? _babylon;
+
+  Future<bool> babylonCopyChanged() async => await _babylon?.changed() ?? false;
+
   void _ensureReader() {
     if (!_readerInitialized) {
       reader = StarDictReader(path);
@@ -45,6 +50,13 @@ class Stardict extends BaseLoadedDictionary {
   Future<void> _initializeMetadata() async {
     id = await dictionaryListDao.getId(path);
     type = await dictionaryListDao.getType(id);
+    if (basename(path) == "glossary") {
+      final support = await getApplicationSupportDirectory();
+      _babylon = await BabylonRevision.capture(
+        Directory(join(support.path, "babylon")),
+        path,
+      );
+    }
     _ensureReader();
     await reader.initMetadata();
     setDefaultTitle();
@@ -184,6 +196,18 @@ class Stardict extends BaseLoadedDictionary {
       }
     } catch (_) {}
 
+    if (basename(path) == "glossary") {
+      final support = await getApplicationSupportDirectory();
+      final root = Directory(join(support.path, "babylon"));
+      if (isBabylonCopy(root, path)) {
+        try {
+          removeBabylonCopy(root, path);
+        } on FileSystemException catch (error) {
+          talker.warning("Babylon cleanup deferred: $error");
+        }
+        return;
+      }
+    }
     if (Platform.isAndroid && !isFullFlavor()) {
       for (final extension in [".ifo", ".idx", ".dict", ".dict.dz", ".syn"]) {
         final file = File("$path$extension");
