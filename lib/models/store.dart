@@ -308,10 +308,16 @@ class StoreItemEntry {
   final StoreItem item;
   final String? catalogName;
 
+  /// True for entries rebuilt from an installed item's local manifest rather
+  /// than supplied by a catalog source. They can still be activated and
+  /// uninstalled, but have no download or update source.
+  final bool isInstalledOnly;
+
   const StoreItemEntry({
     required this.source,
     required this.item,
     this.catalogName,
+    this.isInstalledOnly = false,
   });
 
   /// Storage key used to track installed items, active downloads, and updates
