@@ -64,9 +64,9 @@ class PaddlePostprocessTest {
         val width = 30
         val height = 10
         val probabilities = FloatArray(width * height) { 0.05f }
-        for (y in 3..5) {
+        for (y in 2..7) {
             for (x in 4..6) probabilities[y * width + x] = 0.9f
-            for (x in 11..14) probabilities[y * width + x] = 0.9f
+            for (x in 10..13) probabilities[y * width + x] = 0.9f
         }
 
         val boxes = PaddlePostprocess.detectBoxes(
@@ -81,7 +81,82 @@ class PaddlePostprocessTest {
         assertEquals(1, boxes.size)
         val box = boxes.single()
         assertEquals(4, box.left)
+        assertEquals(14, box.right)
+    }
+
+    @Test
+    fun `merges a tiny faint leading fragment into the line`() {
+        val width = 24
+        val height = 10
+        val probabilities = FloatArray(width * height) { 0.05f }
+        // A two-pixel-tall faint run of the leading glyph, separated from the
+        // rest of the line by four empty columns.
+        for (y in 4..5) {
+            for (x in 2..3) probabilities[y * width + x] = 0.24f
+        }
+        for (y in 3..5) {
+            for (x in 8..14) probabilities[y * width + x] = 0.8f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+            unclipRatio = 0f,
+        )
+
+        assertEquals(1, boxes.size)
+        val box = boxes.single()
+        assertEquals(2, box.left)
         assertEquals(15, box.right)
+        assertTrue(box.score > 0.75f)
+    }
+
+    @Test
+    fun `keeps a column gutter wider than the glyph-relative gap limit`() {
+        val width = 30
+        val height = 12
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (y in 2..7) {
+            for (x in 4..6) probabilities[y * width + x] = 0.9f
+            for (x in 13..16) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+            unclipRatio = 0f,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].left < boxes[1].left)
+    }
+
+    @Test
+    fun `keeps stacked rows separated by a narrow vertical gap`() {
+        val width = 40
+        val height = 20
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (x in 5..24) {
+            for (y in 3..5) probabilities[y * width + x] = 0.9f
+            for (y in 8..10) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].top < boxes[1].top)
     }
 
     @Test
@@ -186,6 +261,30 @@ class PaddlePostprocessTest {
         assertEquals(2, boxes.size)
         assertTrue(boxes[0].top < boxes[1].top)
         assertTrue(boxes[0].left > boxes[1].left)
+    }
+
+    @Test
+    fun `keeps bottom-aligned boxes of different heights in one row`() {
+        val width = 90
+        val height = 40
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (y in 24..29) {
+            for (x in 5..24) probabilities[y * width + x] = 0.9f
+        }
+        for (y in 6..29) {
+            for (x in 40..79) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].left < boxes[1].left)
     }
 
     @Test
