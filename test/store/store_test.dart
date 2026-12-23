@@ -24,12 +24,16 @@ import "package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
 
 /// Serves a catalog with one updatable OCR model and a GitHub release whose
-/// response can be gated, so tests can control when an update check completes.
+/// body can vary per request, so tests can control both the version and the
+/// completion timing of each update check.
 class _StoreUpdateAdapter implements HttpClientAdapter {
-  _StoreUpdateAdapter({required this.repo, this.releaseGate});
+  _StoreUpdateAdapter({required this.repo, this.releaseResponse});
 
   final String repo;
-  final Completer<void>? releaseGate;
+
+  /// Returns the JSON body for the zero-based [index]-th release request.
+  /// Awaiting a Completer here lets a test hold one check until after a reload.
+  final Future<String> Function(int index)? releaseResponse;
   var _releaseRequestCount = 0;
 
   int get releaseRequestCount => _releaseRequestCount;
@@ -66,14 +70,16 @@ items:
       );
     }
     if (url.contains("api.github.com/repos/$repo/releases/latest")) {
-      _releaseRequestCount++;
-      if (releaseGate != null) await releaseGate!.future;
+      final index = _releaseRequestCount++;
+      final body = releaseResponse == null
+          ? jsonEncode({
+              "tag_name": "v2",
+              "published_at": "2026-12-01T00:00:00Z",
+              "assets": [],
+            })
+          : await releaseResponse!(index);
       return ResponseBody.fromString(
-        jsonEncode({
-          "tag_name": "v2",
-          "published_at": "2026-12-01T00:00:00Z",
-          "assets": [],
-        }),
+        body,
         200,
         headers: {
           Headers.contentTypeHeader: [Headers.jsonContentType],
@@ -990,6 +996,7 @@ items:
           return;
         }
       }
+      fail("StorePage did not finish loading within the poll budget.");
     }
 
     testWidgets(
@@ -1122,7 +1129,7 @@ PostProcess:
       },
     );
 
-    testWidgets("ignores an update check that finishes after a reload", (
+    testWidgets("discards an update check from a superseded load", (
       tester,
     ) async {
       await settings.setStoreOfficialCatalogEnabled(true);
@@ -1136,40 +1143,73 @@ PostProcess:
       }))!;
       cleanupInstalledKeys.add(installed.itemId);
 
-      final gate = Completer<void>();
+      // Two release checks from successive loads: the older one reports v2
+      // (an update) and the newer one reports v1 (no update). They finish in
+      // reverse order, so only the generation guard can discard the stale
+      // v2 result; without it the Update button would appear.
+      final gateOld = Completer<void>();
+      final gateNew = Completer<void>();
       final originalAdapter = AppHttp.dio.httpClientAdapter;
       final adapter = _StoreUpdateAdapter(
         repo: "example/delayed",
-        releaseGate: gate,
+        releaseResponse: (index) async {
+          if (index == 0) {
+            await gateOld.future;
+            return jsonEncode({
+              "tag_name": "v2",
+              "published_at": "2026-12-01T00:00:00Z",
+              "assets": [],
+            });
+          }
+          await gateNew.future;
+          return jsonEncode({
+            "tag_name": "v1",
+            "published_at": "2026-01-01T00:00:00Z",
+            "assets": [],
+          });
+        },
       );
       AppHttp.dio.httpClientAdapter = adapter;
       addTearDown(() => AppHttp.dio.httpClientAdapter = originalAdapter);
 
-      // Warm only the catalog cache so the first load renders the card while
-      // its release check stays gated until after the source is disabled.
+      // Warm only the catalog cache so both loads render the catalog-backed
+      // card while their release checks stay gated.
       await tester.runAsync(() {
         return StoreService.instance.fetchCatalogs(forceRefresh: true);
       });
 
       await pumpStorePage(tester);
-      for (var i = 0; i < 30 && adapter.releaseRequestCount == 0; i++) {
+      for (var i = 0; i < 30 && adapter.releaseRequestCount < 1; i++) {
         await tester.pump(const Duration(milliseconds: 10));
       }
-      expect(adapter.releaseRequestCount, greaterThan(0));
+      expect(adapter.releaseRequestCount, 1);
 
-      await tester.runAsync(
-        () => settings.setStoreOfficialCatalogEnabled(false),
-      );
       await tester.tap(find.byTooltip("Refresh"));
-      await pumpStore(tester);
+      for (var i = 0; i < 30 && adapter.releaseRequestCount < 2; i++) {
+        // The reload awaits real DB/file IO before its update check, then Dio
+        // needs the fake clock to advance through its interceptor chain.
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        });
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(adapter.releaseRequestCount, 2);
 
-      gate.complete();
+      // Newer check finishes first with "no update".
+      gateNew.complete();
+      await tester.pumpAndSettle();
+      expect(find.text("Update"), findsNothing);
+      expect(find.text("Re-download"), findsOneWidget);
+
+      // Older check now finishes with "update available" but must be ignored.
+      gateOld.complete();
       await tester.pumpAndSettle();
 
       expect(find.text("Updatable OCR Model"), findsOneWidget);
       expect(find.text("Update"), findsNothing);
-      expect(find.text("Re-download"), findsNothing);
+      expect(find.text("Re-download"), findsOneWidget);
       expect(find.text("Use"), findsOneWidget);
+      expect(find.text("Uninstall"), findsOneWidget);
     });
   });
 
