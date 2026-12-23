@@ -64,4 +64,74 @@ class BubblePlacementTest {
         assertTrue(BubblePlacement.nearestEdgeIsLeft(left, width, screenWidth))
         assertFalse(BubblePlacement.nearestEdgeIsLeft(right, width, screenWidth))
     }
+
+    @Test
+    fun `only positions close to a horizontal edge count as on edge`() {
+        val tolerance = 40
+        val rightSnap = BubblePlacement.snapX(false, screenWidth, width, margin)
+
+        assertTrue(
+            BubblePlacement.isOnEdge(
+                0,
+                screenWidth,
+                width,
+                margin,
+                tolerance,
+            ),
+        )
+        assertTrue(
+            BubblePlacement.isOnEdge(
+                -width / 2,
+                screenWidth,
+                width,
+                margin,
+                tolerance,
+            ),
+        )
+        assertTrue(
+            BubblePlacement.isOnEdge(
+                rightSnap,
+                screenWidth,
+                width,
+                margin,
+                tolerance,
+            ),
+        )
+        assertTrue(
+            BubblePlacement.isOnEdge(
+                screenWidth - width,
+                screenWidth,
+                width,
+                margin,
+                tolerance,
+            ),
+        )
+        assertFalse(
+            BubblePlacement.isOnEdge(
+                tolerance + 1,
+                screenWidth,
+                width,
+                margin,
+                tolerance,
+            ),
+        )
+        assertFalse(
+            BubblePlacement.isOnEdge(
+                rightSnap - tolerance - 1,
+                screenWidth,
+                width,
+                margin,
+                tolerance,
+            ),
+        )
+        assertFalse(
+            BubblePlacement.isOnEdge(
+                (screenWidth - width) / 2,
+                screenWidth,
+                width,
+                margin,
+                tolerance,
+            ),
+        )
+    }
 }

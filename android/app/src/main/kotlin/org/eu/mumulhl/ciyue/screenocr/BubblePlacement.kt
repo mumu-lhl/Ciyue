@@ -3,9 +3,9 @@ package org.eu.mumulhl.ciyue.screenocr
 /**
  * Pure geometry for the floating bubble's edge states.
  *
- * `x` is the window's left edge in screen pixels. When idle the bubble is
- * pushed halfway past the nearest edge so only half of it stays visible and
- * tappable.
+ * `x` is the window's left edge in screen pixels. A bubble left away from the
+ * left and right edges stays fully visible where the user put it. At an edge
+ * it can hide halfway past the edge, leaving only half visible and tappable.
  */
 internal object BubblePlacement {
     /** Rightmost `x` that shows the whole bubble with the edge margin. */
@@ -27,4 +27,17 @@ internal object BubblePlacement {
     /** Which edge the bubble belongs to, decided by its center. */
     fun nearestEdgeIsLeft(x: Int, width: Int, screenWidth: Int): Boolean =
         x + width / 2 < screenWidth / 2
+
+    /** True when [x] is close enough to a horizontal edge to hide there. */
+    fun isOnEdge(
+        x: Int,
+        screenWidth: Int,
+        width: Int,
+        margin: Int,
+        tolerance: Int,
+    ): Boolean {
+        val leftSnap = snapX(true, screenWidth, width, margin)
+        val rightSnap = snapX(false, screenWidth, width, margin)
+        return x <= leftSnap + tolerance || x >= rightSnap - tolerance
+    }
 }
