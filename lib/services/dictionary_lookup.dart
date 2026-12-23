@@ -332,7 +332,7 @@ class DictionaryLookup {
       );
     }
 
-    return _prefixSuggestions(query, limit);
+    return _prefixSuggestions(query, limit, isCurrent);
   }
 
   Future<DictionarySearchSuggestions> _fullTextSuggestions(
@@ -470,11 +470,12 @@ class DictionaryLookup {
   Future<DictionarySearchSuggestions> _prefixSuggestions(
     String query,
     int limit,
+    bool Function()? isCurrent,
   ) async {
     // A newer keystroke cancels this run: bump first, so even a cache hit
     // abandons the in-flight pipeline for the older query.
-    final gen = ++_prefixGen;
-    bool isCancelled() => gen != _prefixGen;
+    final gen = isCurrent == null ? ++_prefixGen : null;
+    bool isCancelled() => !(isCurrent?.call() ?? (gen == _prefixGen));
 
     final activeDictionaries = dictionaries();
     final fingerprint = _suggestionFingerprint(

@@ -46,7 +46,7 @@ if (__CIYUE_TAP__) {
       const child = backward ? 'lastChild' : 'firstChild';
       function inline(el) {
         const style = getComputedStyle(el);
-        return style.visibility === 'visible' && style.opacity !== '0' &&
+        return style.opacity !== '0' &&
           style.contentVisibility !== 'hidden' &&
           !el.matches('br,img,hr,a,button,input,textarea,select,[contenteditable]') &&
           ['inline', 'contents'].includes(style.display);
@@ -64,6 +64,8 @@ if (__CIYUE_TAP__) {
           cursor = cursor[child];
         }
         if (cursor.nodeType !== 3) continue;
+        // A visible descendant can override an ancestor's visibility.
+        if (getComputedStyle(cursor.parentElement).visibility !== 'visible') break;
         const data = cursor.data;
         const size = 257 - text.length;
         text = backward ? data.slice(-size) + text : text + data.slice(0, size);

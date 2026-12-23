@@ -1082,6 +1082,35 @@ void main() {
       },
     );
 
+    test("pane and overlay both finish prefix morphology", () async {
+      final morphology = FakeMorphology(stemsResult: ["rim"]);
+      final lookup = makeLookup(
+        dictionary: FakeDictionarySource(
+          id: 1,
+          entries: {"rims": "rims"},
+          searchDelay: const Duration(milliseconds: 20),
+        ),
+        others: [
+          FakeDictionarySource(
+            id: 2,
+            entries: {"rim": "rim"},
+            searchDelay: const Duration(milliseconds: 20),
+          ),
+        ],
+        morphology: morphology,
+        enabled: true,
+        mode: HunspellLookupMode.supplement,
+      );
+
+      final results = await Future.wait([
+        lookup.searchSuggestions("rims", isCurrent: () => true, limit: 200),
+        lookup.searchSuggestions("rims"),
+      ]);
+      for (final result in results) {
+        expect(result.dictionarySuggestions, ["rims", "rim"]);
+      }
+    });
+
     test("a superseded keystroke stops before the Hunspell stages", () async {
       final morphology = FakeMorphology(stemsResult: ["rim"]);
       final lookup = makeLookup(
