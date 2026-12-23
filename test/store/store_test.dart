@@ -1,5 +1,7 @@
+import "dart:convert";
 import "dart:io";
 
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/database/app/app.dart";
 import "package:ciyue/database/app/daos.dart";
@@ -11,6 +13,7 @@ import "package:ciyue/ui/pages/store/store_page.dart";
 import "package:drift/drift.dart" hide isNotNull, isNull;
 import "package:drift/native.dart";
 import "package:flutter/services.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart" as p;
@@ -18,6 +21,83 @@ import "package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory testSupportDir;
+  setUpAll(() async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    await initPrefs();
+    testSupportDir = await Directory.systemTemp.createTemp("ciyue-store-test-");
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel("plugins.flutter.io/path_provider"),
+          (call) async => testSupportDir.path,
+        );
+  });
+  tearDownAll(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel("plugins.flutter.io/path_provider"),
+          null,
+        );
+    if (await testSupportDir.exists()) {
+      await testSupportDir.delete(recursive: true);
+    }
+  });
+
+  final cleanupInstalledKeys = <String>[];
+  tearDown(() async {
+    for (final key in cleanupInstalledKeys) {
+      await storeInstalledItemDao.remove(key);
+    }
+    cleanupInstalledKeys.clear();
+  });
+
+  Future<StoreInstalledItem> seedInstalledOcrModel({
+    required String storageKey,
+    required String manifestId,
+    required String name,
+    bool local = false,
+    List<String> scripts = const ["latin"],
+  }) async {
+    final dir = Directory(
+      p.join(
+        testSupportDir.path,
+        "store",
+        "ocr_models",
+        "${storageKey.replaceAll(RegExp(r"[^a-zA-Z0-9._-]"), "_")}_"
+            "${DateTime.now().microsecondsSinceEpoch}",
+      ),
+    );
+    await dir.create(recursive: true);
+    await File(p.join(dir.path, ocrModelManifestFileName)).writeAsString(
+      jsonEncode({
+        "local": local,
+        "id": manifestId,
+        "name": name,
+        "description": "",
+        "author": local ? "Local" : "Catalog",
+        "license": local ? "Unknown" : "MIT",
+        "sourceUrl": "",
+        "languages": const <String>[],
+        "scripts": scripts,
+      }),
+    );
+    await storeInstalledItemDao.upsert(
+      StoreInstalledItemsCompanion(
+        itemId: Value(storageKey),
+        type: Value(StoreItemType.ocrModel.name),
+        format: Value(StoreItemFormat.ppocr.name),
+        installDir: Value(dir.path),
+        installedAt: Value(DateTime.now()),
+        targetIds: const Value(""),
+      ),
+    );
+    cleanupInstalledKeys.add(storageKey);
+    return (await storeInstalledItemDao.getById(storageKey))!;
+  }
+
   group("StoreCatalogParser", () {
     test("parses dictionary, hunspell, and audio items from YAML", () {
       const yaml = """
@@ -537,9 +617,6 @@ items:
 
   group("StoreService.fetchCatalogs", () {
     setUpAll(() async {
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      await initPrefs();
       await settings.setStoreMirrorMode(StoreMirrorMode.none);
     });
 
@@ -749,6 +826,171 @@ items:
           "https://example.com/custom.yaml",
         );
         expect(settings.storeCustomCatalogSources.single.enabled, isTrue);
+      },
+    );
+  });
+
+  group("StoreService installed OCR model entries", () {
+    tearDown(() async {
+      await settings.setStoreCustomCatalogSources(const []);
+    });
+
+    test(
+      "reconstructs local, official, and configured-source installed models",
+      () async {
+        await seedInstalledOcrModel(
+          storageKey: "local::ocr_local_1",
+          manifestId: "ocr_local_1",
+          name: "Local Model",
+          local: true,
+        );
+        await seedInstalledOcrModel(
+          storageKey: "ppocr-v6-small",
+          manifestId: "ppocr-v6-small",
+          name: "Official Model",
+          scripts: const ["latin", "chinese"],
+        );
+        const customSource = StoreCatalogSource(
+          id: "custom_1",
+          name: "Community",
+          url: "https://example.com/catalog.yaml",
+        );
+        await settings.setStoreCustomCatalogSources(const [customSource]);
+        await seedInstalledOcrModel(
+          storageKey: "custom_1::custom-model",
+          manifestId: "custom-model",
+          name: "Custom Model",
+          scripts: const ["cyrillic"],
+        );
+
+        final entries = await StoreService.instance.installedOcrModelEntries();
+        final byKey = {for (final entry in entries) entry.storageKey: entry};
+
+        expect(
+          byKey.keys,
+          containsAll([
+            "local::ocr_local_1",
+            "ppocr-v6-small",
+            "custom_1::custom-model",
+          ]),
+        );
+        for (final entry in entries) {
+          expect(entry.isInstalledOnly, isTrue);
+          expect(entry.item.type, StoreItemType.ocrModel);
+          expect(entry.item.source.type, StoreSourceType.direct);
+        }
+        expect(byKey["local::ocr_local_1"]!.isLocal, isTrue);
+        expect(byKey["ppocr-v6-small"]!.source.isOfficial, isTrue);
+        expect(byKey["ppocr-v6-small"]!.item.scripts, ["latin", "chinese"]);
+        final custom = byKey["custom_1::custom-model"]!;
+        expect(custom.source.id, "custom_1");
+        expect(custom.displaySourceName("Official"), "Community");
+        expect(custom.item.name, "Custom Model");
+        expect(custom.item.scripts, ["cyrillic"]);
+      },
+    );
+  });
+
+  group("StorePage installed OCR models", () {
+    setUp(() async {
+      await settings.setStoreMirrorMode(StoreMirrorMode.none);
+      await settings.setStoreOfficialCatalogEnabled(false);
+      await settings.setStoreCustomCatalogSources(const []);
+    });
+
+    Future<void> pumpStorePage(WidgetTester tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: ThemeData(splashFactory: InkRipple.splashFactory),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale("en"),
+            home: const StorePage(),
+          ),
+        ),
+      );
+      for (var i = 0; i < 50; i++) {
+        // _loadStore reads the database and model manifests with real IO that
+        // cannot progress inside the widget test's fake async zone.
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        });
+        await tester.pump();
+        if (find.byType(CircularProgressIndicator).evaluate().isEmpty) {
+          return;
+        }
+      }
+    }
+
+    testWidgets(
+      "shows a locally imported OCR model when all sources are disabled",
+      (tester) async {
+        final source = Directory(p.join(testSupportDir.path, "local-source"));
+        source.createSync(recursive: true);
+        File(p.join(source.path, "det.onnx")).writeAsBytesSync([1]);
+        File(p.join(source.path, "inference.onnx")).writeAsBytesSync([2]);
+        File(p.join(source.path, "inference.yml")).writeAsStringSync("""
+PostProcess:
+  character_dict:
+    - a
+""");
+        final installed = (await tester.runAsync(() async {
+          return StoreService.instance.importLocalOcrModelDirectory(
+            source,
+            name: "Local Test Model",
+            scripts: const ["latin"],
+          );
+        }))!;
+        cleanupInstalledKeys.add(installed.itemId);
+
+        await pumpStorePage(tester);
+
+        expect(find.text("Local Test Model"), findsOneWidget);
+        expect(find.text("Uninstall"), findsOneWidget);
+        expect(find.text("Download"), findsNothing);
+        expect(
+          find.text(
+            "No catalog sources are enabled. Enable at least one source in "
+            "Store Settings.",
+          ),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets("keeps the no-sources empty state when nothing is installed", (
+      tester,
+    ) async {
+      await pumpStorePage(tester);
+
+      expect(
+        find.text(
+          "No catalog sources are enabled. Enable at least one source in "
+          "Store Settings.",
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      "keeps an installed catalog OCR model manageable without a catalog",
+      (tester) async {
+        final installed = (await tester.runAsync(() {
+          return seedInstalledOcrModel(
+            storageKey: "ppocr-v6-small",
+            manifestId: "ppocr-v6-small",
+            name: "Catalog OCR Model",
+          );
+        }))!;
+        expect(installed.itemId, "ppocr-v6-small");
+
+        await pumpStorePage(tester);
+
+        expect(find.text("Catalog OCR Model"), findsOneWidget);
+        expect(find.text("Use"), findsOneWidget);
+        expect(find.text("Uninstall"), findsOneWidget);
+        expect(find.text("Download"), findsNothing);
       },
     );
   });

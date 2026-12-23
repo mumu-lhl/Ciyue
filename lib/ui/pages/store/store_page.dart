@@ -117,22 +117,25 @@ class _StorePageState extends ConsumerState<StorePage> {
       );
       final installedFuture = storeInstalledItemDao.all();
       final activeModelsFuture = ScreenOcrPreferences().readActiveModels();
-      final localEntriesFuture = StoreService.instance.localOcrModelEntries();
+      final installedEntriesFuture = StoreService.instance
+          .installedOcrModelEntries();
 
       final result = await resultFuture;
       final installed = await installedFuture;
       final activeModels = await activeModelsFuture;
-      final localEntries = await localEntriesFuture;
+      final installedEntries = await installedEntriesFuture;
 
       final installedMap = <String, StoreInstalledItem>{
         for (final row in installed) row.itemId: row,
       };
       final entries = <StoreItemEntry>[...result.entries];
-      for (final localEntry in localEntries) {
-        if (entries.any((entry) => entry.storageKey == localEntry.storageKey)) {
+      for (final installedEntry in installedEntries) {
+        if (entries.any(
+          (entry) => entry.storageKey == installedEntry.storageKey,
+        )) {
           continue;
         }
-        entries.add(localEntry);
+        entries.add(installedEntry);
       }
 
       final sizes = <String, int>{};
@@ -151,7 +154,7 @@ class _StorePageState extends ConsumerState<StorePage> {
         _installedById = installedMap;
         _installedSizes = sizes;
         _activeOcrModels = activeModels;
-        _loadError = result.allFailed && result.entries.isEmpty
+        _loadError = result.allFailed && entries.isEmpty
             ? result.failures
                   .map((f) => "${f.source.url}: ${f.error}")
                   .join("\n")
@@ -430,7 +433,7 @@ class _StorePageState extends ConsumerState<StorePage> {
         _installedSizes = sizes;
         _updatesAvailable.remove(key);
         _activeOcrModels = activeModels;
-        if (entry.isLocal) {
+        if (entry.isInstalledOnly) {
           _entries = _entries
               .where((existing) => existing.storageKey != key)
               .toList(growable: false);
@@ -651,7 +654,7 @@ class _StorePageState extends ConsumerState<StorePage> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_enabledSourceCount == 0) {
+    if (_enabledSourceCount == 0 && _entries.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -828,7 +831,7 @@ class _StorePageState extends ConsumerState<StorePage> {
           localeTag: localeTag,
           installed: installed,
           installedSize: _installedSizes[key],
-          allowDownload: !entry.isLocal,
+          allowDownload: !entry.isInstalledOnly,
           hasUpdate: _updatesAvailable[key] ?? false,
           downloadProgress: _activeDownloads[key],
           isActiveOcrModel:

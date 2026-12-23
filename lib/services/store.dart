@@ -1226,9 +1226,11 @@ class StoreService {
     }
   }
 
-  /// Local imports that are not part of the catalog, reconstructed from the
-  /// manifest each install writes. Used to keep them visible in the Store.
-  Future<List<StoreItemEntry>> localOcrModelEntries() async {
+  /// Every installed OCR model, reconstructed from the manifest each install
+  /// writes. Local imports and catalog-installed models whose catalog entry is
+  /// currently unavailable stay visible and manageable in the Store without
+  /// depending on remote catalog discovery.
+  Future<List<StoreItemEntry>> installedOcrModelEntries() async {
     final rows = await storeInstalledItemDao.all();
     final entries = <StoreItemEntry>[];
     for (final row in rows) {
@@ -1236,7 +1238,15 @@ class StoreService {
       final manifest = await _readOcrModelManifest(
         File(p.join(row.installDir, ocrModelManifestFileName)),
       );
-      if (manifest == null || !manifest.local) continue;
+      if (manifest == null) continue;
+      final source = _installedOcrModelSource(row.itemId, manifest);
+      if (source == null) {
+        talker.warning(
+          "[Store] Installed OCR model ${row.itemId} does not match manifest "
+          "id ${manifest.id}; skipping Store entry",
+        );
+        continue;
+      }
       final item = StoreItem(
         id: manifest.id,
         type: StoreItemType.ocrModel,
@@ -1252,17 +1262,39 @@ class StoreService {
         scripts: manifest.scripts,
       );
       entries.add(
-        StoreItemEntry(
-          source: const StoreCatalogSource(
-            id: localStoreSourceId,
-            name: "Local",
-            url: "local",
-          ),
-          item: item,
-        ),
+        StoreItemEntry(source: source, item: item, isInstalledOnly: true),
       );
     }
     return entries;
+  }
+
+  /// Recovers the catalog source of an installed OCR model from its storage
+  /// key, which is `<sourceId>::<itemId>` for non-official sources and
+  /// `<itemId>` for the official source.
+  StoreCatalogSource? _installedOcrModelSource(
+    String storageKey,
+    _OcrModelManifest manifest,
+  ) {
+    if (manifest.local) {
+      const source = StoreCatalogSource(
+        id: localStoreSourceId,
+        name: "Local",
+        url: "local",
+      );
+      return "${source.id}::${manifest.id}" == storageKey ? source : null;
+    }
+    if (storageKey == manifest.id) {
+      return StoreCatalogSource.official();
+    }
+    final suffix = "::${manifest.id}";
+    if (!storageKey.endsWith(suffix)) return null;
+    final sourceId = storageKey.substring(0, storageKey.length - suffix.length);
+    if (sourceId.isEmpty) return null;
+    final configured = settings.storeCatalogSources
+        .where((source) => source.id == sourceId)
+        .firstOrNull;
+    return configured ??
+        StoreCatalogSource(id: sourceId, name: sourceId, url: "");
   }
 
   /// Total on-disk size of an installed item. Used by the Store cards and the
