@@ -122,13 +122,29 @@ void main() {
     expect(viewModel.selectedClearableBytes, 3840);
   });
 
+  test(
+    "a failed category survives refresh and later caches still clear",
+    () async {
+      final model = await buildMeasuredViewModel(
+        onFullTextCall: () => throw const FileSystemException("locked"),
+      );
+      addTearDown(model.dispose);
+      final result = await model.clearSelectedCache();
+      expect(result.failed, {StorageCategoryKind.fullTextIndex});
+      expect(result.freed, 1792);
+      expect(model.selectedClearableBytes, 2048);
+      expect(model.errorMessage, isNull);
+    },
+  );
+
   test("clearSelectedCache with everything selected clears all", () async {
     var fullTextCalls = 0;
     final viewModel = await buildMeasuredViewModel(
       onFullTextCall: () => fullTextCalls++,
     );
 
-    await viewModel.clearSelectedCache();
+    final result = await viewModel.clearSelectedCache();
+    expect(result.failed, isEmpty);
 
     expect(fullTextCalls, 1);
     expect(viewModel.selectedClearableBytes, 0);

@@ -4,6 +4,7 @@ import "dart:io";
 import "dart:isolate";
 
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/services/babylon_storage.dart";
 import "package:ciyue/core/app_router.dart";
 import "package:ciyue/database/app/app.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
@@ -13,6 +14,8 @@ import "package:ciyue/repositories/personal_dictionary.dart";
 import "package:ciyue/repositories/stardict.dart";
 import "package:ciyue/repositories/zim.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/services/bgl.dart";
+import "package:crypto/crypto.dart";
 import "package:ciyue/services/lookup_keys.dart";
 import "package:ciyue/services/media_tags.dart";
 import "package:ciyue/services/text_encoding.dart";
@@ -365,8 +368,18 @@ class DictManager {
 
     final failedIds = <int>[];
     for (final dictId in desiredIds) {
-      if (dicts.containsKey(dictId)) continue;
       try {
+        final loaded = dicts[dictId];
+        if (loaded != null) {
+          if (loaded is! Stardict || !await loaded.babylonCopyChanged()) {
+            continue;
+          }
+          // The floating engine keeps its own reader across lookups. A BGL
+          // refresh preserves the ID and path, but replaces the index files.
+          await loaded.close();
+          dicts.remove(dictId);
+          changed = true;
+        }
         await add(dictId, desiredPaths[dictId]!);
         changed = true;
       } catch (e, stackTrace) {
@@ -1492,6 +1505,58 @@ Future<void> selectMdx(
   }
 }
 
+Future<String> _babylonBase(String path) async {
+  final root = await getApplicationSupportDirectory();
+  final key = sha256.convert(utf8.encode(_normalizeScannedPath(path)));
+  final destination = join(root.path, "babylon", key.toString());
+  return join(destination, "glossary");
+}
+
+// Keep the worker closure independent of the UI and database handles.
+Future<String?> _stageBabylon(String source, String destination) => Isolate.run(
+  () => stageBgl(source, destination, basenameWithoutExtension(source)),
+);
+
+Future<void> _refreshBabylon(
+  ProviderContainer container,
+  String base,
+  String staged,
+) async {
+  try {
+    await dictManager._enqueueGroupOperation(() async {
+      final id = await dictionaryListDao.getId(base);
+      final previous = dictManager.dicts[id];
+      if (previous != null) {
+        await previous.close();
+        dictManager.dicts.remove(id);
+      }
+      try {
+        final cache = File(
+          join(
+            (await getApplicationCacheDirectory()).path,
+            "dict_reader_${id}_stardict.cidx",
+          ),
+        );
+        if (await cache.exists()) await cache.delete();
+        await container
+            .read(fullTextSearchServiceProvider)
+            .replaceDictionaryFiles(
+              id,
+              () => publishBgl(staged, dirname(base)),
+            );
+      } finally {
+        // On publication failure the old directory is still in place.
+        if (previous != null) await dictManager.add(id, base);
+        container.read(dictManagerModelProvider).onDictionariesChanged?.call();
+        container.read(dictManagerModelProvider).update();
+      }
+    });
+  } finally {
+    final dir = Directory(staged);
+    if (await dir.exists()) await dir.delete(recursive: true);
+  }
+}
+
 /// The StarDict counterpart of [selectMdx]: same registration rules — the
 /// extension-less path is the dictionary's identity, existing paths are
 /// skipped, failures surface the same toast.
@@ -1516,35 +1581,64 @@ Future<void> selectStardict(
   }
 
   for (final path in paths) {
-    final pathNoExtension = setExtension(path, "");
-
-    if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
-      // A dictionary is identified by its extension-less path, so an MDX file
-      // and a StarDict file that share a stem cannot both be registered. Say so
-      // instead of dropping the second one without a trace.
-      talker.warning(
-        "Skipping $path: $pathNoExtension is already registered by "
-        "another dictionary",
-      );
-      continue;
-    }
-
-    final dict = Stardict(path: pathNoExtension);
+    String? pending;
     try {
-      await dict.add();
-      talker.info("Added dictionary: $pathNoExtension");
-    } catch (e) {
-      talker.error(
-        "Failed to add dictionary: $pathNoExtension, error: $e",
-        e,
-        StackTrace.current,
-      );
-      failures.add(
-        classifyDictionaryImportFailure(e),
-        name: basename(pathNoExtension),
-      );
+      final String pathNoExtension;
+      try {
+        if (path.toLowerCase().endsWith(".bgl")) {
+          final base = await _babylonBase(path);
+          if (!pendingBabylonImports.add(base)) continue;
+          pending = base;
+          if (!context.mounted) return;
+          final container = ProviderScope.containerOf(context, listen: false);
+          final registered = await dictionaryListDao.dictionaryExist(base);
+          final destination = dirname(base);
+          final staged = await _stageBabylon(path, destination);
+          if (registered) {
+            if (staged != null) await _refreshBabylon(container, base, staged);
+            continue;
+          }
+          if (staged != null) await publishBgl(staged, destination);
+          pathNoExtension = base;
+        } else {
+          pathNoExtension = setExtension(path, "");
+        }
+      } catch (e, stack) {
+        talker.error("Failed to import Babylon glossary: $path", e, stack);
+        failures.add(classifyDictionaryImportFailure(e), name: basename(path));
+        continue;
+      }
+
+      if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
+        // A dictionary is identified by its extension-less path, so an MDX file
+        // and a StarDict file that share a stem cannot both be registered. Say so
+        // instead of dropping the second one without a trace.
+        talker.warning(
+          "Skipping $path: $pathNoExtension is already registered by "
+          "another dictionary",
+        );
+        continue;
+      }
+
+      final dict = Stardict(path: pathNoExtension);
+      try {
+        await dict.add();
+        talker.info("Added dictionary: $pathNoExtension");
+      } catch (e) {
+        talker.error(
+          "Failed to add dictionary: $pathNoExtension, error: $e",
+          e,
+          StackTrace.current,
+        );
+        failures.add(
+          classifyDictionaryImportFailure(e),
+          name: basename(pathNoExtension),
+        );
+      } finally {
+        await dict.close();
+      }
     } finally {
-      await dict.close();
+      if (pending != null) pendingBabylonImports.remove(pending);
     }
   }
 
@@ -1816,12 +1910,12 @@ Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
 }
 
 /// Desktop file import for dictionaries: one picker accepting MDict
-/// (.mdx), StarDict (.ifo), and ZIM (.zim) files, each routed to its format's add
+/// (.mdx), StarDict (.ifo), Babylon (.bgl), and ZIM (.zim) files, each routed to its format's add
 /// pipeline.
 Future<void> importDictionaryFilesOnDesktop(BuildContext context) async {
   final XTypeGroup typeGroup = XTypeGroup(
     label: AppLocalizations.of(context)!.dictionaryFile,
-    extensions: <String>["mdx", "ifo", "zim"],
+    extensions: <String>["mdx", "ifo", "bgl", "zim"],
   );
 
   final files = await openFiles(acceptedTypeGroups: [typeGroup]);
@@ -1834,7 +1928,11 @@ Future<void> importDictionaryFilesOnDesktop(BuildContext context) async {
       .where((path) => path.toLowerCase().endsWith(".mdx"))
       .toList();
   final ifoPaths = paths
-      .where((path) => path.toLowerCase().endsWith(".ifo"))
+      .where(
+        (path) =>
+            path.toLowerCase().endsWith(".ifo") ||
+            path.toLowerCase().endsWith(".bgl"),
+      )
       .toList();
   final zimPaths = paths
       .where((path) => path.toLowerCase().endsWith(".zim"))
@@ -1964,6 +2062,11 @@ Future<List<String>> findStardictFilesInDirectories(
       filesInDirectory,
       "ifo",
     );
+    await findAllFileByExtension(
+      Directory(directoryPath),
+      filesInDirectory,
+      "bgl",
+    );
 
     for (final filePath in filesInDirectory) {
       if (seen.add(_normalizeScannedPath(filePath))) {
@@ -2018,7 +2121,7 @@ Future<List<String>> findZimFilesOnAndroid(String? directory) async {
 }
 
 /// Desktop folder import: scans the picked directories for MDict (.mdx),
-/// StarDict (.ifo), and ZIM (.zim) dictionaries and registers what it finds,
+/// StarDict (.ifo), Babylon (.bgl), and ZIM (.zim) dictionaries and registers what it finds,
 /// through each format's own add pipeline.
 Future<void> importDictionariesFromDirectoriesOnDesktop(
   BuildContext context,

@@ -316,6 +316,47 @@ void main() {
     expect(await service.search("苹果"), hasLength(1));
   });
 
+  test(
+    "file replacement drains the builder and blocks new builds until publish",
+    () async {
+      pauseForCancel = true;
+      final running = service.ensureBuilt(dictionary);
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (service.stateFor(1).status != FullTextIndexStatus.building &&
+          DateTime.now().isBefore(deadline)) {
+        await Future.delayed(const Duration(milliseconds: 5));
+      }
+      expect(service.stateFor(1).status, FullTextIndexStatus.building);
+      await service.replaceDictionaryFiles(1, () async {
+        expect(service.stateFor(1).status, FullTextIndexStatus.notBuilt);
+        await service.ensureBuilt(dictionary);
+        expect(buildCalls, 1);
+      });
+      await running;
+      pauseForCancel = false;
+      await service.ensureBuilt(dictionary);
+      expect(buildCalls, 2);
+      expect(service.stateFor(1).status, FullTextIndexStatus.ready);
+    },
+  );
+
+  test(
+    "failed publication releases the build guard for the old files",
+    () async {
+      await service.ensureBuilt(dictionary);
+      await expectLater(
+        service.replaceDictionaryFiles(1, () async {
+          throw const FileSystemException("locked");
+        }),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(service.stateFor(1).status, FullTextIndexStatus.notBuilt);
+      await service.ensureBuilt(dictionary);
+      expect(service.stateFor(1).status, FullTextIndexStatus.ready);
+      expect(await service.search("apple"), isNotEmpty);
+    },
+  );
+
   test("rebuildDictionary cancels an in-flight build first", () async {
     pauseForCancel = true;
     unawaited(service.ensureBuilt(dictionary));
