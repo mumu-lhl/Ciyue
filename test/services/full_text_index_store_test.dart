@@ -87,6 +87,17 @@ void main() {
     },
   );
 
+  test("fuzzy query length limit counts code points", () async {
+    await store.ensureDictionary(1, "fp1");
+    final word = "😀" * 48;
+    await store.insertBatch(1, [
+      FullTextIndexRow(rowid: 1, headword: word, body: ""),
+    ], 1);
+    await store.markComplete(1, 1);
+    expect((await store.searchFuzzyOne(1, word)).single.headword, word);
+    expect(await store.searchFuzzyOne(1, "$word😀"), isEmpty);
+  });
+
   test("indexes and finds English and Chinese content", () async {
     expect(await store.ensureDictionary(1, "fp1"), isTrue);
     await store.insertBatch(1, const [

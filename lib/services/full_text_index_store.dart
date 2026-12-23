@@ -556,7 +556,8 @@ class FullTextIndexStore {
     bool browseOrder = false,
   }) async {
     final word = query.trim();
-    if (word.isEmpty || word.length > 96 || limit <= 0) return const [];
+    if (word.isEmpty || limit <= 0) return const [];
+    // typoPatterns owns the 2..maxFuzzyQueryLength code-point limit.
     final patterns = typoPatterns(word);
     if (patterns.isEmpty) return const [];
     await _ensureMeta();

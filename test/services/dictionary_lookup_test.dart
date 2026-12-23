@@ -1263,6 +1263,31 @@ void main() {
       expect(result.dictionarySuggestions, ["cat", "ｃｕｔ"]);
     });
 
+    test("fuzzy and wildcard reach non-ASCII case spellings", () async {
+      final service = await makeFtsService(const [
+        FullTextIndexRow(rowid: 1, headword: "Тест", body: ""),
+        FullTextIndexRow(rowid: 2, headword: "École", body: ""),
+      ]);
+      final lookup = makeLookup(
+        dictionary: FakeDictionarySource(id: 1, entries: const {}),
+        morphology: FakeMorphology(stemsResult: const []),
+        enabled: false,
+      );
+      for (final (mode, query, expected) in const [
+        (SearchMode.fuzzy, "тест", "Тест"),
+        (SearchMode.fuzzy, "école", "École"),
+        (SearchMode.wildcard, "те*", "Тест"),
+        (SearchMode.wildcard, "éco*", "École"),
+      ]) {
+        final result = await lookup.searchSuggestions(
+          query,
+          mode: mode,
+          fullText: service,
+        );
+        expect(result.dictionarySuggestions, contains(expected));
+      }
+    });
+
     test("pane and overlay complete independent width searches", () async {
       final service = await makeFtsService(const [
         FullTextIndexRow(rowid: 1, headword: "Test", body: ""),

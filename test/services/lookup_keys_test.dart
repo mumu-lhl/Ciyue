@@ -89,6 +89,22 @@ void main() {
     });
   });
 
+  group("sqlLikeVariants", () {
+    test("non-ASCII cased letters get case spellings", () {
+      expect(sqlLikeVariants("тест"), containsAll(["тест", "Тест", "ТЕСТ"]));
+      expect(
+        sqlLikeVariants("école"),
+        containsAll(["école", "École", "ÉCOLE"]),
+      );
+      expect(sqlLikeVariants("т*", wildcard: true), containsAll(["т*", "Т*"]));
+    });
+
+    test("ASCII and caseless queries keep only width variants", () {
+      expect(sqlLikeVariants("test"), ["test", "ｔｅｓｔ"]);
+      expect(sqlLikeVariants("کتاب"), ["کتاب"]);
+    });
+  });
+
   group("lookupVariants cache (P0-4)", () {
     test("returns the same list for the same word", () {
       // The cache hands back the built list itself, so a repeat call does

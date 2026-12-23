@@ -16,4 +16,12 @@ void main() {
       }
     }
   });
+
+  test("fuzzy patterns accept 2..48 code points only", () {
+    expect(typoPatterns("a"), isEmpty);
+    expect(typoPatterns("a" * maxFuzzyQueryLength), isNotEmpty);
+    expect(typoPatterns("a" * (maxFuzzyQueryLength + 1)), isEmpty);
+    expect(typoPatterns("😀" * maxFuzzyQueryLength), isNotEmpty);
+    expect(typoPatterns("😀" * (maxFuzzyQueryLength + 1)), isEmpty);
+  });
 }

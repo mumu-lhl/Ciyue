@@ -354,10 +354,9 @@ class DictionaryLookup {
     // still reach its half-width headwords.
     final byWord = <String, FullTextHit>{};
     final generation = isCurrent == null ? ++_indexedGen : null;
-    final variants = widthVariants(
-      query,
-      wildcard: mode == SearchMode.wildcard,
-    );
+    final variants = mode == SearchMode.fuzzy || mode == SearchMode.wildcard
+        ? sqlLikeVariants(query, wildcard: mode == SearchMode.wildcard)
+        : widthVariants(query);
     for (final variant in variants) {
       final variantHits = switch (mode) {
         SearchMode.suffix => await fullText.searchSuffix(

@@ -199,6 +199,34 @@ String _mapWidth(String value, {bool wildcard = false}) {
   );
 }
 
+/// Spellings to try for the SQL LIKE-backed modes (fuzzy and wildcard).
+///
+/// SQLite's LIKE and NOCASE collation fold ASCII case only, so a query like
+/// `тест` or `école` never reaches `Тест` / `École` on its own. A query with a
+/// non-ASCII cased letter therefore crosses [widthVariants] with
+/// [caseVariants]; ASCII-only queries keep the width variants, where LIKE
+/// already folds case, and caseless scripts add no work.
+List<String> sqlLikeVariants(String word, {bool wildcard = false}) {
+  final widths = widthVariants(word, wildcard: wildcard);
+  final hasNonAsciiCase = word.runes.any((rune) {
+    if (rune <= 0x7F) return false;
+    final char = String.fromCharCode(rune);
+    return char.toLowerCase() != char || char.toUpperCase() != char;
+  });
+  if (!hasNonAsciiCase) return widths;
+  final variants = <String>[];
+  void add(String value) {
+    if (value.isNotEmpty && !variants.contains(value)) variants.add(value);
+  }
+
+  for (final width in widths) {
+    for (final cased in caseVariants(width)) {
+      add(cased);
+    }
+  }
+  return variants;
+}
+
 /// Apostrophes that may sit at the edge of a word and must not be trimmed.
 /// `'tis` and `'em` are words of their own, and `em` is a different entry.
 const _edgeApostrophePattern = r"'\u2019\u02BC`\u00B4";
