@@ -55,6 +55,18 @@ void main() {
         expect(await scan(), true);
         File("$dest/glossary.idx").deleteSync();
         expect(await scan(), true);
+        for (final suffix in ["idx", "ifo", "dict"]) {
+          final output = File("$dest/glossary.$suffix");
+          final original = output.readAsBytesSync();
+          final before = metadata.readAsStringSync();
+          output.writeAsBytesSync(
+            original.length > 1 ? original.sublist(0, 1) : [...original, 0],
+          );
+          expect(await scan(), true, reason: suffix);
+          expect(output.readAsBytesSync(), original);
+          expect(metadata.readAsStringSync(), isNot(before));
+          expect(await scan(), false);
+        }
         final good = metadata.readAsStringSync();
         file.writeAsBytesSync([1, 2, 3]);
         try {

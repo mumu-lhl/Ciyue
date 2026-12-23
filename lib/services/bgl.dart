@@ -65,7 +65,39 @@ Encoding _charset(int code) => switch (code) {
   _ => throw FormatException("Unsupported Babylon charset $code"),
 };
 
-const _converterVersion = 2;
+const _converterVersion = 3;
+const _outputs = ["ifo", "idx", "dict"];
+
+Future<bool> _matchesCopy(String destination, String signature) async {
+  final metadata = File("$destination/glossary.json");
+  if (await FileSystemEntity.type(metadata.path, followLinks: false) !=
+          FileSystemEntityType.file ||
+      await metadata.length() > 262144) {
+    return false;
+  }
+  try {
+    final data = jsonDecode(await metadata.readAsString());
+    if (data is! Map<String, dynamic> ||
+        data["signature"] != signature ||
+        data["revision"] is! String) {
+      return false;
+    }
+    for (final suffix in _outputs) {
+      final file = File("$destination/glossary.$suffix");
+      final expected = data[suffix];
+      if (await FileSystemEntity.type(file.path, followLinks: false) !=
+              FileSystemEntityType.file ||
+          expected is! int ||
+          expected <= 0 ||
+          await file.length() != expected) {
+        return false;
+      }
+    }
+    return true;
+  } on FormatException {
+    return false;
+  }
+}
 
 Future<String> _fingerprint(File input) async {
   final before = await input.stat();
@@ -98,28 +130,10 @@ Future<String?> stageBgl(
 }) async {
   final input = File(source);
   final signature = await _fingerprint(input);
-  final metadata = File("$destination/glossary.json");
   if (await FileSystemEntity.isLink(destination)) {
     throw FileSystemException("Unexpected Babylon directory link", destination);
   }
-  if (!force &&
-      await FileSystemEntity.type(metadata.path, followLinks: false) ==
-          FileSystemEntityType.file &&
-      await metadata.length() == utf8.encode(signature).length &&
-      utf8.decode(await metadata.readAsBytes(), allowMalformed: true) ==
-          signature) {
-    var complete = true;
-    for (final suffix in ["ifo", "idx", "dict"]) {
-      final file = File("$destination/glossary.$suffix");
-      if (await FileSystemEntity.type(file.path, followLinks: false) !=
-              FileSystemEntityType.file ||
-          await file.length() == 0) {
-        complete = false;
-        break;
-      }
-    }
-    if (complete) return null;
-  }
+  if (!force && await _matchesCopy(destination, signature)) return null;
   final header = await input.open();
   late final int offset;
   try {
@@ -169,8 +183,16 @@ Future<String?> stageBgl(
         "Babylon source changed during conversion",
       );
     }
+    // Rebuilding a damaged copy must invalidate warm readers even when
+    // the source itself has not changed.
+    final manifest = jsonEncode({
+      "signature": signature,
+      "revision": dir.uri.pathSegments.lastWhere((part) => part.isNotEmpty),
+      for (final suffix in _outputs)
+        suffix: File("${dir.path}/glossary.$suffix").lengthSync(),
+    });
     await File("${dir.path}/glossary.json")
-        .writeAsString(signature, flush: true);
+        .writeAsString(manifest, flush: true);
     return dir.path;
   } catch (_) {
     if (await dir.exists()) await dir.delete(recursive: true);
