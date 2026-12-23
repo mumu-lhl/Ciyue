@@ -1361,7 +1361,7 @@
   "@imageOcrNoText": {},
   "imageOcrSelectHint": "點擊單詞查詞，拖動可選中詞組，雙指捏合可縮放。",
   "@imageOcrSelectHint": {},
-  "imageOcrModelMissingHint": "請先在模型商店下載或啟用 OCR 模型。",
+  "imageOcrModelMissingHint": "請先在資源倉下載或啟用 OCR 模型。",
   "@imageOcrModelMissingHint": {},
   "ocrSectionTitle": "文字識別",
   "@ocrSectionTitle": {},
