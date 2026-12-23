@@ -57,15 +57,9 @@ if (__CIYUE_TAP__) {
         const rects = range.getClientRects();
         return rects[first ? 0 : rects.length - 1];
       }
-      function displaced(fragment, other) {
-        for (let el = fragment.parentElement; el && !el.contains(other); el = el.parentElement) {
-          const style = getComputedStyle(el);
-          if (style.position === 'relative' &&
-              (parseFloat(style.top) || parseFloat(style.bottom))) return true;
-          if (style.transform !== 'none' ||
-              (style.translate && style.translate !== 'none')) return true;
-        }
-        return false;
+      function lineHeight(fragment, rect) {
+        const height = parseFloat(getComputedStyle(fragment.parentElement).lineHeight);
+        return Math.max(height || 0, rect.height);
       }
       let previous = node, checkGap = false;
       let cursor = node, text = '';
@@ -94,8 +88,14 @@ if (__CIYUE_TAP__) {
           const b = edgeRect(cursor, !backward);
           if (a && b) {
             const sameLine = a.bottom > b.top && b.bottom > a.top;
-            if (sameLine ? Math.max(a.left - b.right, b.left - a.right) > 0.5
-                         : displaced(previous, cursor) || displaced(cursor, previous)) break;
+            if (sameLine) {
+              if (Math.max(a.left - b.right, b.left - a.right) > 0.5) break;
+            } else {
+              // Allow one line of advance plus rounding and baseline variation.
+              const advance = Math.max(lineHeight(previous, a), lineHeight(cursor, b));
+              const distance = Math.abs((a.top + a.bottom) - (b.top + b.bottom)) / 2;
+              if (distance > advance * 1.25 + 1) break;
+            }
           }
           checkGap = false;
         }

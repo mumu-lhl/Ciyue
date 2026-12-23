@@ -149,10 +149,13 @@ class DictionaryEntryLinksTest(unittest.TestCase):
             '<b style="position:relative;top:40px">ning</b>', "ning")
 
     def test_soft_wrapped_suffix_after_hidden_spacer(self):
-        self.check_spacer_layout(
-            '<div style="font:16px monospace;width:3ch;word-break:break-all">'
-            '<i>run</i><span style="visibility:hidden"></span><b style="font-size:10px">ning</b></div>',
-            "running")
+        for style in ("", "transform:translateY(0)", "translate:0 0",
+                      "position:relative;top:1px"):
+            with self.subTest(style=style):
+                self.check_spacer_layout(
+                    '<div style="font:16px monospace;width:3ch;word-break:break-all">'
+                    '<i>run</i><span style="visibility:hidden"></span>'
+                    f'<b style="font-size:10px;{style}">ning</b></div>', "running")
 
     def tearDown(self):
         self.page.close()
