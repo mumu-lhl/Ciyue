@@ -44,6 +44,8 @@ dependencies:
     git:
       url: https://github.com/mumu-lhl/dict_reader.git
       ref: 078ebc7b42ab6ff35521b669cac948568d99bbe3
+  lingvo_audio:
+    path: packages/lingvo_audio
   hunspell_ffi:
     path: packages/hunspell_ffi
   shared_preferences: ^2.5.6

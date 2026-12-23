@@ -25,7 +25,7 @@ Future<List<String>> findAudioPackFilesOnAndroid(String? directory) async {
     directory ?? join((await getApplicationSupportDirectory()).path, "audios"),
   );
   final files = <String>[];
-  for (final extension in audioPackExtensions) {
+  for (final extension in const [...audioPackExtensions, "lsa", "dat"]) {
     await findAllFileByExtension(documentsDir, files, extension);
   }
   return files;
