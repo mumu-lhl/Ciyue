@@ -138,6 +138,91 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `keeps slanted columns separated using the minor-axis height`() {
+        val width = 140
+        val height = 100
+        val probabilities = FloatArray(width * height) { 0.05f }
+        val angle = Math.toRadians(20.0)
+        fun fillLine(centerX: Double, centerY: Double, halfWidth: Double) {
+            val alongX = cos(angle)
+            val alongY = sin(angle)
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val dx = x + 0.5 - centerX
+                    val dy = y + 0.5 - centerY
+                    val along = dx * alongX + dy * alongY
+                    val across = -dx * alongY + dy * alongX
+                    if (abs(along) <= halfWidth && abs(across) <= 2.0) {
+                        probabilities[y * width + x] = 0.9f
+                    }
+                }
+            }
+        }
+        fillLine(centerX = 40.0, centerY = 50.0, halfWidth = 15.0)
+        fillLine(centerX = 80.0, centerY = 50.0, halfWidth = 15.0)
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].left < boxes[1].left)
+    }
+
+    @Test
+    fun `does not join stacked rows through a narrow bridge`() {
+        val width = 48
+        val height = 14
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (x in 4..24) {
+            for (y in 2..4) probabilities[y * width + x] = 0.9f
+            for (y in 8..10) probabilities[y * width + x] = 0.9f
+        }
+        for (y in 2..10) {
+            for (x in 28..30) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(3, boxes.size)
+    }
+
+    @Test
+    fun `keeps an accepted component when its merged group fails scoring`() {
+        val width = 120
+        val height = 12
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (y in 3..5) {
+            for (x in 5..24) probabilities[y * width + x] = 0.9f
+            for (x in 29..108) probabilities[y * width + x] = 0.4f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(1, boxes.size)
+        val box = boxes.single()
+        assertTrue(box.left < 10)
+        assertTrue(box.right < 35)
+        assertTrue(box.score > 0.85f)
+    }
+
+    @Test
     fun `keeps stacked rows separated by a narrow vertical gap`() {
         val width = 40
         val height = 20

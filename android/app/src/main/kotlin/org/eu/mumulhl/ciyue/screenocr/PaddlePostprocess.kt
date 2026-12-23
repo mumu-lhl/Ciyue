@@ -203,6 +203,23 @@ internal object PaddlePostprocess {
             )
         }
 
+        val componentRects = arrayOfNulls<OrientedRect>(components.size)
+        val componentMinorHeights = FloatArray(components.size)
+        for (index in components.indices) {
+            val component = components[index]
+            val pixels = IntArray(component.count) {
+                allPixels[component.start + it]
+            }
+            val rect = orientedRect(pixels, component.count, width)
+            componentRects[index] = rect
+            componentMinorHeights[index] = rect?.let {
+                min(it.width, it.height).toFloat()
+            } ?: min(
+                component.maxX - component.minX + 1,
+                component.maxY - component.minY + 1,
+            ).toFloat()
+        }
+
         val parents = IntArray(components.size) { it }
         fun find(value: Int): Int {
             var root = value
@@ -224,8 +241,10 @@ internal object PaddlePostprocess {
 
         for (firstIndex in components.indices) {
             val first = components[firstIndex]
+            val firstRect = componentRects[firstIndex] ?: continue
             for (secondIndex in firstIndex + 1 until components.size) {
                 val second = components[secondIndex]
+                val secondRect = componentRects[secondIndex] ?: continue
                 val gap = when {
                     first.maxX < second.minX -> second.minX - first.maxX - 1
                     second.maxX < first.minX -> first.minX - second.maxX - 1
@@ -235,14 +254,55 @@ internal object PaddlePostprocess {
                 val firstHeight = first.maxY - first.minY + 1
                 val secondHeight = second.maxY - second.minY + 1
                 val minHeight = min(firstHeight, secondHeight)
+                val minMinor = min(
+                    componentMinorHeights[firstIndex],
+                    componentMinorHeights[secondIndex],
+                )
                 // Tiny faint fragments can be only a couple of pixels tall;
-                // keep a small floor while still staying narrower than a
-                // column gutter sized relative to the glyph height.
-                val maxGap = max(4, (minHeight * 0.75f).roundToInt())
+                // keep a small floor while staying narrower than a column
+                // gutter sized relative to the glyph's minor-axis height.
+                val maxGap = max(4, (minMinor * 0.75f).roundToInt())
                 if (gap > maxGap) continue
                 val overlap = min(first.maxY, second.maxY) -
                     max(first.minY, second.minY) + 1
                 if (overlap * 2 < minHeight) continue
+
+                val firstMajor = max(firstRect.width, firstRect.height).toFloat()
+                val secondMajor = max(secondRect.width, secondRect.height).toFloat()
+                val firstElongated = firstMajor > componentMinorHeights[firstIndex] * 2.5f
+                val secondElongated = secondMajor > componentMinorHeights[secondIndex] * 2.5f
+                if (firstElongated && secondElongated) {
+                    val dot = abs(
+                        firstRect.axisX * secondRect.axisX +
+                            firstRect.axisY * secondRect.axisY,
+                    )
+                    if (dot < 0.7) continue
+                }
+                if (firstElongated || secondElongated) {
+                    val reference = when {
+                        firstElongated && !secondElongated -> firstRect
+                        secondElongated && !firstElongated -> secondRect
+                        else -> firstRect
+                    }
+                    val referenceMinor = if (reference === firstRect) {
+                        componentMinorHeights[firstIndex]
+                    } else {
+                        componentMinorHeights[secondIndex]
+                    }
+                    val normalX = -reference.axisY
+                    val normalY = reference.axisX
+                    val normalOffset = abs(
+                        (secondRect.centerX - firstRect.centerX) * normalX +
+                            (secondRect.centerY - firstRect.centerY) * normalY,
+                    )
+                    if (normalOffset > referenceMinor * 0.5) continue
+                } else {
+                    val firstCenterY = (first.minY + first.maxY) / 2f
+                    val secondCenterY = (second.minY + second.maxY) / 2f
+                    if (abs(firstCenterY - secondCenterY) > minMinor * 0.5f + 1f) {
+                        continue
+                    }
+                }
                 union(firstIndex, secondIndex)
             }
         }
@@ -250,12 +310,14 @@ internal object PaddlePostprocess {
         val groupCounts = IntArray(components.size)
         val groupStrongCounts = IntArray(components.size)
         val groupProbabilitySums = FloatArray(components.size)
+        val groupMembers = Array(components.size) { mutableListOf<Int>() }
         for (index in components.indices) {
             val root = find(index)
             val component = components[index]
             groupCounts[root] += component.count
             groupStrongCounts[root] += component.strongCount
             groupProbabilitySums[root] += component.probabilitySum
+            groupMembers[root] += index
         }
         val groupPixels = arrayOfNulls<IntArray>(components.size)
         for (root in groupCounts.indices) {
@@ -282,17 +344,8 @@ internal object PaddlePostprocess {
         val scaleX = originalWidth.toFloat() / width
         val scaleY = originalHeight.toFloat() / height
 
-        for (root in groupCounts.indices) {
-            val count = groupCounts[root]
-            val strongCount = groupStrongCounts[root]
-            if (count < 6 || strongCount < 6) continue
-            val score = groupProbabilitySums[root] / strongCount
-            if (score < boxThreshold) continue
-
-            val componentPixels = groupPixels[root] ?: continue
-            val rect = orientedRect(componentPixels, count, width) ?: continue
-            if (min(rect.width, rect.height) < 3.0) continue
-
+        fun boxFor(rect: OrientedRect, score: Float): Box? {
+            if (min(rect.width, rect.height) < 3.0) return null
             val distance = rect.width * rect.height * unclipRatio /
                 (2.0 * (rect.width + rect.height))
             val halfWidth = rect.width / 2.0 + distance
@@ -318,9 +371,56 @@ internal object PaddlePostprocess {
             val top = floor(quad.minY.toDouble()).toInt().coerceIn(0, originalHeight)
             val right = ceil(quad.maxX.toDouble()).toInt().coerceIn(0, originalWidth)
             val bottom = ceil(quad.maxY.toDouble()).toInt().coerceIn(0, originalHeight)
-            if (right - left < 2 || bottom - top < 2) continue
+            if (right - left < 2 || bottom - top < 2) return null
+            return Box(left, top, right, bottom, score, quad)
+        }
 
-            boxes += Box(left, top, right, bottom, score, quad)
+        for (root in groupCounts.indices) {
+            val members = groupMembers[root]
+            if (members.isEmpty()) continue
+            val count = groupCounts[root]
+            val strongCount = groupStrongCounts[root]
+            val score = if (strongCount > 0) {
+                groupProbabilitySums[root] / strongCount
+            } else {
+                0f
+            }
+
+            var emitted = false
+            if (count >= 6 && strongCount >= 6 && score >= boxThreshold) {
+                val componentPixels = groupPixels[root]
+                val rect = componentPixels?.let {
+                    orientedRect(it, count, width)
+                }
+                if (rect != null) {
+                    val maxComponentMinor = members.maxOf {
+                        componentMinorHeights[it]
+                    }
+                    if (rect.height <= maxComponentMinor * 2f) {
+                        val box = boxFor(rect, score)
+                        if (box != null) {
+                            boxes += box
+                            emitted = true
+                        }
+                    }
+                }
+            }
+
+            if (!emitted && members.size > 1) {
+                for (memberIndex in members) {
+                    val component = components[memberIndex]
+                    if (component.count < 6 || component.strongCount < 6) continue
+                    val componentScore =
+                        component.probabilitySum / component.strongCount
+                    if (componentScore < boxThreshold) continue
+                    val pixels = IntArray(component.count) {
+                        allPixels[component.start + it]
+                    }
+                    val rect = orientedRect(pixels, component.count, width) ?: continue
+                    val box = boxFor(rect, componentScore) ?: continue
+                    boxes += box
+                }
+            }
         }
 
         return sortInReadingOrder(boxes)
