@@ -4,6 +4,7 @@ import "dart:typed_data";
 
 import "package:archive/archive.dart";
 import "package:ciyue/services/imports/text_encoding.dart";
+import "package:ciyue/services/stardict_html.dart";
 import "package:crypto/crypto.dart";
 import "package:path/path.dart" as p;
 import "package:xml/xml.dart";

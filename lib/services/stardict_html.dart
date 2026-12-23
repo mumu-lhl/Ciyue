@@ -123,15 +123,20 @@ String xdxfToHtml(String xdxf) {
   if (root == null) {
     return '<div class="sd-text">${_plainTextToHtml(xdxf)}</div>';
   }
+  return xdxfNodesToHtml(root.children);
+}
+
+/// Render an already parsed XDXF article without parsing XML again.
+String xdxfNodesToHtml(List<XmlNode> nodes) {
   final buffer = StringBuffer();
-  _writeXdxfNodes(root.children, buffer);
+  _writeXdxfNodes(nodes, buffer);
   return buffer.toString();
 }
 
 void _writeXdxfNodes(List<XmlNode> nodes, StringBuffer buffer) {
   for (final node in nodes) {
-    if (node is XmlText) {
-      buffer.write(const HtmlEscape().convert(node.value));
+    if (node is XmlText || node is XmlCDATA) {
+      buffer.write(const HtmlEscape().convert(node.value ?? ""));
       continue;
     }
     if (node is! XmlElement) continue;
@@ -175,11 +180,17 @@ void _writeXdxfNodes(List<XmlNode> nodes, StringBuffer buffer) {
         _writeXdxfNodes(node.children, buffer);
         buffer.write("</i></span>");
       case "c":
-        final color = node.getAttribute("color");
+        final rawColor = node.getAttribute("color") ?? "";
+        final color =
+            RegExp(r"^(?:[a-zA-Z]+|#[0-9a-fA-F]{3,8})$").hasMatch(rawColor)
+            ? rawColor
+            : null;
         buffer.write(color == null ? "<span>" : '<span style="color:$color">');
         _writeXdxfNodes(node.children, buffer);
         buffer.write("</span>");
-      case "b" || "i" || "sup" || "sub":
+      case "br":
+        buffer.write("<br>");
+      case "b" || "i" || "u" || "sup" || "sub":
         final name = node.name.local;
         buffer.write("<$name>");
         _writeXdxfNodes(node.children, buffer);

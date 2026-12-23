@@ -187,24 +187,12 @@ void _xdxf(String text, _Book book) {
   if (root.name.local != "xdxf") throw const FormatException("Expected XDXF");
   final title = root.getElement("full_name")?.innerText;
   if (title != null) book.title = title;
-  String render(XmlNode n) {
-    if (n is XmlText || n is XmlCDATA) return _html(n.value ?? "");
-    if (n is! XmlElement) return "";
-    final tag = n.name.local;
-    if (tag == "k") return "";
-    if (tag == "kref") return _link(n.innerText);
-    if (tag == "br") return "<br>";
-    final body = n.children.map(render).join();
-    return switch (tag) {
-      "b" || "i" || "u" || "sup" || "sub" => "<$tag>$body</$tag>",
-      "def" || "ex" || "deftext" => "<div>$body</div>",
-      "tr" => "[$body]",
-      _ => body,
-    };
-  }
-
   for (final article in root.findAllElements("ar")) {
-    final body = render(article);
+    final body = xdxfNodesToHtml(
+      article.children
+          .where((n) => n is! XmlElement || n.name.local != "k")
+          .toList(),
+    );
     for (final key in article.findElements("k")) {
       book.add(key.innerText, body);
       if (key.findElements("opt").isNotEmpty) {
