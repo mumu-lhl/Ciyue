@@ -102,14 +102,14 @@ internal object PaddlePostprocess {
      * Turns the detector's probability map into line boxes in screenshot
      * coordinates.
      *
-     * A merged line must be large enough to be text and the mean probability
-     * of its stronger pixels must clear [boxThreshold]. Fainter pixels are
-     * still kept for connectivity and box bounds so a faint first glyph stays
-     * in the line even though it does not lower the box score. The line's
-     * minimum-area rectangle is then expanded by the same distance PaddleOCR's
-     * `unclip` uses (`area * ratio / perimeter`). Expansion restores the
-     * margins that the DB detector shrinks away, which the recognizer needs to
-     * see whole glyphs.
+     * A component must be large enough to be text and the mean probability of
+     * its stronger pixels must clear [boxThreshold]. Fainter pixels are still
+     * kept for connectivity and box bounds so a faint first glyph stays in the
+     * line even though it does not lower the box score. Its minimum-area
+     * rectangle is then expanded by the same distance PaddleOCR's `unclip`
+     * uses (`area * ratio / perimeter`). Expansion restores the margins that
+     * the DB detector shrinks away, which the recognizer needs to see whole
+     * glyphs.
      */
     fun detectBoxes(
         probabilities: FloatArray,
@@ -131,254 +131,90 @@ internal object PaddlePostprocess {
 
         // DB can split one line into separate components when a glyph or a
         // word space dips just below the pixel threshold. A lower threshold
-        // recovers faint edge glyphs, and same-row fragments are merged across
-        // small horizontal gaps relative to glyph height so a clipped first
-        // letter stays part of its line without joining separate columns or
-        // rows. Box scores still use the stronger pixels so the weaker pixels
-        // do not make a line fall below boxThreshold.
+        // recovers faint edge glyphs, and a small dilation bridges the small
+        // gaps between fragments before grouping so a clipped first letter
+        // stays part of its line. Box scores still use the stronger pixels so
+        // the weaker pixels do not make a line fall below boxThreshold.
         val scoreThreshold = max(threshold, 0.3f)
-        val strongMask = BooleanArray(width * height) {
-            probabilities[it] >= scoreThreshold
+        val dilateX = 3
+        val dilateY = 1
+        val horizontal = BooleanArray(width * height)
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                if (!mask[row + x]) continue
+                val startX = max(0, x - dilateX)
+                val endX = min(width - 1, x + dilateX)
+                for (nx in startX..endX) {
+                    horizontal[row + nx] = true
+                }
+            }
         }
+        val groupedMask = BooleanArray(width * height)
+        for (y in 0 until height) {
+            val startY = max(0, y - dilateY)
+            val endY = min(height - 1, y + dilateY)
+            for (x in 0 until width) {
+                if (!horizontal[y * width + x]) continue
+                for (ny in startY..endY) {
+                    groupedMask[ny * width + x] = true
+                }
+            }
+        }
+
+        val visited = BooleanArray(width * height)
         val stack = IntArray(width * height)
-        val labels = IntArray(width * height) { -1 }
-        val allPixels = IntArray(width * height)
-        var pixelCursor = 0
-        val components = mutableListOf<RawComponent>()
-        val pendingUnions = mutableListOf<Pair<Int, Int>>()
+        val componentPixels = IntArray(width * height)
+        val boxes = mutableListOf<Box>()
+        val scaleX = originalWidth.toFloat() / width
+        val scaleY = originalHeight.toFloat() / height
 
-        fun scanComponents(
-            sourceMask: BooleanArray,
-            weakPass: Boolean,
-            strongComponentCount: Int,
-        ) {
-            for (start in 0 until width * height) {
-                if (!sourceMask[start] || labels[start] != -1) continue
+        for (start in 0 until width * height) {
+            if (!groupedMask[start] || visited[start]) continue
 
-                val componentId = components.size
-                val pixelStart = pixelCursor
-                var stackSize = 0
-                stack[stackSize++] = start
-                labels[start] = componentId
-                val adjacentStrong = mutableSetOf<Int>()
+            var stackSize = 0
+            stack[stackSize++] = start
+            visited[start] = true
 
-                var count = 0
-                var strongCount = 0
-                var probabilitySum = 0f
-                var minX = Int.MAX_VALUE
-                var minY = Int.MAX_VALUE
-                var maxX = Int.MIN_VALUE
-                var maxY = Int.MIN_VALUE
+            var count = 0
+            var strongCount = 0
+            var probabilitySum = 0f
 
-                while (stackSize > 0) {
-                    val index = stack[--stackSize]
-                    val x = index % width
-                    val y = index / width
-                    allPixels[pixelCursor++] = index
-                    count++
-                    if (x < minX) minX = x
-                    if (x > maxX) maxX = x
-                    if (y < minY) minY = y
-                    if (y > maxY) maxY = y
+            while (stackSize > 0) {
+                val index = stack[--stackSize]
+                val x = index % width
+                val y = index / width
+                if (mask[index]) {
+                    componentPixels[count++] = index
                     val probability = probabilities[index]
                     if (probability >= scoreThreshold) {
                         strongCount++
                         probabilitySum += probability
                     }
+                }
 
-                    for (dy in -1..1) {
-                        val ny = y + dy
-                        if (ny !in 0 until height) continue
-                        for (dx in -1..1) {
-                            if (dx == 0 && dy == 0) continue
-                            val nx = x + dx
-                            if (nx !in 0 until width) continue
-                            val next = ny * width + nx
-                            if (weakPass) {
-                                val neighborLabel = labels[next]
-                                if (neighborLabel in 0 until strongComponentCount) {
-                                    adjacentStrong += neighborLabel
-                                }
-                            }
-                            if (!sourceMask[next] || labels[next] != -1) continue
-                            labels[next] = componentId
-                            stack[stackSize++] = next
-                        }
+                for (dy in -1..1) {
+                    val ny = y + dy
+                    if (ny !in 0 until height) continue
+                    for (dx in -1..1) {
+                        if (dx == 0 && dy == 0) continue
+                        val nx = x + dx
+                        if (nx !in 0 until width) continue
+                        val next = ny * width + nx
+                        if (!groupedMask[next] || visited[next]) continue
+                        visited[next] = true
+                        stack[stackSize++] = next
                     }
                 }
-
-                if (weakPass && adjacentStrong.size > 1) {
-                    // This faint run bridges separate strong rows/seeds.
-                    // Dropping it keeps those strong components apart.
-                    pixelCursor = pixelStart
-                    continue
-                }
-                components += RawComponent(
-                    start = pixelStart,
-                    count = count,
-                    minX = minX,
-                    minY = minY,
-                    maxX = maxX,
-                    maxY = maxY,
-                    strongCount = strongCount,
-                    probabilitySum = probabilitySum,
-                )
-                if (weakPass && adjacentStrong.size == 1) {
-                    pendingUnions += componentId to adjacentStrong.first()
-                }
             }
-        }
 
-        // Strong pixels define the text seeds first; faint pixels are grouped
-        // separately and attached to a single seed when adjacent, so a faint
-        // bridge cannot connect two strong rows during flood fill.
-        scanComponents(strongMask, weakPass = false, strongComponentCount = 0)
-        val strongComponentCount = components.size
-        scanComponents(mask, weakPass = true, strongComponentCount)
+            if (count < 6 || strongCount < 6) continue
+            val score = probabilitySum / strongCount
+            if (score < boxThreshold) continue
 
-        val componentRects = arrayOfNulls<OrientedRect>(components.size)
-        val componentMinorHeights = FloatArray(components.size)
-        for (index in components.indices) {
-            val component = components[index]
-            val pixels = IntArray(component.count) {
-                allPixels[component.start + it]
-            }
-            val rect = orientedRect(pixels, component.count, width)
-            componentRects[index] = rect
-            componentMinorHeights[index] = rect?.let {
-                min(it.width, it.height).toFloat()
-            } ?: min(
-                component.maxX - component.minX + 1,
-                component.maxY - component.minY + 1,
-            ).toFloat()
-        }
+            val rect = orientedRect(componentPixels, count, width) ?: continue
+            if (min(rect.width, rect.height) < 3.0) continue
 
-        val parents = IntArray(components.size) { it }
-        fun find(value: Int): Int {
-            var root = value
-            while (parents[root] != root) root = parents[root]
-            var current = value
-            while (parents[current] != current) {
-                val next = parents[current]
-                parents[current] = root
-                current = next
-            }
-            return root
-        }
-
-        fun union(first: Int, second: Int) {
-            val rootFirst = find(first)
-            val rootSecond = find(second)
-            if (rootFirst != rootSecond) parents[rootSecond] = rootFirst
-        }
-
-        for ((weak, strong) in pendingUnions) {
-            union(weak, strong)
-        }
-
-        for (firstIndex in components.indices) {
-            val first = components[firstIndex]
-            val firstRect = componentRects[firstIndex] ?: continue
-            for (secondIndex in firstIndex + 1 until components.size) {
-                val second = components[secondIndex]
-                val secondRect = componentRects[secondIndex] ?: continue
-                val gap = when {
-                    first.maxX < second.minX -> second.minX - first.maxX - 1
-                    second.maxX < first.minX -> first.minX - second.maxX - 1
-                    else -> 0
-                }
-                val firstHeight = first.maxY - first.minY + 1
-                val secondHeight = second.maxY - second.minY + 1
-                val minHeight = min(firstHeight, secondHeight)
-                val maxHeight = max(firstHeight, secondHeight)
-                val minMinor = min(
-                    componentMinorHeights[firstIndex],
-                    componentMinorHeights[secondIndex],
-                )
-                // Tiny faint fragments can be only a couple of pixels tall;
-                // keep a small floor while staying narrower than a column
-                // gutter sized relative to the glyph's minor-axis height.
-                val maxGap = max(4, (minMinor * 0.75f).roundToInt())
-                if (gap > maxGap) continue
-                val overlap = min(first.maxY, second.maxY) -
-                    max(first.minY, second.minY) + 1
-                if (overlap * 2 < minHeight) continue
-
-                val firstMajor = max(firstRect.width, firstRect.height).toFloat()
-                val secondMajor = max(secondRect.width, secondRect.height).toFloat()
-                val firstElongated = firstMajor > componentMinorHeights[firstIndex] * 2.5f
-                val secondElongated = secondMajor > componentMinorHeights[secondIndex] * 2.5f
-                val similarHeight = maxHeight <= minHeight * 2f
-                if (firstElongated && secondElongated && !similarHeight) {
-                    val dot = abs(
-                        firstRect.axisX * secondRect.axisX +
-                            firstRect.axisY * secondRect.axisY,
-                    )
-                    if (dot < 0.7) continue
-                }
-                if (firstElongated || secondElongated) {
-                    val referenceIsFirst = firstMajor >= secondMajor
-                    val reference = if (referenceIsFirst) firstRect else secondRect
-                    val referenceMinor = componentMinorHeights[
-                        if (referenceIsFirst) firstIndex else secondIndex
-                    ]
-                    val normalX = -reference.axisY
-                    val normalY = reference.axisX
-                    val normalOffset = abs(
-                        (secondRect.centerX - firstRect.centerX) * normalX +
-                            (secondRect.centerY - firstRect.centerY) * normalY,
-                    )
-                    if (normalOffset > referenceMinor * 0.5) continue
-                } else {
-                    val firstCenterY = (first.minY + first.maxY) / 2f
-                    val secondCenterY = (second.minY + second.maxY) / 2f
-                    if (abs(firstCenterY - secondCenterY) > minMinor * 0.5f + 1f) {
-                        continue
-                    }
-                }
-                union(firstIndex, secondIndex)
-            }
-        }
-
-        val groupCounts = IntArray(components.size)
-        val groupStrongCounts = IntArray(components.size)
-        val groupProbabilitySums = FloatArray(components.size)
-        val groupMembers = Array(components.size) { mutableListOf<Int>() }
-        for (index in components.indices) {
-            val root = find(index)
-            val component = components[index]
-            groupCounts[root] += component.count
-            groupStrongCounts[root] += component.strongCount
-            groupProbabilitySums[root] += component.probabilitySum
-            groupMembers[root] += index
-        }
-        val groupPixels = arrayOfNulls<IntArray>(components.size)
-        for (root in groupCounts.indices) {
-            if (groupCounts[root] > 0) {
-                groupPixels[root] = IntArray(groupCounts[root])
-            }
-        }
-        val groupOffsets = IntArray(components.size)
-        for (index in components.indices) {
-            val root = find(index)
-            val component = components[index]
-            val destination = groupPixels[root]!!
-            System.arraycopy(
-                allPixels,
-                component.start,
-                destination,
-                groupOffsets[root],
-                component.count,
-            )
-            groupOffsets[root] += component.count
-        }
-
-        val boxes = mutableListOf<Box>()
-        val scaleX = originalWidth.toFloat() / width
-        val scaleY = originalHeight.toFloat() / height
-
-        fun boxFor(rect: OrientedRect, score: Float): Box? {
-            if (min(rect.width, rect.height) < 3.0) return null
             val distance = rect.width * rect.height * unclipRatio /
                 (2.0 * (rect.width + rect.height))
             val halfWidth = rect.width / 2.0 + distance
@@ -404,71 +240,13 @@ internal object PaddlePostprocess {
             val top = floor(quad.minY.toDouble()).toInt().coerceIn(0, originalHeight)
             val right = ceil(quad.maxX.toDouble()).toInt().coerceIn(0, originalWidth)
             val bottom = ceil(quad.maxY.toDouble()).toInt().coerceIn(0, originalHeight)
-            if (right - left < 2 || bottom - top < 2) return null
-            return Box(left, top, right, bottom, score, quad)
-        }
+            if (right - left < 2 || bottom - top < 2) continue
 
-        for (root in groupCounts.indices) {
-            val members = groupMembers[root]
-            if (members.isEmpty()) continue
-            val count = groupCounts[root]
-            val strongCount = groupStrongCounts[root]
-            val score = if (strongCount > 0) {
-                groupProbabilitySums[root] / strongCount
-            } else {
-                0f
-            }
-
-            var emitted = false
-            if (count >= 6 && strongCount >= 6 && score >= boxThreshold) {
-                val componentPixels = groupPixels[root]
-                val rect = componentPixels?.let {
-                    orientedRect(it, count, width)
-                }
-                if (rect != null) {
-                    val maxComponentMinor = members.maxOf {
-                        componentMinorHeights[it]
-                    }
-                    if (rect.height <= maxComponentMinor * 2f) {
-                        val box = boxFor(rect, score)
-                        if (box != null) {
-                            boxes += box
-                            emitted = true
-                        }
-                    }
-                }
-            }
-
-            if (!emitted && members.size > 1) {
-                for (memberIndex in members) {
-                    val component = components[memberIndex]
-                    if (component.count < 6 || component.strongCount < 6) continue
-                    val componentScore =
-                        component.probabilitySum / component.strongCount
-                    if (componentScore < boxThreshold) continue
-                    val pixels = IntArray(component.count) {
-                        allPixels[component.start + it]
-                    }
-                    val rect = orientedRect(pixels, component.count, width) ?: continue
-                    val box = boxFor(rect, componentScore) ?: continue
-                    boxes += box
-                }
-            }
+            boxes += Box(left, top, right, bottom, score, quad)
         }
 
         return sortInReadingOrder(boxes)
     }
-
-    private data class RawComponent(
-        val start: Int,
-        val count: Int,
-        val minX: Int,
-        val minY: Int,
-        val maxX: Int,
-        val maxY: Int,
-        val strongCount: Int,
-        val probabilitySum: Float,
-    )
 
     private data class HullPoint(val x: Double, val y: Double)
 
@@ -677,108 +455,17 @@ internal object PaddlePostprocess {
                 rows += mutableListOf(box)
             }
         }
-        val readingRows = rows.map { row ->
-            val representative = row.maxByOrNull {
-                max(it.quad.width, it.quad.height)
-            } ?: row.first()
-            val axisDx = representative.quad.topRight.x -
-                representative.quad.topLeft.x
-            val axisDy = representative.quad.topRight.y -
-                representative.quad.topLeft.y
-            val axisLength = hypot(axisDx.toDouble(), axisDy.toDouble()).toFloat()
-            val axisX = if (axisLength > 0f) axisDx / axisLength else 1f
-            val axisY = if (axisLength > 0f) axisDy / axisLength else 0f
-            var sumX = 0f
-            var sumY = 0f
-            var axisMin = Float.MAX_VALUE
-            var axisMax = -Float.MAX_VALUE
-            for (box in row) {
-                val center = quadCenter(box)
-                sumX += center.x
-                sumY += center.y
-                val corners = listOf(
-                    box.quad.topLeft,
-                    box.quad.topRight,
-                    box.quad.bottomRight,
-                    box.quad.bottomLeft,
-                )
-                for (corner in corners) {
-                    val projection = corner.x * axisX + corner.y * axisY
-                    if (projection < axisMin) axisMin = projection
-                    if (projection > axisMax) axisMax = projection
-                }
-            }
-            ReadingRow(
-                boxes = row,
-                axisX = axisX,
-                axisY = axisY,
-                axisMin = axisMin,
-                axisMax = axisMax,
-                centerX = sumX / row.size,
-                centerY = sumY / row.size,
-            )
-        }.sortedWith(::compareReadingRows)
-        return readingRows.flatMap { readingRow ->
-            readingRow.boxes.sortedWith(
-                compareBy({ it.left }, { quadCenterY(it) }),
-            )
+        return rows.flatMap { row ->
+            row.sortedWith(compareBy({ it.left }, { quadCenterY(it) }))
         }
     }
 
-    private data class ReadingRow(
-        val boxes: MutableList<Box>,
-        val axisX: Float,
-        val axisY: Float,
-        val axisMin: Float,
-        val axisMax: Float,
-        val centerX: Float,
-        val centerY: Float,
-    )
-
-    private fun compareReadingRows(first: ReadingRow, second: ReadingRow): Int {
-        val dot = abs(first.axisX * second.axisX + first.axisY * second.axisY)
-        if (dot >= 0.9f) {
-            val axisOverlap = min(first.axisMax, second.axisMax) -
-                max(first.axisMin, second.axisMin)
-            if (axisOverlap > 0f) {
-                var normalX = -first.axisY
-                var normalY = first.axisX
-                if (normalY < -0.01f ||
-                    (abs(normalY) <= 0.01f && normalX < 0f)
-                ) {
-                    normalX = -normalX
-                    normalY = -normalY
-                }
-                val firstProjection = first.centerX * normalX +
-                    first.centerY * normalY
-                val secondProjection = second.centerX * normalX +
-                    second.centerY * normalY
-                if (abs(firstProjection - secondProjection) > 0.01f) {
-                    return firstProjection.compareTo(secondProjection)
-                }
-            }
-        }
-        val byY = first.centerY.compareTo(second.centerY)
-        if (byY != 0) return byY
-        return first.centerX.compareTo(second.centerX)
-    }
-
-    private fun quadCenter(box: Box): Point = Point(
-        x = (
-            box.quad.topLeft.x +
-                box.quad.topRight.x +
-                box.quad.bottomRight.x +
-                box.quad.bottomLeft.x
-            ) / 4f,
-        y = (
-            box.quad.topLeft.y +
-                box.quad.topRight.y +
-                box.quad.bottomRight.y +
-                box.quad.bottomLeft.y
-            ) / 4f,
-    )
-
-    private fun quadCenterY(box: Box): Float = quadCenter(box).y
+    private fun quadCenterY(box: Box): Float = (
+        box.quad.topLeft.y +
+            box.quad.topRight.y +
+            box.quad.bottomRight.y +
+            box.quad.bottomLeft.y
+    ) / 4f
 
     private fun sharesRow(row: List<Box>, box: Box): Boolean {
         val reference = row.first()
@@ -786,27 +473,7 @@ internal object PaddlePostprocess {
         val boxHeight = box.quad.height
         val minHeight = min(rowHeight, boxHeight)
         if (minHeight <= 0f) return false
-
-        val downX = reference.quad.bottomLeft.x - reference.quad.topLeft.x
-        val downY = reference.quad.bottomLeft.y - reference.quad.topLeft.y
-        val downLength = hypot(downX.toDouble(), downY.toDouble()).toFloat()
-        if (downLength <= 0f) return false
-        val normalX = downX / downLength
-        val normalY = downY / downLength
-
-        val referenceCenter = quadCenter(reference)
-        val boxCenter = quadCenter(box)
-        val referenceProjection = referenceCenter.x * normalX +
-            referenceCenter.y * normalY
-        val boxProjection = boxCenter.x * normalX + boxCenter.y * normalY
-
-        val referenceTop = referenceProjection - rowHeight / 2f
-        val referenceBottom = referenceProjection + rowHeight / 2f
-        val boxTop = boxProjection - boxHeight / 2f
-        val boxBottom = boxProjection + boxHeight / 2f
-        val overlap = min(referenceBottom, boxBottom) - max(referenceTop, boxTop)
-        if (overlap <= 0f) return false
-        return overlap >= minHeight / 2f
+        return abs(quadCenterY(box) - quadCenterY(reference)) <= minHeight * 0.45f
     }
 
     /**
