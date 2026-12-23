@@ -1834,5 +1834,15 @@
   "storeOcrImportFailureNoDetector": "所选内容或已安装模型中均未找到检测器（det.onnx）。",
   "@storeOcrImportFailureNoDetector": {},
   "storeOcrImportFailed": "无法导入模型：{error}",
-  "@storeOcrImportFailed": {}
+  "@storeOcrImportFailed": {},
+  "vocabularyDifficultyAcademic": "学术",
+  "@vocabularyDifficultyAcademic": {},
+  "vocabularyDifficultyAdvanced": "高级",
+  "@vocabularyDifficultyAdvanced": {},
+  "vocabularyDifficultyIdiomatic": "习语",
+  "@vocabularyDifficultyIdiomatic": {},
+  "vocabularyDifficultyUncommonAcademicIdiomatic": "生僻、学术或习语",
+  "@vocabularyDifficultyUncommonAcademicIdiomatic": {},
+  "windowsPersianVoiceMissing": "未找到波斯语语音。请安装波斯语 Windows 语音，或在「音频设置」中下载 eSpeak NG。",
+  "@windowsPersianVoiceMissing": {}
 }
