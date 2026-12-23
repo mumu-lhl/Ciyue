@@ -6,11 +6,14 @@ import "package:archive/archive.dart";
 import "package:ciyue/services/imports/text_encoding.dart";
 import "package:ciyue/services/stardict_html.dart";
 import "package:crypto/crypto.dart";
+import "package:html_unescape/html_unescape.dart";
+import "package:markdown/markdown.dart" as md;
 import "package:path/path.dart" as p;
 import "package:xml/xml.dart";
 
 part "slob.dart";
 part "text_formats.dart";
+part "wudict.dart";
 part "yomitan.dart";
 
 const _limit = 128 * 1024 * 1024;
@@ -37,7 +40,8 @@ Uint8List _inflate(String path, Uint8List bytes) {
   if (bytes.length > _limit) {
     throw const FormatException("File exceeds 128 MiB");
   }
-  return path.toLowerCase().endsWith(".dz")
+  return path.toLowerCase().endsWith(".dz") ||
+          path.toLowerCase().endsWith(".wudict.md.gz")
       ? GZipDecoder().decodeBytes(
           bytes,
           verify: true,
@@ -45,6 +49,29 @@ Uint8List _inflate(String path, Uint8List bytes) {
           maxOutputSize: _limit,
         )
       : bytes;
+}
+
+/// Android's picker path is temporary. Keep the native ZIM intact so its
+/// random-access index and embedded resources remain available after restart.
+String storePickedZim(Uint8List bytes, String support) {
+  if (bytes.length < 80 ||
+      ByteData.sublistView(bytes).getUint32(0, Endian.little) != 0x044d495a) {
+    throw const FormatException("Invalid ZIM header");
+  }
+  final dir = Directory(p.join(support, "picked_zim"))
+    ..createSync(recursive: true);
+  final file = File(p.join(dir.path, "${sha256.convert(bytes)}.zim"));
+  if (!file.existsSync()) {
+    final stage = dir.createTempSync();
+    try {
+      File(p.join(stage.path, "book.zim"))
+        ..writeAsBytesSync(bytes, flush: true)
+        ..renameSync(file.path);
+    } finally {
+      stage.deleteSync(recursive: true);
+    }
+  }
+  return file.path;
 }
 
 /// Run in a worker isolate. Only publish a complete StarDict triple, and
@@ -71,7 +98,7 @@ String importDictionaryCopy(
   final path = files.single;
   final name = p
       .basename(path)
-      .replaceFirst(RegExp(r"\.dz$", caseSensitive: false), "");
+      .replaceFirst(RegExp(r"\.(dz|gz)$", caseSensitive: false), "");
   final ext = p.extension(name).toLowerCase();
   if (paths.length == 2 && ext != ".index" && ext != ".dsl") {
     throw const FormatException("Unexpected companion file");
@@ -120,6 +147,8 @@ String importDictionaryCopy(
         dict.resources = resources;
       }
       _dsl(decodeDictionaryText(data), dict);
+    case ".md":
+      _wudict(data, dict);
     case ".gls":
       _gls(decodeDictionaryText(data), dict);
     case ".xdxf":

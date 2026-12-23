@@ -397,7 +397,8 @@ void showRecommendedDialog(BuildContext context) {
   );
 }
 
-const _extraFormats = "DSL · XDXF · DictD · SLOB · GLS · Yomitan ZIP";
+const _extraFormats =
+    "DSL · XDXF · DictD · SLOB · GLS · Yomitan ZIP · ZIM · wudict Markdown";
 
 Future<void> _importExtraFormat(BuildContext context) async {
   final l10n = AppLocalizations.of(context)!;
@@ -416,6 +417,9 @@ Future<void> _importExtraFormat(BuildContext context) async {
                 "index",
                 "dict",
                 "slob",
+                "zim",
+                "md",
+                "gz",
                 "gls",
                 "zip",
               ],
@@ -431,6 +435,15 @@ Future<void> _importExtraFormat(BuildContext context) async {
     final selection = Platform.isAndroid
         ? {for (final file in files) file.name: await file.readAsBytes()}
         : null;
+    if (files.length == 1 && files.single.name.toLowerCase().endsWith(".zim")) {
+      final file = files.single;
+      final bytes = selection?[file.name];
+      final zim = bytes == null
+          ? file.path
+          : await Isolate.run(() => storePickedZim(bytes, support));
+      if (context.mounted) await selectZim(context, [zim]);
+      return;
+    }
     final paths = selection?.keys.toList() ?? files.map((f) => f.path).toList();
     ifo = await Isolate.run(
       () => importDictionaryCopy(paths, support, selection: selection),

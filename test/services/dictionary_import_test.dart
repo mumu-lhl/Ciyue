@@ -24,6 +24,62 @@ void main() {
     }
   }
 
+  test("wudict markdown and gzip keep aliases, tables and redirects", () async {
+    const text = """# Pocket
+wudict: 1.3
+from: en
+
+## go
+## went
+
+**Move** [fast](entry://fast)
+
+> ## nested
+
+Heading
+-------
+
+| word |
+| --- |
+| test |
+
+## gone
+
+see: GO
+""";
+    for (final gz in [false, true]) {
+      final bytes = utf8.encode(text);
+      final path = file(
+        gz ? "a.wudict.md.gz" : "a.wudict.md",
+        gz ? gzip.encode(bytes) : bytes,
+      );
+      final html = await read([path], "went");
+      expect(html, contains("<strong>Move</strong>"));
+      expect(html, contains("<table>"));
+      expect(html, contains("entry://fast"));
+      expect(await read([path], "gone"), html);
+    }
+  });
+  test(
+    "reject ordinary Markdown, unsupported versions and false ZIM files",
+    () {
+      for (final line in ["Notes", "wudict: 2"]) {
+        expect(
+          () => importDictionaryCopy([
+            file(
+              "bad.wudict.md",
+              utf8.encode("# Title\n$line\n\n## Entry\nbody"),
+            ),
+          ], temp.path),
+          throwsFormatException,
+        );
+      }
+      expect(
+        () => storePickedZim(Uint8List(80), temp.path),
+        throwsFormatException,
+      );
+    },
+  );
   test("UTF-16 dictzip DSL aliases, formatting and references", () async {
     const text = '#NAME "FA"\ncolo(u)r\nرنگ\n\t[b]~[/b] <<red>> {{comment}}';
     final path = file(
