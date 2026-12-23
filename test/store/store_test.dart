@@ -1,8 +1,10 @@
+import "dart:async";
 import "dart:convert";
 import "dart:io";
 
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/app_initialization.dart";
+import "package:ciyue/core/http_client.dart";
 import "package:ciyue/database/app/app.dart";
 import "package:ciyue/database/app/daos.dart";
 import "package:ciyue/models/store.dart";
@@ -10,6 +12,7 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/store.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/pages/store/store_page.dart";
+import "package:dio/dio.dart";
 import "package:drift/drift.dart" hide isNotNull, isNull;
 import "package:drift/native.dart";
 import "package:flutter/services.dart";
@@ -19,6 +22,68 @@ import "package:material_ui/material_ui.dart";
 import "package:path/path.dart" as p;
 import "package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart";
 import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
+
+/// Serves a catalog with one updatable OCR model and a GitHub release whose
+/// version can be gated, so tests can control when an update check completes.
+class _StoreUpdateAdapter implements HttpClientAdapter {
+  _StoreUpdateAdapter({required this.repo});
+
+  final String repo;
+  var _releaseRequestCount = 0;
+
+  int get releaseRequestCount => _releaseRequestCount;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final url = options.uri.toString();
+    if (url == defaultStoreCatalogUrl) {
+      return ResponseBody.fromString(
+        """
+schemaVersion: 1
+items:
+  - id: ppocr-updatable
+    type: ocr_model
+    name: Updatable OCR Model
+    author: Catalog
+    license: MIT
+    sourceUrl: https://example.com/model
+    format: ppocr
+    scripts: [latin]
+    source:
+      type: github_release
+      repo: $repo
+      assetPattern: "model-*.zip"
+""",
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    if (url.contains("api.github.com/repos/$repo/releases/latest")) {
+      _releaseRequestCount++;
+      return ResponseBody.fromString(
+        jsonEncode({
+          "tag_name": "v2",
+          "published_at": "2026-12-01T00:00:00Z",
+          "assets": [],
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    return ResponseBody.fromString("", 404);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -60,6 +125,7 @@ void main() {
     required String name,
     bool local = false,
     List<String> scripts = const ["latin"],
+    String? remoteVersion,
   }) async {
     final dir = Directory(
       p.join(
@@ -90,6 +156,7 @@ void main() {
         type: Value(StoreItemType.ocrModel.name),
         format: Value(StoreItemFormat.ppocr.name),
         installDir: Value(dir.path),
+        remoteVersion: Value(remoteVersion),
         installedAt: Value(DateTime.now()),
         targetIds: const Value(""),
       ),
@@ -991,6 +1058,65 @@ PostProcess:
         expect(find.text("Use"), findsOneWidget);
         expect(find.text("Uninstall"), findsOneWidget);
         expect(find.text("Download"), findsNothing);
+      },
+    );
+
+    Future<void> pumpStore(WidgetTester tester, {int rounds = 20}) async {
+      for (var i = 0; i < rounds; i++) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        });
+        await tester.pump();
+      }
+    }
+
+    testWidgets(
+      "hides update actions after a catalog OCR model loses its catalog source",
+      (tester) async {
+        await settings.setStoreOfficialCatalogEnabled(true);
+        final installed = (await tester.runAsync(() {
+          return seedInstalledOcrModel(
+            storageKey: "ppocr-updatable",
+            manifestId: "ppocr-updatable",
+            name: "Updatable OCR Model",
+            remoteVersion: "v1@2026-01-01T00:00:00Z",
+          );
+        }))!;
+        cleanupInstalledKeys.add(installed.itemId);
+
+        final originalAdapter = AppHttp.dio.httpClientAdapter;
+        final adapter = _StoreUpdateAdapter(repo: "example/ocr");
+        AppHttp.dio.httpClientAdapter = adapter;
+        addTearDown(() => AppHttp.dio.httpClientAdapter = originalAdapter);
+
+        // Warm StoreService's caches in the real async zone so _loadStore and
+        // its update check do not await Dio inside the widget test's fake zone.
+        final catalog = (await tester.runAsync(() {
+          return StoreService.instance.fetchCatalogs(forceRefresh: true);
+        }))!;
+        await tester.runAsync(() {
+          return StoreService.instance.hasUpdate(
+            catalog.entries.single.item,
+            installed,
+          );
+        });
+
+        await pumpStorePage(tester);
+        await pumpStore(tester);
+        // Catalog-backed updates still work.
+        expect(find.text("Update"), findsOneWidget);
+
+        await tester.runAsync(
+          () => settings.setStoreOfficialCatalogEnabled(false),
+        );
+        await tester.tap(find.byTooltip("Refresh"));
+        await pumpStore(tester);
+
+        expect(find.text("Updatable OCR Model"), findsOneWidget);
+        expect(find.text("Update"), findsNothing);
+        expect(find.text("Re-download"), findsNothing);
+        expect(find.text("Use"), findsOneWidget);
+        expect(find.text("Uninstall"), findsOneWidget);
       },
     );
   });

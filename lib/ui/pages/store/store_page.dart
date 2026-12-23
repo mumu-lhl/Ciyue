@@ -53,6 +53,7 @@ class _StorePageState extends ConsumerState<StorePage> {
   final Map<String, bool> _updatesAvailable = {};
   final Map<String, _DownloadProgress> _activeDownloads = {};
   List<ScreenOcrModelSelection> _activeOcrModels = const [];
+  int _loadGeneration = 0;
 
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _filterScrollController = ScrollController();
@@ -104,10 +105,12 @@ class _StorePageState extends ConsumerState<StorePage> {
   }
 
   Future<void> _loadStore({required bool forceRefresh}) async {
+    final generation = ++_loadGeneration;
     if (mounted) {
       setState(() {
         _isLoading = true;
         _loadError = null;
+        _updatesAvailable.clear();
       });
     }
 
@@ -162,7 +165,14 @@ class _StorePageState extends ConsumerState<StorePage> {
         _isLoading = false;
       });
 
-      unawaited(_checkUpdatesForInstalled(entries, installedMap, forceRefresh));
+      unawaited(
+        _checkUpdatesForInstalled(
+          entries,
+          installedMap,
+          forceRefresh,
+          generation,
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -176,13 +186,17 @@ class _StorePageState extends ConsumerState<StorePage> {
     List<StoreItemEntry> entries,
     Map<String, StoreInstalledItem> installedMap,
     bool forceRefresh,
+    int generation,
   ) async {
     final checks = <Future<void>>[];
     for (final entry in entries) {
       final key = entry.storageKey;
       final installed = installedMap[key];
       if (installed == null) continue;
-      if (entry.item.source.type == StoreSourceType.direct) continue;
+      if (entry.isInstalledOnly ||
+          entry.item.source.type == StoreSourceType.direct) {
+        continue;
+      }
 
       checks.add(() async {
         final hasUpdate = await StoreService.instance.hasUpdate(
@@ -190,7 +204,7 @@ class _StorePageState extends ConsumerState<StorePage> {
           installed,
           forceRefresh: forceRefresh,
         );
-        if (mounted) {
+        if (mounted && generation == _loadGeneration) {
           setState(() {
             _updatesAvailable[key] = hasUpdate;
           });
@@ -832,7 +846,8 @@ class _StorePageState extends ConsumerState<StorePage> {
           installed: installed,
           installedSize: _installedSizes[key],
           allowDownload: !entry.isInstalledOnly,
-          hasUpdate: _updatesAvailable[key] ?? false,
+          hasUpdate:
+              !entry.isInstalledOnly && (_updatesAvailable[key] ?? false),
           downloadProgress: _activeDownloads[key],
           isActiveOcrModel:
               entry.item.type == StoreItemType.ocrModel &&
@@ -1145,7 +1160,7 @@ class _StoreItemCard extends StatelessWidget {
                         ),
                         label: Text(l10n.storeUninstall),
                       ),
-                    if (hasUpdate) ...[
+                    if (hasUpdate && allowDownload) ...[
                       OutlinedButton.icon(
                         onPressed: onDownload,
                         icon: const Icon(Icons.refresh_rounded, size: 18),
