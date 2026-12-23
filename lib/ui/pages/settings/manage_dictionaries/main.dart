@@ -423,8 +423,14 @@ Future<void> _importExtraFormat(BuildContext context) async {
   late final String ifo;
   try {
     final support = (await getApplicationSupportDirectory()).path;
-    final paths = files.map((f) => f.path).toList();
-    ifo = await Isolate.run(() => importDictionaryCopy(paths, support));
+    // Android document providers can return bytes without a readable path.
+    final selection = Platform.isAndroid
+        ? {for (final file in files) file.name: await file.readAsBytes()}
+        : null;
+    final paths = selection?.keys.toList() ?? files.map((f) => f.path).toList();
+    ifo = await Isolate.run(
+      () => importDictionaryCopy(paths, support, selection: selection),
+    );
   } catch (e, stack) {
     talker.error("Dictionary conversion failed", e, stack);
     if (!context.mounted) return;

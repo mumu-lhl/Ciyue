@@ -164,6 +164,26 @@ void main() {
       expect(await read([path], "key"), "abc" * 100);
     });
   }
+  test("picker bytes do not require filesystem access", () async {
+    final selection = {
+      "fa.index": utf8.encode("one\tA\tE\n"),
+      "fa.dict": utf8.encode("یک"),
+    };
+    final ifo = importDictionaryCopy(
+      selection.keys.toList(),
+      temp.path,
+      selection: selection,
+    );
+    expect(File(ifo.replaceFirst(".ifo", ".dict")).readAsStringSync(), "یک");
+    expect(
+      () => importDictionaryCopy(
+        ["fa.index"],
+        temp.path,
+        selection: {"fa.index": selection["fa.index"]!},
+      ),
+      throwsFormatException,
+    );
+  });
   test("invalid input leaves no converted copy", () {
     for (final ext in ["slob", "zip", "gls", "dsl", "xdxf", "index"]) {
       final path = file("bad.$ext", [1, 2, 3]);

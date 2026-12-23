@@ -17,12 +17,23 @@ const _escape = HtmlEscape(HtmlEscapeMode.element);
 
 String _html(String s) => _escape.convert(s).replaceAll("\n", "<br>");
 
-Uint8List _read(String path) {
+Uint8List _read(String path, Map<String, Uint8List>? selection) {
+  if (selection != null) {
+    final bytes = selection[path];
+    if (bytes == null)
+      throw const FormatException("Select .index with .dict or .dict.dz");
+    return _inflate(path, bytes);
+  }
   final file = File(path);
   if (file.lengthSync() > _limit) {
     throw const FormatException("File exceeds 128 MiB");
   }
-  final bytes = file.readAsBytesSync();
+  return _inflate(path, file.readAsBytesSync());
+}
+
+Uint8List _inflate(String path, Uint8List bytes) {
+  if (bytes.length > _limit)
+    throw const FormatException("File exceeds 128 MiB");
   return path.toLowerCase().endsWith(".dz")
       ? GZipDecoder().decodeBytes(
           bytes,
@@ -35,18 +46,26 @@ Uint8List _read(String path) {
 
 /// Run in a worker isolate. Only publish a complete StarDict triple, and
 /// never use a user-supplied filename or an archive member as an output path.
-String importDictionaryCopy(List<String> paths, String support) {
+String importDictionaryCopy(
+  List<String> paths,
+  String support, {
+  Map<String, Uint8List>? selection,
+}) {
   final files = paths
       .where(
         (s) => !RegExp(r"\.dict(\.dz)?$", caseSensitive: false).hasMatch(s),
       )
       .toList();
+  if (files.length != 1 || paths.length > 2)
+    throw const FormatException("Select one dictionary");
   final path = files.single;
   final name = p
       .basename(path)
       .replaceFirst(RegExp(r"\.dz$", caseSensitive: false), "");
   final ext = p.extension(name).toLowerCase();
-  final data = _read(path);
+  if (paths.length == 2 && ext != ".index")
+    throw const FormatException("Unexpected companion file");
+  final data = _read(path, selection);
   final dict = _Book(p.basenameWithoutExtension(name));
   switch (ext) {
     case ".dsl":
@@ -59,7 +78,7 @@ String importDictionaryCopy(List<String> paths, String support) {
       final stem = p.withoutExtension(path);
       final side = paths.where((s) => s != path).toList();
       final file = side.isEmpty
-          ? (File("$stem.dict.dz").existsSync()
+          ? (selection == null && File("$stem.dict.dz").existsSync()
                 ? "$stem.dict.dz"
                 : "$stem.dict")
           : side.single;
@@ -70,7 +89,7 @@ String importDictionaryCopy(List<String> paths, String support) {
           p.basename(stem).toLowerCase()) {
         throw const FormatException("DictD file mismatch");
       }
-      _dictd(utf8.decode(data), _read(file), dict);
+      _dictd(utf8.decode(data), _read(file, selection), dict);
     case ".slob":
       _slob(data, dict);
     case ".zip":
