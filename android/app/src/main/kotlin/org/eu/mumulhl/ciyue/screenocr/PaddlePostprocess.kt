@@ -427,44 +427,135 @@ internal object PaddlePostprocess {
     )
 
     /**
-     * Sorts top-to-bottom, then left-to-right inside a row. Row membership is
-     * decided from vertical overlap first, so a lower row is never pulled
-     * ahead of an upper row just because its left edge is farther left.
+     * Sorts top-to-bottom, then left-to-right inside a row.
+     *
+     * Ordering happens in one orientation frame shared by all detected boxes,
+     * estimated from the long line axes. This keeps parallel slanted rows
+     * ordered by their perpendicular offset: a long upper row and a shorter
+     * lower row do not trade places just because the tilt changes their global
+     * y centres. Row membership is decided by projected interval overlap, so
+     * bottom-aligned text of different heights stays on the same row.
      */
     private fun sortInReadingOrder(boxes: MutableList<Box>): List<Box> {
         if (boxes.size < 2) return boxes
-        // Use oriented line centres instead of the axis-aligned top edge:
-        // slanted lines have tall bounding boxes whose tops belong to their
-        // right-hand end, so sorting by `top` can reorder a whole paragraph.
-        boxes.sortWith(compareBy({ quadCenterY(it) }, { it.left }))
-        val rows = mutableListOf<MutableList<Box>>()
-        for (box in boxes) {
+        val frame = readingFrame(boxes)
+        val items = boxes
+            .map { sortableBox(it, frame) }
+            .sortedWith(compareBy({ it.normalCenter }, { it.along }))
+        val rows = mutableListOf<Row>()
+        for (item in items) {
             val row = rows.lastOrNull()
-            if (row != null && sharesRow(row, box)) {
-                row += box
+            if (row != null && sharesRow(row, item)) {
+                row.add(item)
             } else {
-                rows += mutableListOf(box)
+                rows += Row(item)
             }
         }
         return rows.flatMap { row ->
-            row.sortedWith(compareBy({ it.left }, { quadCenterY(it) }))
+            row.items
+                .sortedWith(compareBy({ it.along }, { it.normalCenter }))
+                .map { it.box }
         }
     }
 
-    private fun quadCenterY(box: Box): Float = (
-        box.quad.topLeft.y +
-            box.quad.topRight.y +
-            box.quad.bottomRight.y +
-            box.quad.bottomLeft.y
-    ) / 4f
+    private data class ReadingFrame(
+        val axisX: Float,
+        val axisY: Float,
+        val normalX: Float,
+        val normalY: Float,
+    )
 
-    private fun sharesRow(row: List<Box>, box: Box): Boolean {
-        val reference = row.first()
-        val rowHeight = reference.quad.height
-        val boxHeight = box.quad.height
-        val minHeight = min(rowHeight, boxHeight)
-        if (minHeight <= 0f) return false
-        return abs(quadCenterY(box) - quadCenterY(reference)) <= minHeight * 0.45f
+    private data class SortableBox(
+        val box: Box,
+        val along: Float,
+        val normalCenter: Float,
+        val normalMin: Float,
+        val normalMax: Float,
+    )
+
+    private class Row(first: SortableBox) {
+        val items = mutableListOf(first)
+        var normalMin = first.normalMin
+        var normalMax = first.normalMax
+
+        fun add(item: SortableBox) {
+            items += item
+            normalMin = min(normalMin, item.normalMin)
+            normalMax = max(normalMax, item.normalMax)
+        }
+    }
+
+    private fun readingFrame(boxes: List<Box>): ReadingFrame {
+        var sumX = 0.0
+        var sumY = 0.0
+        for (box in boxes) {
+            val quad = box.quad
+            val dx = ((quad.topRight.x - quad.topLeft.x) +
+                (quad.bottomRight.x - quad.bottomLeft.x)) / 2.0
+            val dy = ((quad.topRight.y - quad.topLeft.y) +
+                (quad.bottomRight.y - quad.bottomLeft.y)) / 2.0
+            val length = hypot(dx, dy)
+            if (length < 1e-6) continue
+            // Longer lines estimate the page tilt more reliably than short
+            // fragments or punctuation-sized components.
+            val weight = quad.width.toDouble() * quad.width.toDouble()
+            sumX += dx / length * weight
+            sumY += dy / length * weight
+        }
+        val length = hypot(sumX, sumY)
+        val axisX: Float
+        val axisY: Float
+        if (length < 1e-6) {
+            axisX = 1f
+            axisY = 0f
+        } else {
+            axisX = (sumX / length).toFloat()
+            axisY = (sumY / length).toFloat()
+        }
+        return ReadingFrame(
+            axisX = axisX,
+            axisY = axisY,
+            normalX = -axisY,
+            normalY = axisX,
+        )
+    }
+
+    private fun sortableBox(box: Box, frame: ReadingFrame): SortableBox {
+        val quad = box.quad
+        val corners = listOf(
+            quad.topLeft,
+            quad.topRight,
+            quad.bottomRight,
+            quad.bottomLeft,
+        )
+        var alongSum = 0f
+        var normalSum = 0f
+        var normalMin = Float.POSITIVE_INFINITY
+        var normalMax = Float.NEGATIVE_INFINITY
+        for (corner in corners) {
+            alongSum += corner.x * frame.axisX + corner.y * frame.axisY
+            val normal = corner.x * frame.normalX + corner.y * frame.normalY
+            normalSum += normal
+            if (normal < normalMin) normalMin = normal
+            if (normal > normalMax) normalMax = normal
+        }
+        return SortableBox(
+            box = box,
+            along = alongSum / corners.size,
+            normalCenter = normalSum / corners.size,
+            normalMin = normalMin,
+            normalMax = normalMax,
+        )
+    }
+
+    private fun sharesRow(row: Row, item: SortableBox): Boolean {
+        val rowHeight = row.normalMax - row.normalMin
+        val itemHeight = item.normalMax - item.normalMin
+        if (rowHeight <= 0f || itemHeight <= 0f) return false
+        val overlap = min(row.normalMax, item.normalMax) -
+            max(row.normalMin, item.normalMin)
+        if (overlap <= 0f) return false
+        return overlap >= min(rowHeight, itemHeight) * 0.5f
     }
 
     /**

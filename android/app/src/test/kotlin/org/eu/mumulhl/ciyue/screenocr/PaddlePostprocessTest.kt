@@ -284,6 +284,75 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `keeps bottom-aligned mixed height boxes in one row`() {
+        val width = 90
+        val height = 40
+        val probabilities = FloatArray(width * height) { 0.05f }
+        // A small label on the left next to a much taller price on the right,
+        // both sitting on the same baseline.
+        for (y in 24..29) {
+            for (x in 5..24) probabilities[y * width + x] = 0.9f
+        }
+        for (y in 6..29) {
+            for (x in 40..79) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].left < boxes[1].left)
+        assertTrue(boxes[0].top > boxes[1].top)
+    }
+
+    @Test
+    fun `orders parallel slanted rows in a consistent orientation frame`() {
+        val width = 220
+        val height = 140
+        val probabilities = FloatArray(width * height) { 0.05f }
+        // Parallel lines descending to the right. The upper line is long and
+        // the lower line short and left-aligned, so the lower line's global
+        // centre y is above the upper line's centre y.
+        for (x in 20..179) {
+            for (dy in 0..2) {
+                val y = x / 2 + 10 + dy
+                if (y in 0 until height) probabilities[y * width + x] = 0.9f
+            }
+        }
+        for (x in 20..59) {
+            for (dy in 0..2) {
+                val y = x / 2 + 35 + dy
+                if (y in 0 until height) probabilities[y * width + x] = 0.9f
+            }
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        val angle = atan2(1.0, 2.0)
+        val axisX = cos(angle).toFloat()
+        val axisY = sin(angle).toFloat()
+        fun normalOffset(box: PaddlePostprocess.Box): Float {
+            val quad = box.quad
+            val cx = (quad.topLeft.x + quad.topRight.x + quad.bottomRight.x + quad.bottomLeft.x) / 4f
+            val cy = (quad.topLeft.y + quad.topRight.y + quad.bottomRight.y + quad.bottomLeft.y) / 4f
+            return -axisY * cx + axisX * cy
+        }
+        assertTrue(normalOffset(boxes[0]) < normalOffset(boxes[1]))
+    }
+
+    @Test
     fun `decodes CTC with blanks and repeated characters`() {
         val characters = listOf("A", "B", "C")
         val classes = characters.size + 1
