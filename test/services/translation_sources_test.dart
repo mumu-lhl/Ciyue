@@ -106,9 +106,9 @@ void main() {
       await prefs.remove("translationSourcesEnabled");
     });
 
-    test("default order contains all 25 sources", () {
+    test("default order contains all 26 sources", () {
       final order = TranslationSourcesConfig.loadOrder();
-      expect(order.length, 25);
+      expect(order.length, 26);
       expect(order.first, "google");
       expect(
         order,
@@ -118,6 +118,7 @@ void main() {
           "ai:anthropic",
           "ai:agnes",
           "ai:aimlapi",
+          "ai:martllm",
           "ai:ollama",
           "google",
           "microsoft",
@@ -178,7 +179,7 @@ void main() {
       final order = TranslationSourcesConfig.loadOrder();
       expect(order.first, "baidu");
       expect(order[1], "google");
-      expect(order.length, 25);
+      expect(order.length, 26);
     });
 
     test("round-trip enabled list", () async {
@@ -239,11 +240,12 @@ void main() {
 
     test("each AI provider is its own source", () {
       final aiSources = allTranslationSources.where((s) => s.isAi).toList();
-      expect(aiSources.length, 13);
+      expect(aiSources.length, 14);
       expect(aiSources.first.id, "ai:openai");
       expect(translationSourceById("ai:deepseek")!.name, contains("DeepSeek"));
       expect(translationSourceById("ai:agnes")!.name, contains("Agnes AI"));
       expect(translationSourceById("ai:aimlapi")!.name, contains("AI/ML API"));
+      expect(translationSourceById("ai:martllm")!.name, contains("MartLLM"));
       for (final s in aiSources) {
         expect(s.requiresConfig, isTrue, reason: s.id);
       }

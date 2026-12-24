@@ -43,7 +43,7 @@ const keylessAiProviders = {"ollama", "openai_compatible"};
 
 /// Providers whose model catalog is public, so the model list can be
 /// fetched before an API key is entered.
-const publicModelCatalogProviders = {"openrouter", "aimlapi"};
+const publicModelCatalogProviders = {"openrouter", "aimlapi", "martllm"};
 
 /// Whether fetching the model list for [provider] needs an API key.
 bool fetchModelsRequiresApiKey(String provider) =>
@@ -510,8 +510,8 @@ class OpenAICompatibleProvider implements AIProvider {
 
     namespace = provider;
     final headers = <String, String>{};
-    // OpenRouter App Attribution
-    if (provider == "openrouter") {
+    // App attribution (OpenRouter and MartLLM read the same headers)
+    if (provider == "openrouter" || provider == "martllm") {
       headers["HTTP-Referer"] = "https://github.com/mumu-lhl/Ciyue";
       headers["X-Title"] = "Ciyue";
     }
@@ -723,6 +723,22 @@ class ModelProviderManager {
       ],
       allowCustomModel: true,
     ),
+    "martllm": ModelProvider(
+      name: "martllm",
+      displayedName: "MartLLM",
+      apiUrl: "https://api.martllm.com/v1/chat/completions",
+      models: [
+        ModelInfo("deepseek/deepseek-v4-flash", "DeepSeek V4 Flash"),
+        ModelInfo("deepseek/deepseek-v4-pro", "DeepSeek V4 Pro"),
+        ModelInfo("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5"),
+        ModelInfo("anthropic/claude-haiku-4.5", "Claude Haiku 4.5"),
+        ModelInfo("google/gemini-3.5-flash", "Gemini 3.5 Flash"),
+        ModelInfo("qwen/qwen3.7-plus", "Qwen3.7 Plus"),
+        ModelInfo("moonshotai/kimi-k2.6", "Kimi K2.6"),
+        ModelInfo("x-ai/grok-4.20", "Grok 4.20"),
+      ],
+      allowCustomModel: true,
+    ),
     "siliconflow": ModelProvider(
       name: "siliconflow",
       displayedName: "SiliconFlow",
@@ -879,6 +895,10 @@ class ModelProviderManager {
       ModelInfo("cogview-3-flash", "CogView-3 Flash"),
     ],
     "xai": [ModelInfo("grok-2-image", "Grok 2 Image")],
+    "martllm": [
+      ModelInfo("google/nano-banana-2-1", "Nano Banana 2.1"),
+      ModelInfo("bytedance/seedream-v5-5", "Seedream 5.5"),
+    ],
     "openai_compatible": [
       ModelInfo("gpt-image-1", "GPT Image 1"),
       ModelInfo("dall-e-3", "DALL-E 3"),
@@ -987,6 +1007,10 @@ class ModelProviderManager {
 
     if (provider == "aimlapi") {
       return _fetchAimlapiModels();
+    }
+
+    if (provider == "martllm") {
+      return _fetchMartllmModels();
     }
 
     final String url;
@@ -1133,6 +1157,42 @@ class ModelProviderManager {
     result.sort((a, b) => a.originName.compareTo(b.originName));
     return result;
   }
+
+  static const String martllmModelsUrl = "https://api.martllm.com/v1/models";
+
+  /// The MartLLM catalog is public and lists the chat models
+  /// (picture, video and speech models are listed with `?type=`). It
+  /// is fetched without the API key, and redirects are not followed so
+  /// the request only ever reaches api.martllm.com. Sorted by model ID.
+  static Future<List<ModelInfo>> _fetchMartllmModels() async {
+    final response = await AppHttp.dio.get(
+      martllmModelsUrl,
+      options: Options(
+        headers: {
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://github.com/mumu-lhl/Ciyue",
+          "X-Title": "Ciyue",
+        },
+        followRedirects: false,
+        validateStatus: (status) => status == 200,
+      ),
+    );
+    final data = response.data is String
+        ? jsonDecode(response.data)
+        : response.data;
+    final rawModels = data["data"] as List? ?? [];
+    final seen = <String>{};
+    final result = <ModelInfo>[];
+    for (final m in rawModels) {
+      final type = m["type"];
+      if (type != null && type != "chat") continue;
+      final id = m["id"] as String? ?? "";
+      if (id.isEmpty || !seen.add(id)) continue;
+      result.add(ModelInfo(id, m["name"] as String? ?? id));
+    }
+    result.sort((a, b) => a.originName.compareTo(b.originName));
+    return result;
+  }
 }
 
 /// Thrown when the selected provider has no image-generation API.
@@ -1231,6 +1291,9 @@ class AiImageGenerator {
       // Agnes requires the response format inside extra_body and
       // answers with a URL.
       if (provider == "agnes") "extra_body": {"response_format": "url"},
+      // MartLLM's picture links need the API key to download, so ask
+      // for the picture inside the answer instead.
+      if (provider == "martllm") "response_format": "b64_json",
     };
     try {
       final response = await AppHttp.dio.post(
