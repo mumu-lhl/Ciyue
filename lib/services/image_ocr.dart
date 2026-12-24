@@ -1,6 +1,7 @@
 import "dart:io";
 
 import "package:ciyue/models/ocr_image.dart";
+import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:flutter/services.dart";
 
 /// Why an image could not be recognized. Values match the error codes sent by
@@ -22,15 +23,19 @@ class ImageOcrException implements Exception {
 /// Dart side of the Android image OCR entry point.
 ///
 /// The picture is decoded and recognized natively with the same offline engine
-/// as the on-screen OCR feature; only the recognized words and the path of a
-/// normalized preview image cross the channel. The preview is owned by the
-/// caller and should be deleted when it is no longer needed.
+/// as the on-screen OCR feature; only the recognized words, full text and the
+/// path of a normalized preview image cross the channel. The preview is owned
+/// by the caller and should be deleted when it is no longer needed.
 class ImageOcr {
   const ImageOcr._();
 
   static const _platform = MethodChannel("org.eu.mumulhl.ciyue");
 
-  static bool get isSupported => Platform.isAndroid;
+  @visibleForTesting
+  static bool Function()? debugIsSupportedOverride;
+
+  static bool get isSupported =>
+      debugIsSupportedOverride?.call() ?? Platform.isAndroid;
 
   /// Recognizes [imagePath], rotating it clockwise by [rotation] degrees on
   /// top of its EXIF orientation first.

@@ -39,12 +39,14 @@ object ImageOcr {
             val previewPath: String,
             val width: Int,
             val height: Int,
+            val text: String,
             val tokens: List<OcrToken>,
         ) : Outcome {
             fun toChannelMap(): Map<String, Any> = mapOf(
                 "previewPath" to previewPath,
                 "width" to width,
                 "height" to height,
+                "text" to text,
                 "tokens" to tokens.map { token ->
                     mapOf(
                         "text" to token.text,
@@ -120,6 +122,7 @@ object ImageOcr {
                 previewPath = preview,
                 width = bitmap.width,
                 height = bitmap.height,
+                text = result.text,
                 tokens = result.tokens,
             )
         } catch (error: Exception) {

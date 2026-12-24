@@ -17,10 +17,12 @@ import "package:material_ui/material_ui.dart";
 /// looks up or selects words, while a pinch zooms and pans the picture. This
 /// keeps small text selectable after zooming in.
 class OcrImageView extends StatefulWidget {
-  const OcrImageView({super.key, required this.result, required this.onLookup});
+  const OcrImageView({super.key, required this.result, this.onLookup});
 
   final ImageOcrResult result;
-  final void Function(String text) onLookup;
+
+  /// Null disables word lookup/selection; the picture still supports zooming.
+  final void Function(String text)? onLookup;
 
   @override
   State<OcrImageView> createState() => _OcrImageViewState();
@@ -125,14 +127,19 @@ class _OcrImageViewState extends State<OcrImageView> {
   }
 
   bool get _selectionAllowed =>
-      _panZoomPointers.isEmpty && !_multiPointerSequence && !_sequenceCancelled;
+      widget.onLookup != null &&
+      _panZoomPointers.isEmpty &&
+      !_multiPointerSequence &&
+      !_sequenceCancelled;
 
   void _lookupSelection(List<ImageOcrToken> tokens) {
+    final onLookup = widget.onLookup;
+    if (onLookup == null) return;
     final ordered = _selected.toList()..sort();
     final query = joinImageOcrTokens(
       ordered.map((index) => tokens[index]).toList(growable: false),
     );
-    widget.onLookup(query);
+    onLookup(query);
   }
 
   @override
@@ -244,7 +251,8 @@ class _OcrImageViewState extends State<OcrImageView> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (details) {
-                if (!_selectionAllowed) return;
+                final onLookup = widget.onLookup;
+                if (!_selectionAllowed || onLookup == null) return;
                 final index = tokenAtScene(details.localPosition);
                 if (index < 0) {
                   _clearSelection();
@@ -254,7 +262,7 @@ class _OcrImageViewState extends State<OcrImageView> {
                   _selected = {index};
                   _anchor = null;
                 });
-                widget.onLookup(tokens[index].text);
+                onLookup(tokens[index].text);
               },
               child: SizedBox.expand(
                 child: Stack(
