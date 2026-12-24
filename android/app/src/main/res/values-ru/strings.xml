@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="app_name">Ciyue</string>
+  <string name="search_widget_name">Поиск</string>
+  <string name="search_widget_hint">Поиск в Ciyue</string>
+  <string name="search_widget_description">Быстрый поиск в Ciyue</string>
 
   <string name="screen_ocr_bubble_description">Искать слова на экране</string>
   <string name="screen_ocr_select_hint">Нажмите на слово или проведите, чтобы выбрать фразу</string>
