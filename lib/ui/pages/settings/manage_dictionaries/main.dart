@@ -431,6 +431,12 @@ Future<void> _importExtraFormat(BuildContext context) async {
   late final String ifo;
   try {
     final support = (await getApplicationSupportDirectory()).path;
+    if (files.length > 2) throw const FormatException("Select one dictionary");
+    if (Platform.isAndroid) {
+      for (final file in files) {
+        checkDictionarySize(await file.length());
+      }
+    }
     // Android document providers can return bytes without a readable path.
     final selection = Platform.isAndroid
         ? {for (final file in files) file.name: await file.readAsBytes()}

@@ -32,7 +32,9 @@ picker may give the app access to just the selected files.
 
 The app keeps the original intact and creates a private StarDict snapshot.
 Import again after editing the source. Identical conversions reuse the same
-files. Removing a registration leaves the snapshot on disk.
+files. Removing a registration leaves the snapshot on disk except on Android
+builds without the full flavor, where removal deletes the StarDict files.
+Reimporting the source restores missing files.
 Only import trusted dictionaries, since HTML articles can include active content.
 The converter runs in memory. Desktop ZIP files are opened on demand. The decoded bank set, other input
 files and decompressed text are limited to 128 MiB each. Other external resource packs, split SLOB volumes, legacy

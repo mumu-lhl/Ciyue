@@ -5,6 +5,7 @@ import "dart:typed_data";
 import "package:archive/archive.dart";
 import "package:ciyue/services/imports/text_encoding.dart";
 import "package:ciyue/services/stardict_html.dart";
+import "package:ciyue/services/stardict_order.dart";
 import "package:crypto/crypto.dart";
 import "package:html_unescape/html_unescape.dart";
 import "package:markdown/markdown.dart" as md;
@@ -17,6 +18,11 @@ part "wudict.dart";
 part "yomitan.dart";
 
 const _limit = 128 * 1024 * 1024;
+
+void checkDictionarySize(int length) {
+  if (length > _limit) throw const FormatException("File exceeds 128 MiB");
+}
+
 const _escape = HtmlEscape(HtmlEscapeMode.element);
 
 String _html(String s) => _escape.convert(s).replaceAll("\n", "<br>");
@@ -30,18 +36,14 @@ Uint8List _read(String path, Map<String, Uint8List>? selection) {
     return _inflate(path, bytes);
   }
   final file = File(path);
-  if (file.lengthSync() > _limit) {
-    throw const FormatException("File exceeds 128 MiB");
-  }
+  checkDictionarySize(file.lengthSync());
   return _inflate(path, file.readAsBytesSync());
 }
 
 Uint8List _inflate(String path, Uint8List bytes) {
-  if (bytes.length > _limit) {
-    throw const FormatException("File exceeds 128 MiB");
-  }
+  checkDictionarySize(bytes.length);
   return path.toLowerCase().endsWith(".dz") ||
-          path.toLowerCase().endsWith(".wudict.md.gz")
+          path.toLowerCase().endsWith(".gz")
       ? GZipDecoder().decodeBytes(
           bytes,
           verify: true,
@@ -54,6 +56,7 @@ Uint8List _inflate(String path, Uint8List bytes) {
 /// Android's picker path is temporary. Keep the native ZIM intact so its
 /// random-access index and embedded resources remain available after restart.
 String storePickedZim(Uint8List bytes, String support) {
+  checkDictionarySize(bytes.length);
   if (bytes.length < 80 ||
       ByteData.sublistView(bytes).getUint32(0, Endian.little) != 0x044d495a) {
     throw const FormatException("Invalid ZIM header");
@@ -82,7 +85,8 @@ String importDictionaryCopy(
   Map<String, Uint8List>? selection,
 }) {
   final hasDsl = paths.any(
-    (item) => RegExp(r"\.dsl(\.dz)?$", caseSensitive: false).hasMatch(item),
+    (item) =>
+        RegExp(r"\.dsl(\.(dz|gz))?$", caseSensitive: false).hasMatch(item),
   );
   final files = paths
       .where(
@@ -105,7 +109,7 @@ String importDictionaryCopy(
   }
   final dict = _Book(p.basenameWithoutExtension(name));
   if (ext == ".zip") {
-    final input = selection == null
+    final input = selection == null && path.toLowerCase().endsWith(".zip")
         ? InputFileStream(path)
         : InputMemoryStream(_read(path, selection));
     try {
@@ -119,7 +123,7 @@ String importDictionaryCopy(
   switch (ext) {
     case ".dsl":
       final plain = path.replaceFirst(
-        RegExp(r"\.dz$", caseSensitive: false),
+        RegExp(r"\.(dz|gz)$", caseSensitive: false),
         "",
       );
       final companions = {
@@ -203,19 +207,19 @@ class _Book {
     final stage = root.createTempSync("import-");
     try {
       final base = p.join(stage.path, "book");
-      final keys = entries.keys.toList()
-        ..sort((a, b) {
-          final order = a.toLowerCase().compareTo(b.toLowerCase());
-          return order == 0 ? a.compareTo(b) : order;
-        });
+      final keys =
+          entries.entries
+              .map((entry) => (utf8.encode(entry.key), entry.value))
+              .toList()
+            ..sort((a, b) => compareStarDictKeys(a.$1, b.$1));
       final index = BytesBuilder(copy: false);
       final output = File("$base.dict").openSync(mode: FileMode.write);
       try {
         var offset = 0;
         final batch = BytesBuilder(copy: false);
-        for (final key in keys) {
-          final body = utf8.encode(entries[key]!.join("<hr>"));
-          index.add(utf8.encode(key));
+        for (final (key, articles) in keys) {
+          final body = utf8.encode(articles.join("<hr>"));
+          index.add(key);
           index.addByte(0);
           index.add(
             (ByteData(8)
@@ -248,7 +252,23 @@ class _Book {
         ...sha256.convert(File("$base.dict").readAsBytesSync()).bytes,
       ]);
       final target = p.join(root.path, digest.toString());
-      if (!Directory(target).existsSync()) stage.renameSync(target);
+      if (!Directory(target).existsSync()) {
+        stage.renameSync(target);
+      } else {
+        // Android can remove the StarDict triple but leave its directory.
+        for (final suffix in [
+          "dict",
+          "idx",
+          if (archive != null) "res.zip",
+          "ifo",
+        ]) {
+          final source = File("$base.$suffix");
+          final dest = File(p.join(target, "book.$suffix"));
+          if (!dest.existsSync() || dest.lengthSync() != source.lengthSync()) {
+            source.renameSync(dest.path);
+          }
+        }
+      }
       return p.join(target, "book.ifo");
     } finally {
       if (stage.existsSync()) stage.deleteSync(recursive: true);

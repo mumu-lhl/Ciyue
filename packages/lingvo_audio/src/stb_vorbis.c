@@ -1504,7 +1504,7 @@ static int start_page_no_capturepattern(vorb *f)
    // we want to avid overflows, so this seems like a reasonable limit to enforce.
    // (we're not worried about someone actually decoding this much data, it's pretty much
    // only files containing funny values that can trigger this.)
-   if (loc >= ((uint64)1 << 50)) return error(f, VORBIS_invalid_granule_pos);
+   if (loc != ~(uint64)0 && loc >= ((uint64)1 << 50)) return error(f, VORBIS_invalid_granule_pos);
    // stream serial number -- vorbis doesn't interleave, so discard
    get32(f);
    //if (f->serial != get32(f)) return error(f, VORBIS_incorrect_stream_serial_number);
@@ -1808,7 +1808,7 @@ static int codebook_decode_scalar(vorb *f, Codebook *c)
 
 #define DECODE(var,f,c)                                       \
    DECODE_RAW(var,f,c)                                        \
-   if (c->sparse) var = c->sorted_values[var];
+   if (c->sparse && var >= 0) var = c->sorted_values[var];
 
 #ifndef STB_VORBIS_DIVIDES_IN_CODEBOOK
   #define DECODE_VQ(var,f,c)   DECODE_RAW(var,f,c)
@@ -3725,6 +3725,7 @@ static int start_decoder(vorb *f)
    f->vendor[len] = (char)'\0';
    //user comments
    f->comment_list_length = get32_packet(f);
+   if (f->comment_list_length < 0) return error(f, VORBIS_invalid_setup);
    f->comment_list = NULL;
    if (f->comment_list_length > 0)
    {

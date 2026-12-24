@@ -24,6 +24,29 @@ void main() {
     }
   }
 
+  test("reimport restores missing files and preserves StarDict order", () {
+    final path = file(
+      "order.dsl",
+      utf8.encode("ß\n  a\nÄ\n  b\nz\n  c\nZ\n  d"),
+    );
+    final ifo = importDictionaryCopy([path], temp.path);
+    final base = ifo.substring(0, ifo.length - 4);
+    for (final suffix in ["ifo", "idx", "dict"]) {
+      File("$base.$suffix").deleteSync();
+    }
+    expect(importDictionaryCopy([path], temp.path), ifo);
+    expect(File(ifo).existsSync(), isTrue);
+    expect(File("$base.dict").lengthSync(), greaterThan(0));
+    final index = File("$base.idx").readAsBytesSync();
+    var offset = 0;
+    for (final key in ["Z", "z", "Ä", "ß"]) {
+      final end = index.indexOf(0, offset);
+      expect(utf8.decode(index.sublist(offset, end)), key);
+      offset = end + 9;
+    }
+    expect(offset, index.length);
+  });
+
   test("wudict markdown and gzip keep aliases, tables and redirects", () async {
     const text = """# Pocket
 wudict: 1.3
@@ -47,11 +70,11 @@ Heading
 
 see: GO
 """;
-    for (final gz in [false, true]) {
+    for (final name in ["a.wudict.md", "a.wudict.md.gz", "a.md.gz"]) {
       final bytes = utf8.encode(text);
       final path = file(
-        gz ? "a.wudict.md.gz" : "a.wudict.md",
-        gz ? gzip.encode(bytes) : bytes,
+        name,
+        name.endsWith(".gz") ? gzip.encode(bytes) : bytes,
       );
       final html = await read([path], "went");
       expect(html, contains("<strong>Move</strong>"));
@@ -256,6 +279,8 @@ see: GO
     expect(html, contains("entry://dog"));
     expect(html, contains("<aside"));
     expect("<section>".allMatches(html).length, 2);
+    expect(html, contains("cats"));
+    expect(html, contains("last"));
     expect(html.indexOf("cats"), lessThan(html.indexOf("last")));
   });
   test("Yomitan structured content, readings, frequency and pitch", () async {
