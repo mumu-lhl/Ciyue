@@ -480,8 +480,10 @@ internal object PaddlePostprocess {
 
         fun add(item: SortableBox) {
             items += item
-            normalMin = min(normalMin, item.normalMin)
-            normalMax = max(normalMax, item.normalMax)
+            // Keep only the shared core: expanding the row interval with a
+            // tall component would let subsequent rows fall inside this row.
+            normalMin = max(normalMin, item.normalMin)
+            normalMax = min(normalMax, item.normalMax)
         }
     }
 
@@ -490,10 +492,17 @@ internal object PaddlePostprocess {
         var sumY = 0.0
         for (box in boxes) {
             val quad = box.quad
+            // Only line-like horizontal-ish components should define the page
+            // tilt. Square glyphs or tall vertical components can have their
+            // long axis pointing vertically and must not turn the frame
+            // sideways; without such line evidence keep the horizontal
+            // fallback.
+            if (quad.height <= 0f || quad.width < quad.height * 2f) continue
             val dx = ((quad.topRight.x - quad.topLeft.x) +
                 (quad.bottomRight.x - quad.bottomLeft.x)) / 2.0
             val dy = ((quad.topRight.y - quad.topLeft.y) +
                 (quad.bottomRight.y - quad.bottomLeft.y)) / 2.0
+            if (abs(dx) < abs(dy)) continue
             val length = hypot(dx, dy)
             if (length < 1e-6) continue
             // Longer lines estimate the page tilt more reliably than short

@@ -353,6 +353,66 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `keeps upright tall glyph components left to right`() {
+        val width = 40
+        val height = 16
+        val probabilities = FloatArray(width * height) { 0.05f }
+        // Two tall glyph-sized components: their long axes point vertically,
+        // so they must not turn the shared reading frame sideways.
+        for (y in 3..10) {
+            for (x in 4..7) probabilities[y * width + x] = 0.9f
+            for (x in 20..23) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].left < boxes[1].left)
+    }
+
+    @Test
+    fun `does not let a tall divider bridge separate rows`() {
+        val width = 64
+        val height = 48
+        val probabilities = FloatArray(width * height) { 0.05f }
+        // Two left-column text rows separated by an oversized component on
+        // the right that spans both rows.
+        for (y in 10..14) {
+            for (x in 5..20) probabilities[y * width + x] = 0.9f
+        }
+        for (y in 5..35) {
+            for (x in 35..44) probabilities[y * width + x] = 0.9f
+        }
+        for (y in 30..34) {
+            for (x in 5..20) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(3, boxes.size)
+        fun centerY(box: PaddlePostprocess.Box): Float = (
+            box.quad.topLeft.y +
+                box.quad.topRight.y +
+                box.quad.bottomRight.y +
+                box.quad.bottomLeft.y
+        ) / 4f
+        assertTrue(centerY(boxes[0]) < centerY(boxes[1]))
+        assertTrue(centerY(boxes[1]) < centerY(boxes[2]))
+    }
+
+    @Test
     fun `decodes CTC with blanks and repeated characters`() {
         val characters = listOf("A", "B", "C")
         val classes = characters.size + 1
