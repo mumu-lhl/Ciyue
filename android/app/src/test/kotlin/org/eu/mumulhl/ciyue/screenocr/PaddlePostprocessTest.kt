@@ -233,6 +233,57 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `keeps tightly spaced slanted lines separate`() {
+        val width = 160
+        val height = 110
+        val probabilities = FloatArray(width * height) { 0.05f }
+        val angle = Math.toRadians(-13.0)
+        val alongX = cos(angle)
+        val alongY = sin(angle)
+        val normalX = -alongY
+        val normalY = alongX
+        fun fillLine(centerX: Double, centerY: Double, halfWidth: Double) {
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val dx = x + 0.5 - centerX
+                    val dy = y + 0.5 - centerY
+                    val along = dx * alongX + dy * alongY
+                    val across = dx * normalX + dy * normalY
+                    if (abs(along) <= halfWidth && abs(across) <= 2.0) {
+                        probabilities[y * width + x] = 0.9f
+                    }
+                }
+            }
+        }
+        // Two tightly stacked lines tilted upwards to the right, like a small
+        // two-line label. Their closest pixels are close enough for a vertical
+        // bridge to join them into one unreadable strip.
+        fillLine(centerX = 70.0, centerY = 40.0, halfWidth = 18.0)
+        fillLine(
+            centerX = 70.0 + normalX * 8.0,
+            centerY = 40.0 + normalY * 8.0,
+            halfWidth = 27.0,
+        )
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        val firstCenterY = boxes[0].quad.let {
+            (it.topLeft.y + it.topRight.y + it.bottomRight.y + it.bottomLeft.y) / 4f
+        }
+        val secondCenterY = boxes[1].quad.let {
+            (it.topLeft.y + it.topRight.y + it.bottomRight.y + it.bottomLeft.y) / 4f
+        }
+        assertTrue(firstCenterY < secondCenterY)
+    }
+
+    @Test
     fun `decodes CTC with blanks and repeated characters`() {
         val characters = listOf("A", "B", "C")
         val classes = characters.size + 1

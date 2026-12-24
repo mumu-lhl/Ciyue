@@ -131,14 +131,16 @@ internal object PaddlePostprocess {
 
         // DB can split one line into separate components when a glyph or a
         // word space dips just below the pixel threshold. A lower threshold
-        // recovers faint edge glyphs, and a small dilation bridges the small
-        // gaps between fragments before grouping so a clipped first letter
-        // stays part of its line. Box scores still use the stronger pixels so
-        // the weaker pixels do not make a line fall below boxThreshold.
+        // recovers faint edge glyphs, and a small horizontal expansion bridges
+        // the gaps between fragments before grouping so a clipped first letter
+        // stays part of its line. Expansion is horizontal only: tightly spaced
+        // or slanted rows can be only a pixel apart vertically, and even a
+        // one-pixel vertical bridge merges them into one line box. Box scores
+        // still use the stronger pixels so the weaker pixels do not make a
+        // line fall below boxThreshold.
         val scoreThreshold = max(threshold, 0.3f)
         val dilateX = 3
-        val dilateY = 1
-        val horizontal = BooleanArray(width * height)
+        val groupedMask = BooleanArray(width * height)
         for (y in 0 until height) {
             val row = y * width
             for (x in 0 until width) {
@@ -146,18 +148,7 @@ internal object PaddlePostprocess {
                 val startX = max(0, x - dilateX)
                 val endX = min(width - 1, x + dilateX)
                 for (nx in startX..endX) {
-                    horizontal[row + nx] = true
-                }
-            }
-        }
-        val groupedMask = BooleanArray(width * height)
-        for (y in 0 until height) {
-            val startY = max(0, y - dilateY)
-            val endY = min(height - 1, y + dilateY)
-            for (x in 0 until width) {
-                if (!horizontal[y * width + x]) continue
-                for (ny in startY..endY) {
-                    groupedMask[ny * width + x] = true
+                    groupedMask[row + nx] = true
                 }
             }
         }
