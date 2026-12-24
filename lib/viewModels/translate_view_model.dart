@@ -104,9 +104,9 @@ class AiTranslateViewModel extends ChangeNotifier {
   String get translationProvider => settings.translationProvider;
 
   /// Displayed results belong to a specific text + language pair.
-  /// Changing either language invalidates them — otherwise stale
-  /// results sit under the new language chips and their TTS/copy
-  /// actions present them as current.
+  /// Changing either invalidates them — otherwise stale results sit under the
+  /// new input/language chips and their TTS/copy actions present them as
+  /// current.
   void _invalidateResults() {
     _runGeneration++;
     _results = [];
@@ -117,7 +117,8 @@ class AiTranslateViewModel extends ChangeNotifier {
   /// Replaces the input from outside the text field (image OCR, history) and
   /// clears results that described the previous text.
   void setInputText(String text) {
-    if (text == inputController.text) return;
+    // Always invalidate: the text may equal the controller only because the
+    // user edited it manually, and manual edits do not clear old results.
     _invalidateResults();
     _detectedLanguage = null;
     inputController.value = TextEditingValue(
@@ -206,14 +207,21 @@ class AiTranslateViewModel extends ChangeNotifier {
         // surface as an unhandled error over) the translation.
       }
     }
-    // The history write yielded: if the page went away meanwhile,
-    // don't hand a defunct context to the sources.
-    if (_disposed || !context.mounted) return;
+    // The history write yielded: if the page went away or a newer run/input
+    // superseded this one meanwhile, don't start requests for stale text.
+    if (_disposed || generation != _runGeneration || !context.mounted) return;
 
     final futures = <Future<void>>[];
     for (final entry in entries) {
       futures.add(
-        _runSource(context, entry, text, runSource, runTarget).whenComplete(() {
+        _runSource(
+          context,
+          entry,
+          text,
+          runSource,
+          runTarget,
+          generation,
+        ).whenComplete(() {
           if (!_disposed && generation == _runGeneration) {
             notifyListeners();
           }
@@ -229,6 +237,7 @@ class AiTranslateViewModel extends ChangeNotifier {
     String text,
     String sourceLanguage,
     String targetLanguage,
+    int generation,
   ) async {
     try {
       final override = debugTranslateOverride;
@@ -255,7 +264,9 @@ class AiTranslateViewModel extends ChangeNotifier {
       entry.result = result;
       entry.status = SourceResultStatus.success;
       final detected = result.detectedLanguage;
-      if (detected != null) _detectedLanguage = detected;
+      if (detected != null && !_disposed && generation == _runGeneration) {
+        _detectedLanguage = detected;
+      }
     } catch (e) {
       entry.error = e.toString();
       entry.status = SourceResultStatus.error;
