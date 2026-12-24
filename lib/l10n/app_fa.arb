@@ -1145,5 +1145,12 @@
   "storeSourceUrlDuplicate": "این نشانی فهرست قبلاً اضافه شده است.",
   "storeNoEnabledSources": "هیچ منبعی فعال نیست. در تنظیمات فروشگاه دست‌کم یک منبع را فعال کنید.",
   "storePartialLoadFailed": "بارگذاری برخی منابع ممکن نشد: {sources}",
-  "storeEntryDescription": "دانلود و مدیریت واژه‌نامه‌های مجاز، Hunspell و بسته‌های صوتی"
+  "storeEntryDescription": "دانلود و مدیریت واژه‌نامه‌های مجاز، Hunspell و بسته‌های صوتی",
+  "weekdayShortMon": "د",
+  "weekdayShortTue": "س",
+  "weekdayShortWed": "چ",
+  "weekdayShortThu": "پ",
+  "weekdayShortFri": "ج",
+  "weekdayShortSat": "ش",
+  "weekdayShortSun": "ی"
 }
