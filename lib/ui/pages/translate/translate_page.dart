@@ -1,11 +1,13 @@
 import "dart:async";
 
 import "package:ciyue/database/app/app.dart";
+import "package:ciyue/services/image_ocr.dart";
 import "package:ciyue/ui/core/speech.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/language_names.dart";
 import "package:ciyue/ui/core/language_picker.dart";
 import "package:ciyue/ui/core/custom_context_menu.dart";
+import "package:ciyue/ui/pages/image_ocr/image_ocr_picker.dart";
 import "package:ciyue/ui/pages/translate/translate_history_page.dart";
 import "package:ciyue/ui/pages/translate/translate_settings_page.dart";
 import "package:ciyue/utils.dart";
@@ -14,7 +16,10 @@ import "package:material_ui/material_ui.dart";
 import "package:flutter/services.dart";
 import "package:ciyue/core/providers.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:go_router/go_router.dart";
 import "package:gpt_markdown/gpt_markdown.dart";
+
+enum _ImageOcrTextAction { replace, append }
 
 class AiTranslatePage extends StatefulWidget {
   const AiTranslatePage({super.key});
@@ -47,6 +52,14 @@ class _AiTranslatePageState extends State<AiTranslatePage> {
         return Scaffold(
           appBar: AppBar(
             actions: <Widget>[
+              if (ImageOcr.isSupported)
+                IconButton(
+                  key: const Key("translateImageOcr"),
+                  icon: const Icon(Icons.document_scanner_outlined),
+                  tooltip: AppLocalizations.of(context)!
+                      .imageOcrTranslateAction,
+                  onPressed: () => unawaited(_pickImageForOcr(viewModel)),
+                ),
               IconButton(
                 icon: const Icon(Icons.history),
                 tooltip: AppLocalizations.of(context)!.translationHistory,
@@ -58,7 +71,7 @@ class _AiTranslatePageState extends State<AiTranslatePage> {
                     ),
                   );
                   if (result != null) {
-                    viewModel.inputController.text = result.inputText;
+                    viewModel.setInputText(result.inputText);
                   }
                 },
               ),
@@ -132,6 +145,63 @@ class _AiTranslatePageState extends State<AiTranslatePage> {
         );
       },
     );
+  }
+
+  Future<void> _pickImageForOcr(AiTranslateViewModel viewModel) async {
+    final path = await pickImageForOcr(context);
+    if (path == null || !mounted) return;
+    final text = await context.push<String>(
+      "/image_ocr?mode=translate",
+      extra: path,
+    );
+    if (!mounted || text == null) return;
+    await _applyOcrText(viewModel, text);
+  }
+
+  Future<void> _applyOcrText(
+    AiTranslateViewModel viewModel,
+    String rawText,
+  ) async {
+    final text = rawText.trim();
+    if (text.isEmpty) return;
+    final existing = viewModel.inputController.text;
+    if (existing.trim().isNotEmpty) {
+      final l10n = AppLocalizations.of(context)!;
+      final action = await showDialog<_ImageOcrTextAction>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(l10n.imageOcrTranslateReplaceTitle),
+          content: Text(l10n.imageOcrTranslateReplaceMessage),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+              ),
+            ),
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, _ImageOcrTextAction.append),
+              child: Text(l10n.imageOcrTranslateAppend),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, _ImageOcrTextAction.replace),
+              child: Text(l10n.imageOcrTranslateReplace),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || action == null) return;
+      if (action == _ImageOcrTextAction.append) {
+        final separator = existing.endsWith("\n") ? "" : "\n";
+        viewModel.setInputText("$existing$separator$text");
+      } else {
+        viewModel.setInputText(text);
+      }
+      return;
+    }
+    viewModel.setInputText(text);
   }
 
   void _showLanguagePicker(

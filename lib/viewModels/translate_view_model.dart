@@ -53,7 +53,9 @@ class AiTranslateViewModel extends ChangeNotifier {
   debugTranslateOverride;
 
   final TextEditingController inputController = TextEditingController();
-  final TranslateHistoryDao _historyDao;
+  final TranslateHistoryDao? _historyDaoOverride;
+  TranslateHistoryDao get _historyDao =>
+      _historyDaoOverride ?? translateHistoryDao;
   String _sourceLanguage = "auto";
   String _targetLanguage = resolveTranslateTargetDefault();
 
@@ -80,7 +82,7 @@ class AiTranslateViewModel extends ChangeNotifier {
   String? _detectedLanguage;
 
   AiTranslateViewModel([TranslateHistoryDao? historyDao])
-    : _historyDao = historyDao ?? translateHistoryDao {
+    : _historyDaoOverride = historyDao {
     // The UI only derives "is the input empty" (button enabled
     // states) from the text. Notifying on every keystroke rebuilds
     // the whole page and re-parses every result card's markdown;
@@ -110,6 +112,19 @@ class AiTranslateViewModel extends ChangeNotifier {
     _results = [];
     _skippedSources = [];
     _hasTranslated = false;
+  }
+
+  /// Replaces the input from outside the text field (image OCR, history) and
+  /// clears results that described the previous text.
+  void setInputText(String text) {
+    if (text == inputController.text) return;
+    _invalidateResults();
+    _detectedLanguage = null;
+    inputController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    notifyListeners();
   }
 
   void setSourceLanguage(String value) {

@@ -46,6 +46,7 @@ data class OcrToken(
 
 data class OcrResult(
     val tokens: List<OcrToken>,
+    val text: String,
     val width: Int,
     val height: Int,
 )

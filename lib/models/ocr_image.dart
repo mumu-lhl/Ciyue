@@ -75,6 +75,7 @@ class ImageOcrResult {
     required this.width,
     required this.height,
     required this.tokens,
+    this.text = "",
   });
 
   factory ImageOcrResult.fromMap(Map<Object?, Object?> map) {
@@ -82,20 +83,26 @@ class ImageOcrResult {
     final width = map["width"];
     final height = map["height"];
     final rawTokens = map["tokens"];
+    final rawText = map["text"];
     if (previewPath is! String ||
         width is! int ||
         height is! int ||
-        rawTokens is! List) {
+        rawTokens is! List ||
+        (rawText != null && rawText is! String)) {
       throw const FormatException("Invalid OCR image result");
     }
+    final tokens = rawTokens
+        .whereType<Map>()
+        .map((token) => ImageOcrToken.fromMap(token.cast<Object?, Object?>()))
+        .toList(growable: false);
     return ImageOcrResult(
       previewPath: previewPath,
       width: width,
       height: height,
-      tokens: rawTokens
-          .whereType<Map>()
-          .map((token) => ImageOcrToken.fromMap(token.cast<Object?, Object?>()))
-          .toList(growable: false),
+      tokens: tokens,
+      // Older payloads only carried tokens; their text is lossy (no
+      // punctuation), so native always sends `text` now.
+      text: rawText is String ? rawText : joinImageOcrTokens(tokens),
     );
   }
 
@@ -104,6 +111,9 @@ class ImageOcrResult {
   final int width;
   final int height;
   final List<ImageOcrToken> tokens;
+
+  /// Recognized text in reading order, preserving punctuation and line breaks.
+  final String text;
 }
 
 /// Joins the selected words into the query sent to the dictionary.

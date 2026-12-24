@@ -153,6 +153,7 @@ class OcrEngine(
         }
         OcrResult(
             tokens = OcrTokenizer.tokenize(lines, locales),
+            text = lines.joinToString("\n") { it.text },
             width = bitmap.width,
             height = bitmap.height,
         )

@@ -26,6 +26,7 @@ void main() {
         "previewPath": "/tmp/preview.jpg",
         "width": 640,
         "height": 480,
+        "text": "Hello, world!",
         "tokens": [
           {
             "text": "hello",
@@ -60,6 +61,7 @@ void main() {
       expect(result.previewPath, "/tmp/preview.jpg");
       expect(result.width, 640);
       expect(result.height, 480);
+      expect(result.text, "Hello, world!");
       expect(result.tokens, hasLength(2));
       final first = result.tokens.first;
       expect(first.text, "hello");
@@ -72,9 +74,54 @@ void main() {
       expect(result.tokens[1].polygon, isEmpty);
     });
 
+    test("falls back to token text when the payload has no text", () {
+      final result = ImageOcrResult.fromMap({
+        "previewPath": "/tmp/preview.jpg",
+        "width": 100,
+        "height": 50,
+        "tokens": [
+          {
+            "text": "hello",
+            "left": 0,
+            "top": 0,
+            "right": 40,
+            "bottom": 20,
+            "lineIndex": 0,
+            "order": 0,
+            "hasWhitespaceBefore": false,
+          },
+          {
+            "text": "world",
+            "left": 50,
+            "top": 0,
+            "right": 90,
+            "bottom": 20,
+            "lineIndex": 0,
+            "order": 1,
+            "hasWhitespaceBefore": true,
+          },
+        ],
+      });
+
+      expect(result.text, "hello world");
+    });
+
     test("rejects a malformed result", () {
       expect(
         () => ImageOcrResult.fromMap({"width": 640}),
+        throwsFormatException,
+      );
+    });
+
+    test("rejects a non-string text field", () {
+      expect(
+        () => ImageOcrResult.fromMap({
+          "previewPath": "/tmp/preview.jpg",
+          "width": 640,
+          "height": 480,
+          "tokens": const [],
+          "text": 42,
+        }),
         throwsFormatException,
       );
     });

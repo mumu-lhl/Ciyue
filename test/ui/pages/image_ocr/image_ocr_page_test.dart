@@ -91,4 +91,82 @@ void main() {
     expect(find.text("No OCR model"), findsNothing);
     expect(find.text("No text was found in this image."), findsOneWidget);
   });
+
+  testWidgets("translate mode returns the full recognized text", (
+    tester,
+  ) async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return {
+        "previewPath": previewPath,
+        "width": 100,
+        "height": 100,
+        "text": "Hello, world!\nSecond line.",
+        "tokens": [
+          {
+            "text": "Hello",
+            "left": 1,
+            "top": 2,
+            "right": 30,
+            "bottom": 12,
+            "polygon": [],
+            "lineIndex": 0,
+            "order": 0,
+            "hasWhitespaceBefore": false,
+          },
+        ],
+      };
+    });
+
+    String? returned;
+    final router = GoRouter(
+      initialLocation: "/entry",
+      routes: [
+        GoRoute(
+          path: "/entry",
+          builder: (context, state) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                returned = await context.push<String>(
+                  "/image_ocr?mode=translate",
+                  extra: "/tmp/photo.jpg",
+                );
+              },
+              child: const Text("start"),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: "/image_ocr",
+          builder: (context, state) {
+            final extra = state.extra;
+            final translate = state.uri.queryParameters["mode"] == "translate";
+            return ImageOcrPage(
+              imagePath: extra is String ? extra : null,
+              mode: translate ? ImageOcrMode.translate : ImageOcrMode.lookup,
+            );
+          },
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp.router(
+        routerConfig: router,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text("start"));
+    await tester.pumpAndSettle();
+
+    expect(find.text("Image text"), findsOneWidget);
+    expect(find.text("Use text"), findsOneWidget);
+    await tester.tap(find.text("Use text"));
+    await tester.pumpAndSettle();
+
+    expect(returned, "Hello, world!\nSecond line.");
+  });
 }
