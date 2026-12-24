@@ -67,4 +67,47 @@ void main() {
     final file = File("${dir.path}/other.dat")..writeAsBytesSync([0, 1, 2]);
     expect(() => LingvoPack.open(file.path), throwsFormatException);
   });
+  test("truncated Vorbis stream returns null", () async {
+    final ogg = File("test/fixtures/lingvo_tones.ogg").readAsBytesSync();
+    final file = File("${dir.path}/truncated.lsa");
+    file.writeAsBytesSync([
+      76,
+      0,
+      57,
+      0,
+      83,
+      0,
+      65,
+      0,
+      255,
+      ...le(1),
+      ...name("hello"),
+      255,
+      ...le(8000),
+      ...ogg.take(120),
+    ]);
+    final pack = LingvoPack.open(file.path);
+    expect(await pack.read("hello"), isNull);
+  });
+  test("clip longer than the stream returns null", () async {
+    final file = File("${dir.path}/toolong.lsa");
+    file.writeAsBytesSync([
+      76,
+      0,
+      57,
+      0,
+      83,
+      0,
+      65,
+      0,
+      255,
+      ...le(1),
+      ...name("hello"),
+      255,
+      ...le(20000),
+      ...File("test/fixtures/lingvo_tones.ogg").readAsBytesSync(),
+    ]);
+    final pack = LingvoPack.open(file.path);
+    expect(await pack.read("hello"), isNull);
+  });
 }
