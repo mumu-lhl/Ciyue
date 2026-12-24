@@ -104,6 +104,9 @@ void main() {
           {"id": "deepseek/deepseek-v4-flash", "type": "chat"},
           {"id": "google/nano-banana-2-1", "type": "image"},
           {"id": "qwen/qwen3.7-plus"},
+          "not-an-object",
+          {"id": 42, "type": "chat"},
+          {"id": "moonshotai/kimi-k2.6", "name": 7, "type": "chat"},
         ],
       }),
     );
@@ -116,9 +119,16 @@ void main() {
 
     expect(models.map((m) => m.originName), [
       "deepseek/deepseek-v4-flash",
+      "moonshotai/kimi-k2.6",
       "qwen/qwen3.7-plus",
       "x-ai/grok-4.20",
     ]);
+    expect(
+      models
+          .firstWhere((m) => m.originName == "moonshotai/kimi-k2.6")
+          .shownName,
+      "moonshotai/kimi-k2.6",
+    );
     final request = adapter.requests.single;
     expect(request.uri.toString(), "https://api.martllm.com/v1/models");
     expect(request.headers.containsKey("Authorization"), isFalse);

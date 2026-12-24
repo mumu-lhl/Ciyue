@@ -147,8 +147,8 @@ void main() {
         "volcengine",
         "yandexFree",
       ]);
-      expect(order.sublist(7, 20).every((id) => id.startsWith("ai:")), isTrue);
-      expect(order.sublist(20), [
+      expect(order.sublist(7, 21).every((id) => id.startsWith("ai:")), isTrue);
+      expect(order.sublist(21), [
         "deeplx",
         "deepl",
         "googleCloud",
@@ -172,6 +172,72 @@ void main() {
       expect(legacy.first, startsWith("ai:"));
       await TranslationSourcesConfig.saveOrder(legacy);
       expect(TranslationSourcesConfig.loadOrder(), expected);
+    });
+
+    test("old default saved before MartLLM migrates", () async {
+      // The exact order an existing user saved with 13 AI providers.
+      const saved = [
+        "ai:openai",
+        "ai:gemini",
+        "ai:deepseek",
+        "ai:anthropic",
+        "ai:openrouter",
+        "ai:aimlapi",
+        "ai:siliconflow",
+        "ai:siliconflowcn",
+        "ai:zhipu",
+        "ai:xai",
+        "ai:agnes",
+        "ai:openai_compatible",
+        "ai:ollama",
+        "google",
+        "microsoft",
+        "deeplFree",
+        "baidu",
+        "tencent",
+        "volcengine",
+        "yandexFree",
+        "deeplx",
+        "deepl",
+        "googleCloud",
+        "azure",
+        "yandex",
+      ];
+      final expected = TranslationSourcesConfig.loadOrder();
+      await TranslationSourcesConfig.saveOrder(saved);
+      expect(TranslationSourcesConfig.loadOrder(), expected);
+    });
+
+    test("customized order saved before a new provider is kept", () async {
+      const saved = [
+        "ai:gemini",
+        "ai:openai",
+        "ai:deepseek",
+        "ai:anthropic",
+        "ai:openrouter",
+        "ai:aimlapi",
+        "ai:siliconflow",
+        "ai:siliconflowcn",
+        "ai:zhipu",
+        "ai:xai",
+        "ai:agnes",
+        "ai:openai_compatible",
+        "ai:ollama",
+        "google",
+        "microsoft",
+        "deeplFree",
+        "baidu",
+        "tencent",
+        "volcengine",
+        "yandexFree",
+        "deeplx",
+        "deepl",
+        "googleCloud",
+        "azure",
+        "yandex",
+      ];
+      await TranslationSourcesConfig.saveOrder(saved);
+      expect(TranslationSourcesConfig.loadOrder(), [...saved, "ai:martllm"]);
     });
 
     test("saved order is respected and new sources appended", () async {

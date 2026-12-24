@@ -1184,11 +1184,14 @@ class ModelProviderManager {
     final seen = <String>{};
     final result = <ModelInfo>[];
     for (final m in rawModels) {
+      // Skip a malformed entry instead of failing the whole list.
+      if (m is! Map) continue;
       final type = m["type"];
       if (type != null && type != "chat") continue;
-      final id = m["id"] as String? ?? "";
-      if (id.isEmpty || !seen.add(id)) continue;
-      result.add(ModelInfo(id, m["name"] as String? ?? id));
+      final id = m["id"];
+      if (id is! String || id.isEmpty || !seen.add(id)) continue;
+      final name = m["name"];
+      result.add(ModelInfo(id, name is String && name.isNotEmpty ? name : id));
     }
     result.sort((a, b) => a.originName.compareTo(b.originName));
     return result;
