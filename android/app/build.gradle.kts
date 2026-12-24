@@ -130,11 +130,11 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("androidx.documentfile:documentfile:1.1.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // Free, offline OCR: PaddleOCR's PP-OCR models (Apache-2.0) bundled under
     // src/main/assets, executed by ONNX Runtime (MIT). No proprietary SDK.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
 
     testImplementation("junit:junit:4.13.2")
 }
