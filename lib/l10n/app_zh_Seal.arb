@@ -1844,5 +1844,19 @@
   "unfilteredBrowser": "𿢐𿀒𾣀𽙟𽄙𿊵（𿉼𾡲）",
   "@unfilteredBrowser": {},
   "updateLocalAds": "𽤧𾁊𿡚𽥿𾤦",
-  "@updateLocalAds": {}
+  "@updateLocalAds": {},
+  "weekdayShortMon": "𽏠𽀀",
+  "@weekdayShortMon": {},
+  "weekdayShortTue": "𽏠𿡐",
+  "@weekdayShortTue": {},
+  "weekdayShortWed": "𽏠𽁦",
+  "@weekdayShortWed": {},
+  "weekdayShortThu": "𽏠𿭰",
+  "@weekdayShortThu": {},
+  "weekdayShortFri": "𽏠𿭹",
+  "@weekdayShortFri": {},
+  "weekdayShortSat": "𽏠𿭻",
+  "@weekdayShortSat": {},
+  "weekdayShortSun": "𽏠𾋳",
+  "@weekdayShortSun": {}
 }
