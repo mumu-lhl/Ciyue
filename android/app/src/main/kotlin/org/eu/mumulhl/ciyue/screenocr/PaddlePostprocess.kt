@@ -88,6 +88,8 @@ internal object PaddlePostprocess {
         val bottom: Int,
         val score: Float,
         val quad: Quad = Quad.fromRect(left, top, right, bottom),
+        /** Long-to-short axis ratio of the component before recognition expansion. */
+        val lineAspect: Float = 1f,
     )
 
     /** One decoded character together with its CTC alignment. */
@@ -102,11 +104,14 @@ internal object PaddlePostprocess {
      * Turns the detector's probability map into line boxes in screenshot
      * coordinates.
      *
-     * A component must be large enough to be text and its mean probability must
-     * clear [boxThreshold]. Its minimum-area rectangle is then expanded by the
-     * same distance PaddleOCR's `unclip` uses (`area * ratio / perimeter`).
-     * Expansion restores the margins that the DB detector shrinks away, which
-     * the recognizer needs to see whole glyphs.
+     * A component must be large enough to be text and the mean probability of
+     * its stronger pixels must clear [boxThreshold]. Fainter pixels are still
+     * kept for connectivity and box bounds so a faint first glyph stays in the
+     * line even though it does not lower the box score. Its minimum-area
+     * rectangle is then expanded by the same distance PaddleOCR's `unclip`
+     * uses (`area * ratio / perimeter`). Expansion restores the margins that
+     * the DB detector shrinks away, which the recognizer needs to see whole
+     * glyphs.
      */
     fun detectBoxes(
         probabilities: FloatArray,
@@ -114,7 +119,7 @@ internal object PaddlePostprocess {
         height: Int,
         originalWidth: Int,
         originalHeight: Int,
-        threshold: Float = 0.3f,
+        threshold: Float = 0.2f,
         boxThreshold: Float = 0.6f,
         unclipRatio: Float = 1.5f,
     ): List<Box> {
@@ -126,6 +131,30 @@ internal object PaddlePostprocess {
             mask[index] = probabilities[index] >= threshold
         }
 
+        // DB can split one line into separate components when a glyph or a
+        // word space dips just below the pixel threshold. A lower threshold
+        // recovers faint edge glyphs, and a small horizontal expansion bridges
+        // the gaps between fragments before grouping so a clipped first letter
+        // stays part of its line. Expansion is horizontal only: tightly spaced
+        // or slanted rows can be only a pixel apart vertically, and even a
+        // one-pixel vertical bridge merges them into one line box. Box scores
+        // still use the stronger pixels so the weaker pixels do not make a
+        // line fall below boxThreshold.
+        val scoreThreshold = max(threshold, 0.3f)
+        val dilateX = 3
+        val groupedMask = BooleanArray(width * height)
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                if (!mask[row + x]) continue
+                val startX = max(0, x - dilateX)
+                val endX = min(width - 1, x + dilateX)
+                for (nx in startX..endX) {
+                    groupedMask[row + nx] = true
+                }
+            }
+        }
+
         val visited = BooleanArray(width * height)
         val stack = IntArray(width * height)
         val componentPixels = IntArray(width * height)
@@ -134,21 +163,28 @@ internal object PaddlePostprocess {
         val scaleY = originalHeight.toFloat() / height
 
         for (start in 0 until width * height) {
-            if (!mask[start] || visited[start]) continue
+            if (!groupedMask[start] || visited[start]) continue
 
             var stackSize = 0
             stack[stackSize++] = start
             visited[start] = true
 
             var count = 0
+            var strongCount = 0
             var probabilitySum = 0f
 
             while (stackSize > 0) {
                 val index = stack[--stackSize]
                 val x = index % width
                 val y = index / width
-                componentPixels[count++] = index
-                probabilitySum += probabilities[index]
+                if (mask[index]) {
+                    componentPixels[count++] = index
+                    val probability = probabilities[index]
+                    if (probability >= scoreThreshold) {
+                        strongCount++
+                        probabilitySum += probability
+                    }
+                }
 
                 for (dy in -1..1) {
                     val ny = y + dy
@@ -158,15 +194,15 @@ internal object PaddlePostprocess {
                         val nx = x + dx
                         if (nx !in 0 until width) continue
                         val next = ny * width + nx
-                        if (!mask[next] || visited[next]) continue
+                        if (!groupedMask[next] || visited[next]) continue
                         visited[next] = true
                         stack[stackSize++] = next
                     }
                 }
             }
 
-            if (count < 6) continue
-            val score = probabilitySum / count
+            if (count < 6 || strongCount < 6) continue
+            val score = probabilitySum / strongCount
             if (score < boxThreshold) continue
 
             val rect = orientedRect(componentPixels, count, width) ?: continue
@@ -199,7 +235,15 @@ internal object PaddlePostprocess {
             val bottom = ceil(quad.maxY.toDouble()).toInt().coerceIn(0, originalHeight)
             if (right - left < 2 || bottom - top < 2) continue
 
-            boxes += Box(left, top, right, bottom, score, quad)
+            boxes += Box(
+                left = left,
+                top = top,
+                right = right,
+                bottom = bottom,
+                score = score,
+                quad = quad,
+                lineAspect = (rect.width / rect.height).toFloat(),
+            )
         }
 
         return sortInReadingOrder(boxes)
@@ -393,37 +437,144 @@ internal object PaddlePostprocess {
     )
 
     /**
-     * Sorts top-to-bottom, then left-to-right inside a row. Row membership is
-     * decided from vertical overlap first, so a lower row is never pulled
-     * ahead of an upper row just because its left edge is farther left.
+     * Sorts top-to-bottom, then left-to-right inside a row.
+     *
+     * Ordering happens in one orientation frame shared by all detected boxes,
+     * estimated from the long line axes. This keeps parallel slanted rows
+     * ordered by their perpendicular offset: a long upper row and a shorter
+     * lower row do not trade places just because the tilt changes their global
+     * y centres. Row membership is decided by projected interval overlap, so
+     * bottom-aligned text of different heights stays on the same row.
      */
     private fun sortInReadingOrder(boxes: MutableList<Box>): List<Box> {
         if (boxes.size < 2) return boxes
-        boxes.sortWith(compareBy({ it.top }, { it.left }))
-        val rows = mutableListOf<MutableList<Box>>()
-        for (box in boxes) {
+        val frame = readingFrame(boxes)
+        val items = boxes
+            .map { sortableBox(it, frame) }
+            .sortedWith(compareBy({ it.normalCenter }, { it.along }))
+        val rows = mutableListOf<Row>()
+        for (item in items) {
             val row = rows.lastOrNull()
-            if (row != null && sharesRow(row, box)) {
-                row += box
+            if (row != null && sharesRow(row, item)) {
+                row.add(item)
             } else {
-                rows += mutableListOf(box)
+                rows += Row(item)
             }
         }
         return rows.flatMap { row ->
-            row.sortedWith(compareBy({ it.left }, { it.top }))
+            row.items
+                .sortedWith(compareBy({ it.along }, { it.normalCenter }))
+                .map { it.box }
         }
     }
 
-    private fun sharesRow(row: List<Box>, box: Box): Boolean {
-        val rowTop = row.minOf { it.top }
-        val rowBottom = row.maxOf { it.bottom }
-        val rowHeight = rowBottom - rowTop
-        val boxHeight = box.bottom - box.top
-        if (rowHeight <= 0 || boxHeight <= 0) return false
-        val overlap = min(rowBottom, box.bottom) - max(rowTop, box.top)
-        if (overlap <= 0) return false
-        val minHeight = min(rowHeight, boxHeight)
-        return overlap >= (minHeight + 1) / 2
+    private data class ReadingFrame(
+        val axisX: Float,
+        val axisY: Float,
+        val normalX: Float,
+        val normalY: Float,
+    )
+
+    private data class SortableBox(
+        val box: Box,
+        val along: Float,
+        val normalCenter: Float,
+        val normalMin: Float,
+        val normalMax: Float,
+    )
+
+    private class Row(first: SortableBox) {
+        val items = mutableListOf(first)
+        var normalMin = first.normalMin
+        var normalMax = first.normalMax
+
+        fun add(item: SortableBox) {
+            items += item
+            // Keep only the shared core: expanding the row interval with a
+            // tall component would let subsequent rows fall inside this row.
+            normalMin = max(normalMin, item.normalMin)
+            normalMax = min(normalMax, item.normalMax)
+        }
+    }
+
+    private fun readingFrame(boxes: List<Box>): ReadingFrame {
+        var sumX = 0.0
+        var sumY = 0.0
+        for (box in boxes) {
+            val quad = box.quad
+            // Only line-like horizontal-ish components should define the page
+            // tilt. Check the aspect ratio before recognition expansion: the
+            // added margins lower the ratio of short slanted lines, and square
+            // or tall vertical glyphs must not turn the frame sideways.
+            // Without such line evidence keep the horizontal fallback.
+            if (box.lineAspect < 2f) continue
+            val dx = ((quad.topRight.x - quad.topLeft.x) +
+                (quad.bottomRight.x - quad.bottomLeft.x)) / 2.0
+            val dy = ((quad.topRight.y - quad.topLeft.y) +
+                (quad.bottomRight.y - quad.bottomLeft.y)) / 2.0
+            if (abs(dx) < abs(dy)) continue
+            val length = hypot(dx, dy)
+            if (length < 1e-6) continue
+            // Longer lines estimate the page tilt more reliably than short
+            // fragments or punctuation-sized components.
+            val weight = quad.width.toDouble() * quad.width.toDouble()
+            sumX += dx / length * weight
+            sumY += dy / length * weight
+        }
+        val length = hypot(sumX, sumY)
+        val axisX: Float
+        val axisY: Float
+        if (length < 1e-6) {
+            axisX = 1f
+            axisY = 0f
+        } else {
+            axisX = (sumX / length).toFloat()
+            axisY = (sumY / length).toFloat()
+        }
+        return ReadingFrame(
+            axisX = axisX,
+            axisY = axisY,
+            normalX = -axisY,
+            normalY = axisX,
+        )
+    }
+
+    private fun sortableBox(box: Box, frame: ReadingFrame): SortableBox {
+        val quad = box.quad
+        val corners = listOf(
+            quad.topLeft,
+            quad.topRight,
+            quad.bottomRight,
+            quad.bottomLeft,
+        )
+        var alongSum = 0f
+        var normalSum = 0f
+        var normalMin = Float.POSITIVE_INFINITY
+        var normalMax = Float.NEGATIVE_INFINITY
+        for (corner in corners) {
+            alongSum += corner.x * frame.axisX + corner.y * frame.axisY
+            val normal = corner.x * frame.normalX + corner.y * frame.normalY
+            normalSum += normal
+            if (normal < normalMin) normalMin = normal
+            if (normal > normalMax) normalMax = normal
+        }
+        return SortableBox(
+            box = box,
+            along = alongSum / corners.size,
+            normalCenter = normalSum / corners.size,
+            normalMin = normalMin,
+            normalMax = normalMax,
+        )
+    }
+
+    private fun sharesRow(row: Row, item: SortableBox): Boolean {
+        val rowHeight = row.normalMax - row.normalMin
+        val itemHeight = item.normalMax - item.normalMin
+        if (rowHeight <= 0f || itemHeight <= 0f) return false
+        val overlap = min(row.normalMax, item.normalMax) -
+            max(row.normalMin, item.normalMin)
+        if (overlap <= 0f) return false
+        return overlap >= min(rowHeight, itemHeight) * 0.5f
     }
 
     /**

@@ -191,9 +191,7 @@ class WordOverlayView(context: Context) : View(context) {
                 if (dragging) {
                     val current = findToken(event.x, event.y)
                     if (current >= 0) {
-                        val low = min(start, current)
-                        val high = max(start, current)
-                        selected = (low..high).toSet()
+                        selected = OcrSelection.range(tokens, start, current)
                         invalidate()
                         accessibilityHelper.invalidateRoot()
                     }
@@ -211,9 +209,7 @@ class WordOverlayView(context: Context) : View(context) {
                         dragging = true
                         val current = findToken(event.x, event.y)
                         if (current >= 0) {
-                            val low = min(start, current)
-                            val high = max(start, current)
-                            selected = (low..high).toSet()
+                            selected = OcrSelection.range(tokens, start, current)
                             invalidate()
                             accessibilityHelper.invalidateRoot()
                         }

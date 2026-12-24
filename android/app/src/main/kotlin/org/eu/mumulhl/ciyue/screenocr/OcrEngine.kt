@@ -345,7 +345,7 @@ class OcrEngine(
             recognizer.characters,
         )
         val text = PaddlePostprocess.lineText(decoded)
-        if (text.isBlank()) return null
+        if (text.isBlank() || !OcrTextScript.hasWordCharacter(text)) return null
         val confidence = decoded.map { it.confidence }.average().toFloat()
         if (confidence < MIN_CONFIDENCE) return null
 
@@ -427,7 +427,7 @@ class OcrEngine(
         const val DETECTION_FILE = "det.onnx"
         const val RECOGNITION_FILE = "rec.onnx"
         const val KEYS_FILE = "keys.txt"
-        const val DETECTION_MAX_SIDE = 960
+        const val DETECTION_MAX_SIDE = 1024
         const val RECOGNITION_HEIGHT = 48
         const val RECOGNITION_MAX_WIDTH = 3200
         const val MIN_CONFIDENCE = 0.25f

@@ -71,6 +71,24 @@ internal object OcrTextScript {
         return localeForScript(script)
     }
 
+    /**
+     * Returns whether [text] contains at least one letter or digit.
+     *
+     * A recognizer that does not know the line's script can still assign high
+     * confidence to a short run of spaces and punctuation. Such a result has no
+     * tappable words and must not win over a real transcription from another
+     * active model.
+     */
+    fun hasWordCharacter(text: String): Boolean {
+        var index = 0
+        while (index < text.length) {
+            val codePoint = text.codePointAt(index)
+            if (Character.isLetterOrDigit(codePoint)) return true
+            index += Character.charCount(codePoint)
+        }
+        return false
+    }
+
     fun localeForScript(script: String): Locale = when (script) {
         "cyrillic" -> Locale.forLanguageTag("ru-RU")
         "chinese" -> Locale.CHINESE
