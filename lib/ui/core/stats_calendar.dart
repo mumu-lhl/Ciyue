@@ -1,7 +1,10 @@
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/e_ink.dart";
 import "package:ciyue/viewModels/stats_view_model.dart";
-import "package:material_ui/material_ui.dart" as flutter_material;
+// table_calendar still uses package:flutter/material.dart, so its Material
+// ancestor must come from the legacy library.
+// ignore: deprecated_member_use
+import "package:flutter/material.dart" as flutter_material;
 import "package:material_ui/material_ui.dart";
 import "package:table_calendar/table_calendar.dart";
 
