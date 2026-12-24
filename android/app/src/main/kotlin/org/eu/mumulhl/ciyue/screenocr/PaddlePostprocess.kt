@@ -88,6 +88,8 @@ internal object PaddlePostprocess {
         val bottom: Int,
         val score: Float,
         val quad: Quad = Quad.fromRect(left, top, right, bottom),
+        /** Long-to-short axis ratio of the component before recognition expansion. */
+        val lineAspect: Float = 1f,
     )
 
     /** One decoded character together with its CTC alignment. */
@@ -233,7 +235,15 @@ internal object PaddlePostprocess {
             val bottom = ceil(quad.maxY.toDouble()).toInt().coerceIn(0, originalHeight)
             if (right - left < 2 || bottom - top < 2) continue
 
-            boxes += Box(left, top, right, bottom, score, quad)
+            boxes += Box(
+                left = left,
+                top = top,
+                right = right,
+                bottom = bottom,
+                score = score,
+                quad = quad,
+                lineAspect = (rect.width / rect.height).toFloat(),
+            )
         }
 
         return sortInReadingOrder(boxes)
@@ -493,11 +503,11 @@ internal object PaddlePostprocess {
         for (box in boxes) {
             val quad = box.quad
             // Only line-like horizontal-ish components should define the page
-            // tilt. Square glyphs or tall vertical components can have their
-            // long axis pointing vertically and must not turn the frame
-            // sideways; without such line evidence keep the horizontal
-            // fallback.
-            if (quad.height <= 0f || quad.width < quad.height * 2f) continue
+            // tilt. Check the aspect ratio before recognition expansion: the
+            // added margins lower the ratio of short slanted lines, and square
+            // or tall vertical glyphs must not turn the frame sideways.
+            // Without such line evidence keep the horizontal fallback.
+            if (box.lineAspect < 2f) continue
             val dx = ((quad.topRight.x - quad.topLeft.x) +
                 (quad.bottomRight.x - quad.bottomLeft.x)) / 2.0
             val dy = ((quad.topRight.y - quad.topLeft.y) +

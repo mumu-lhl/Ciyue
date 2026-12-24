@@ -413,6 +413,48 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `uses short slanted lines for the reading frame`() {
+        val width = 120
+        val height = 110
+        val probabilities = FloatArray(width * height) { 0.05f }
+        val angle = atan2(-1.0, 2.0)
+        val alongX = cos(angle)
+        val alongY = sin(angle)
+        val normalX = -alongY
+        val normalY = alongX
+        fun fillLine(centerX: Double, centerY: Double) {
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val dx = x + 0.5 - centerX
+                    val dy = y + 0.5 - centerY
+                    val along = dx * alongX + dy * alongY
+                    val across = dx * normalX + dy * normalY
+                    if (abs(along) <= 10.0 && abs(across) <= 4.0) {
+                        probabilities[y * width + x] = 0.9f
+                    }
+                }
+            }
+        }
+        // Two short slanted components on one line. Recognition expansion
+        // lowers their aspect ratio, but they are still line-like enough to
+        // define the reading direction; the horizontal fallback would put the
+        // right component first.
+        fillLine(centerX = 30.0, centerY = 70.0)
+        fillLine(centerX = 70.0, centerY = 50.0)
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].left < boxes[1].left)
+    }
+
+    @Test
     fun `decodes CTC with blanks and repeated characters`() {
         val characters = listOf("A", "B", "C")
         val classes = characters.size + 1
