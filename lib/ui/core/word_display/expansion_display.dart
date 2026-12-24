@@ -41,6 +41,11 @@ class ExpansionWordDisplay extends ConsumerStatefulWidget {
   /// Lets the caller own the shared entry actions and browser history.
   final bool customEntryActions;
 
+  /// True while the lookup for [word] is still running, so [validDictIds] may
+  /// still be the previous word's list. The per-panel "read from here" entry
+  /// is hidden until the answer belongs to the current word.
+  final bool lookupPending;
+
   /// Whether the AppBar shows "N / total" next to the pager arrows.
   ///
   /// Reading mode reads one dictionary in its own order, so the number is a
@@ -64,6 +69,7 @@ class ExpansionWordDisplay extends ConsumerStatefulWidget {
     this.searchBarBuilder,
     this.appBarActions = const [],
     this.customEntryActions = false,
+    this.lookupPending = false,
     this.showPagerCounter = true,
     this.inLookupPopup = false,
   });
@@ -120,6 +126,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
     Settings settings,
   ) {
     if (widget.customEntryActions ||
+        widget.lookupPending ||
         !settings.showReadFromHereButton ||
         widget.inLookupPopup) {
       return null;
