@@ -29,7 +29,7 @@ picker may give the app access to just the selected files.
 | Aard 2 | Single UTF-8 `.slob` file with plain or HTML articles, uncompressed or using zlib, bzip2 or LZMA2 |
 | Babylon source | Unicode `.gls` or `.gls.dz` with blank lines separating articles |
 | Yomitan | ZIP containing index.json and numbered term, kanji or metadata banks. Readings are searchable. Frequency and pitch positions appear in the article. |
-| wudict | Markdown (`.md` or `.md.gz`) starting with a `#` title and `wudict: 1` on the second line |
+| wudict | Markdown (`.md` or `.md.gz`) starting with a `#` title and `wudict: 1` (any `1.x`, e.g. `1.3`) on the second line |
 
 The app keeps the original intact and creates a private StarDict snapshot.
 Import again after editing the source. Identical conversions reuse the same
@@ -62,11 +62,11 @@ see [Links and semantic loss in imported formats](../internals/dictionary-link-s
 
 Compiled Babylon `.bgl` dictionaries can be imported on Android and desktop. Select a `.bgl` file on desktop, or import its folder on Android. Ciyue converts headwords, aliases and HTML definitions into a local StarDict copy. Keep the original file for reimport. Conversion needs temporary space for the inflated glossary as well as space for the resulting dictionary.
 
-Rescanning the folder or selecting the same file again checks the source path, modification time, size, SHA-256 digest and converter version against private metadata. A changed source is converted before replacing the old copy. Invalid input leaves the last successful copy in place, and the dictionary keeps its ID and group assignments. A move to a new path is a separate import; no background file watcher runs.
+Rescanning the folder or selecting the same file again checks the source path, modification time, size, SHA-256 digest and converter version against private metadata. A changed source is converted before replacing the old copy. Invalid input leaves the last successful copy in place, and the dictionary keeps its ID and group assignments. Moving the file to a new path is normally a separate import, but on non-full Android builds the folder import first copies files into Ciyue's private dictionaries directory — so importing another folder that contains a `.bgl` with the same name refreshes the existing registration instead. No background file watcher runs.
 
 Supported encodings are UTF-8, Windows-1250 through 1257, Windows-874, GBK and Shift JIS. Embedded media, inline charset changes and Babylon-specific annotation fields are not converted. Limits are 1 GiB inflated, 16 MiB per parsed block and two million index entries. Only import trusted sources.
 
-**Manage Storage** lists *Converted Babylon copies* and *Unused Babylon copies*, which can be cleared.
+**Manage Storage** lists *Converted Babylon copies* (registered — selecting the category opens dictionary management rather than clearing them) and *Unused Babylon copies*, which can be cleared.
 
 ## MDict
 

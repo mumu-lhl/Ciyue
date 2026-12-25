@@ -15,8 +15,8 @@ The six modes, in cycle order:
 | Suffix | ⏭ | Headwords **ending with** your query. | Yes |
 | Multi-word | 🔗 | Headwords containing **every** term you type, not necessarily adjacent. | Yes |
 | Full text | 🔍 | Text **inside definitions**, not just headwords. | Yes |
-| Wildcard | `*?` | Headwords matching a pattern with `*` and `?`. | Yes |
-| Fuzzy | `≈` | Headwords within one typo of your query. | Yes |
+| Wildcard | `Icons.pattern` | Headwords matching a pattern with `*` and `?`. | Yes |
+| Fuzzy | `Icons.spellcheck` | Headwords within one typo of your query. | Yes |
 
 ## Prefix — the default
 
@@ -65,8 +65,9 @@ metacharacters such as `%` and `_` are treated as literal characters; only
 
 Matches headwords within **one edit** of your query: one insertion, deletion,
 substitution, or swap of two adjacent characters. Useful when you are not sure
-of the spelling. Queries must be 2 to 48 Unicode characters long. Exact matches
-are listed first, followed by other matches in headword order.
+of the spelling. Queries must be 2 to 48 Unicode characters long. In the
+drop-down, exact matches are listed first, followed by other matches in
+headword order (the wide pane sorts by headword).
 
 ## The full-text index
 
@@ -123,16 +124,20 @@ Dictionary.com, Thesaurus.com, Britannica, and Persian Wiktionary / Vajehyab)
 with your query already filled in. On desktop it opens in your browser; on
 Android it opens in an in-app WebView with a content filter.
 
-That Android WebView can optionally filter cross-origin redirects through a
-DNS-based ad blocker. Its shield menu offers **DNS over HTTPS**, **plain DNS
-(UDP)**, or **DNS off (local filter only)**, plus **Update local list** for the
-bundled HaGeZi Multi LIGHT rules. Blocked requests are counted in the menu,
-and there is an option to open the page in an external browser without
-filtering. Only trusted sites should be opened with filtering relaxed.
+On Android, cross-origin resource redirects are blocked; the WebView can also
+optionally filter cross-origin subresource hosts through a DNS-based ad
+blocker. Its shield menu offers **DNS over HTTPS**, **plain DNS (UDP)**, or
+**DNS off (local filter only)**, plus **Update local list** to download the
+HaGeZi Multi LIGHT rules (a smaller built-in ad-host list is always active).
+The status line above the WebView shows the active DNS mode and the number of
+blocked requests, and there is an option to open the page in an external
+browser without filtering. Only trusted sites should be opened with filtering
+relaxed.
 
 The **Tap words in definitions to look them up** option (in the home screen's
-more menu, off by default) makes a tap on a word inside an entry start a new
-lookup instead of following the entry's own links.
+more menu, off by default) adds lookup for a tap on plain text inside an
+entry. Taps on links still follow the entry's own links; the setting does not
+replace them.
 
 ## See also
 

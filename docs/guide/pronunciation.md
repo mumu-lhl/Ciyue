@@ -128,8 +128,11 @@ Replace the original `.mdd` (or place it anywhere), then remove the old pack in 
 
 ## Lingvo packs
 
-Add a .lsa or Lingvo .dat in Pronunciation packs, or place it in the
-pronunciation folder on Android. DAT files must contain the L9SA signature
+In **Pronunciation packs**, use **Add pronunciation pack** to select a `.lsa`
+or Lingvo `.dat` file; on Android this selects and scans a folder containing
+them (the full flavor picks a directory, the non-full flavor opens the audio
+directory) — copying files into the folder alone does not register them. DAT
+files must contain the L9SA signature
 and an embedded Ogg Vorbis stream. The app indexes the filenames and decodes
 only the selected clip into WAV. Mono and stereo recordings up to 2 million
 frames per clip in archives under 2 GiB are supported. An unrelated DAT file

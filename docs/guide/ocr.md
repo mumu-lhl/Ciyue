@@ -35,7 +35,7 @@ Tap **Image lookup** on the home screen to choose a picture from the gallery or 
 Enable **Read text on screen** in **Settings → Other** (Android only). It adds a floating button that captures the current screen and shows recognized words over it; tap a word to look it up in Ciyue. Two permissions are involved:
 
 - **Display over other apps** — required for the floating button and the word-selection overlay.
-- **Screen capture access** — enable Ciyue once in Android Accessibility settings so scans no longer ask for capture permission on every use. If Android shows "Restricted setting", allow it in Ciyue's App info first.
+- **Screen capture access** — on Android 11 (API 30) and later, enable Ciyue once in Android Accessibility settings so scans no longer ask for capture permission on every use. If Android shows "Restricted setting", allow it in Ciyue's App info first. On older Android versions this option is hidden and each scan uses the system screen-capture consent dialog instead.
 
 The floating bubble stays where you placed it and only hides at the screen edges, so it does not jump around when apps resize. Lookup also works when Ciyue starts from the background.
 
