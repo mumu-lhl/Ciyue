@@ -138,7 +138,7 @@ URL 的 **host 会被解析器强制转小写**，而 **path 不会**。`gdlooku
 | 格式 | 作者层的链接 / 额外语义 | 转换后的去向 |
 | --- | --- | --- |
 | Babylon `.bgl` | `bword://`；上标 postfix（`$1$`，同形异义序号）；RTL 词条；别名；内嵌媒体、行内字符集切换、annotation 字段 | 链接归一；保留词头、别名、HTML 与 RTL；内嵌媒体、行内字符集切换与 annotation 字段丢弃 |
-| Lingvo DSL | `<<word>>`、`[ref]`、`@` 子条目 → `gdlookup`；`[s]` → `bres` / `gdau`（goldendict-ng 的映射，词悦不转换 `[wav]`）；`[b/i/c/m/s/ex/p/trn/t]`、`~` 主词头、`{{…}}`、`(…)` 可选词素展开、`name.dsl.files.zip` | 引用 → `entry://`；`[s]` 资源 → `<img>` / `<audio src="res/…">`（`name.dsl.files.zip` 保留为 `res.zip`），而 `[wav]` 标签会被丢弃、仅留文本；颜色、缩进、卡片样式降级为 `span` / `div` 的 class |
+| Lingvo DSL | `<<word>>`、`[ref]`、`@` 子条目 → `gdlookup`；`[s]` → `bres` / `gdau`（goldendict-ng 的映射，词悦不转换 `[wav]`）；`[b/i/c/m/s/ex/p/trn/t]`、`~` 主词头、`&#123;&#123;…&#125;&#125;`、`(…)` 可选词素展开、`name.dsl.files.zip` | 引用 → `entry://`；`[s]` 资源 → `<img>` / `<audio src="res/…">`（`name.dsl.files.zip` 保留为 `res.zip`），而 `[wav]` 标签会被丢弃、仅留文本；颜色、缩进、卡片样式降级为 `span` / `div` 的 class |
 | GLS | `bword://`、`word#anchor` → `?gdanchor=`；`### Target language:` 头、`\|` 分隔多词头、RTL | 解析头信息、应用 RTL、拆分词头；较丰富的标记大多原样透传或降级 |
 | XDXF | `<kref>` → 查词、`<iref>`、`<rref>` 资源；`<k>` / `<opt>` / `<ex>` / `<gr>` / `<tr>` / `<c>` schema | `<kref>` → `entry://`，`<rref>` 图片 → `<img src="res/…">`（图片文件本身**不会**复制进快照），其余元素映射为带 `sd-*` class 的 HTML |
 | SLOB（Aard 2） | `w:` / `s:` 前缀与 `#` 锚点在 goldendict-ng（`aard.cc`）里改写为 `bword:` / `gdlookup`；content type、TOC、标签、资源 | 只读取 `text/plain`、`text/html`、`application/xhtml+xml`；**不**改写 `w:` / `s:` 前缀，这类链接会原样保留 |
