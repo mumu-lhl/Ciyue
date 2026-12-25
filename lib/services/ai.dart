@@ -1163,7 +1163,9 @@ class ModelProviderManager {
   /// The MartLLM catalog is public and lists the chat models
   /// (picture, video and speech models are listed with `?type=`). It
   /// is fetched without the API key, and redirects are not followed so
-  /// the request only ever reaches api.martllm.com. Sorted by model ID.
+  /// the request only ever reaches api.martllm.com. Unavailable models
+  /// are skipped and display names come from `display_name`. Sorted by
+  /// model ID.
   static Future<List<ModelInfo>> _fetchMartllmModels() async {
     final response = await AppHttp.dio.get(
       martllmModelsUrl,
@@ -1188,9 +1190,10 @@ class ModelProviderManager {
       if (m is! Map) continue;
       final type = m["type"];
       if (type != null && type != "chat") continue;
+      if (m["available"] == false) continue;
       final id = m["id"];
       if (id is! String || id.isEmpty || !seen.add(id)) continue;
-      final name = m["name"];
+      final name = m["display_name"] ?? m["name"];
       result.add(ModelInfo(id, name is String && name.isNotEmpty ? name : id));
     }
     result.sort((a, b) => a.originName.compareTo(b.originName));

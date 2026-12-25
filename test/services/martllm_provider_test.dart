@@ -99,14 +99,24 @@ void main() {
     final adapter = _RecordingAdapter(
       (_) => _json({
         "data": [
-          {"id": "x-ai/grok-4.20", "type": "chat"},
-          {"id": "deepseek/deepseek-v4-flash", "type": "chat"},
+          {"id": "x-ai/grok-4.20", "type": "chat", "display_name": "Grok 4.20"},
+          {
+            "id": "deepseek/deepseek-v4-flash",
+            "type": "chat",
+            "display_name": "DeepSeek V4 Flash",
+          },
           {"id": "deepseek/deepseek-v4-flash", "type": "chat"},
           {"id": "google/nano-banana-2-1", "type": "image"},
           {"id": "qwen/qwen3.7-plus"},
           "not-an-object",
           {"id": 42, "type": "chat"},
           {"id": "moonshotai/kimi-k2.6", "name": 7, "type": "chat"},
+          {
+            "id": "anthropic/claude-haiku-5.5",
+            "type": "chat",
+            "display_name": "Claude Haiku 5.5",
+            "available": false,
+          },
         ],
       }),
     );
@@ -123,12 +133,12 @@ void main() {
       "qwen/qwen3.7-plus",
       "x-ai/grok-4.20",
     ]);
-    expect(
-      models
-          .firstWhere((m) => m.originName == "moonshotai/kimi-k2.6")
-          .shownName,
+    expect(models.map((m) => m.shownName), [
+      "DeepSeek V4 Flash",
       "moonshotai/kimi-k2.6",
-    );
+      "qwen/qwen3.7-plus",
+      "Grok 4.20",
+    ]);
     final request = adapter.requests.single;
     expect(request.uri.toString(), "https://api.martllm.com/v1/models");
     expect(request.headers.containsKey("Authorization"), isFalse);
