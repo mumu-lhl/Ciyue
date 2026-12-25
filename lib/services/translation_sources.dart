@@ -888,7 +888,21 @@ class TranslationSourcesConfig {
       // arrangement was never a deliberate customization (at most an
       // accidental drag-and-drop back to the same spot) — adopt the
       // new free-first default instead of freezing the old layout.
-      if (_sameOrder(ordered, _legacyDefaultOrder())) return defaults;
+      // Sources added after the order was saved are appended above, so
+      // compare only the saved ids against the legacy layout. Only AI
+      // providers may be missing from the saved list: a list that leaves
+      // out any other source is not the old default.
+      final savedSet = saved.toSet();
+      final onlyAiAdded = defaults
+          .where((id) => !savedSet.contains(id))
+          .every((id) => id.startsWith("ai:"));
+      if (onlyAiAdded &&
+          _sameOrder(
+            ordered.where(savedSet.contains).toList(),
+            _legacyDefaultOrder().where(savedSet.contains).toList(),
+          )) {
+        return defaults;
+      }
       return ordered;
     } catch (_) {
       return defaults;

@@ -106,9 +106,9 @@ void main() {
       await prefs.remove("translationSourcesEnabled");
     });
 
-    test("default order contains all 25 sources", () {
+    test("default order contains all 26 sources", () {
       final order = TranslationSourcesConfig.loadOrder();
-      expect(order.length, 25);
+      expect(order.length, 26);
       expect(order.first, "google");
       expect(
         order,
@@ -118,6 +118,7 @@ void main() {
           "ai:anthropic",
           "ai:agnes",
           "ai:aimlapi",
+          "ai:martllm",
           "ai:ollama",
           "google",
           "microsoft",
@@ -146,8 +147,8 @@ void main() {
         "volcengine",
         "yandexFree",
       ]);
-      expect(order.sublist(7, 20).every((id) => id.startsWith("ai:")), isTrue);
-      expect(order.sublist(20), [
+      expect(order.sublist(7, 21).every((id) => id.startsWith("ai:")), isTrue);
+      expect(order.sublist(21), [
         "deeplx",
         "deepl",
         "googleCloud",
@@ -173,12 +174,78 @@ void main() {
       expect(TranslationSourcesConfig.loadOrder(), expected);
     });
 
+    test("old default saved before MartLLM migrates", () async {
+      // The exact order an existing user saved with 13 AI providers.
+      const saved = [
+        "ai:openai",
+        "ai:gemini",
+        "ai:deepseek",
+        "ai:anthropic",
+        "ai:openrouter",
+        "ai:aimlapi",
+        "ai:siliconflow",
+        "ai:siliconflowcn",
+        "ai:zhipu",
+        "ai:xai",
+        "ai:agnes",
+        "ai:openai_compatible",
+        "ai:ollama",
+        "google",
+        "microsoft",
+        "deeplFree",
+        "baidu",
+        "tencent",
+        "volcengine",
+        "yandexFree",
+        "deeplx",
+        "deepl",
+        "googleCloud",
+        "azure",
+        "yandex",
+      ];
+      final expected = TranslationSourcesConfig.loadOrder();
+      await TranslationSourcesConfig.saveOrder(saved);
+      expect(TranslationSourcesConfig.loadOrder(), expected);
+    });
+
+    test("customized order saved before a new provider is kept", () async {
+      const saved = [
+        "ai:gemini",
+        "ai:openai",
+        "ai:deepseek",
+        "ai:anthropic",
+        "ai:openrouter",
+        "ai:aimlapi",
+        "ai:siliconflow",
+        "ai:siliconflowcn",
+        "ai:zhipu",
+        "ai:xai",
+        "ai:agnes",
+        "ai:openai_compatible",
+        "ai:ollama",
+        "google",
+        "microsoft",
+        "deeplFree",
+        "baidu",
+        "tencent",
+        "volcengine",
+        "yandexFree",
+        "deeplx",
+        "deepl",
+        "googleCloud",
+        "azure",
+        "yandex",
+      ];
+      await TranslationSourcesConfig.saveOrder(saved);
+      expect(TranslationSourcesConfig.loadOrder(), [...saved, "ai:martllm"]);
+    });
+
     test("saved order is respected and new sources appended", () async {
       await TranslationSourcesConfig.saveOrder(["baidu", "google"]);
       final order = TranslationSourcesConfig.loadOrder();
       expect(order.first, "baidu");
       expect(order[1], "google");
-      expect(order.length, 25);
+      expect(order.length, 26);
     });
 
     test("round-trip enabled list", () async {
@@ -239,11 +306,12 @@ void main() {
 
     test("each AI provider is its own source", () {
       final aiSources = allTranslationSources.where((s) => s.isAi).toList();
-      expect(aiSources.length, 13);
+      expect(aiSources.length, 14);
       expect(aiSources.first.id, "ai:openai");
       expect(translationSourceById("ai:deepseek")!.name, contains("DeepSeek"));
       expect(translationSourceById("ai:agnes")!.name, contains("Agnes AI"));
       expect(translationSourceById("ai:aimlapi")!.name, contains("AI/ML API"));
+      expect(translationSourceById("ai:martllm")!.name, contains("MartLLM"));
       for (final s in aiSources) {
         expect(s.requiresConfig, isTrue, reason: s.id);
       }
