@@ -465,7 +465,7 @@ void main() {
     }
   });
 
-  testWidgets("failed MDD indexing rolls back rows and retry succeeds", (
+  testWidgets("failed MDD indexing rolls back and respects dialog ownership", (
     tester,
   ) async {
     late BuildContext importContext;
@@ -474,13 +474,13 @@ void main() {
       routes: [
         GoRoute(
           path: "/",
-          builder: (_, _) => const Scaffold(body: SizedBox()),
+          builder: (_, _) => const Scaffold(body: Text("root")),
         ),
         GoRoute(
           path: "/import",
           builder: (context, _) {
             importContext = context;
-            return const Scaffold(body: SizedBox());
+            return const Scaffold(body: Text("import page"));
           },
         ),
       ],
@@ -488,12 +488,35 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(child: MaterialApp.router(routerConfig: router)),
     );
+    unawaited(router.push("/import"));
+    await tester.pumpAndSettle();
+    expect(find.text("import page"), findsOneWidget);
 
     const triggerName = "fail_mdd_resource_insert";
     var existingId = -1;
     late Directory directory;
     late File mddFile;
     late String existingPath;
+
+    Future<void> createFailingTrigger() => mainDatabase.customStatement(
+      "CREATE TRIGGER $triggerName BEFORE INSERT ON mdd_audio_resource "
+      "BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+    );
+
+    Future<void> dropTrigger() =>
+        mainDatabase.customStatement("DROP TRIGGER IF EXISTS $triggerName");
+
+    Future<void> openLoadingDialog() async {
+      unawaited(
+        showDialog<void>(
+          context: importContext,
+          barrierDismissible: false,
+          builder: (_) => const AlertDialog(content: Text("loading")),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(AlertDialog), findsOneWidget);
+    }
 
     try {
       await tester.runAsync(() async {
@@ -516,18 +539,15 @@ void main() {
             mddAudioListId: Value(existingId),
           ),
         ]);
-        await mainDatabase.customStatement(
-          "CREATE TRIGGER $triggerName BEFORE INSERT ON mdd_audio_resource "
-          "BEGIN SELECT RAISE(ABORT, 'boom'); END;",
-        );
+        await createFailingTrigger();
       });
 
-      unawaited(router.push("/import"));
-      await tester.pumpAndSettle();
+      // Default dismissDialog: false — a failure rolls back and keeps the page.
       await tester.runAsync(() async {
         await selectAudioMdd(importContext, [mddFile.path]);
       });
       await tester.pumpAndSettle();
+      expect(find.text("import page"), findsOneWidget);
 
       await tester.runAsync(() async {
         expect(await mddAudioListDao.existMddAudio(mddFile.path), isFalse);
@@ -540,17 +560,51 @@ void main() {
           resources.where((row) => row.mddAudioListId != existingId),
           isEmpty,
         );
-        await mainDatabase.customStatement(
-          "DROP TRIGGER IF EXISTS $triggerName",
-        );
+        await dropTrigger();
       });
 
-      unawaited(router.push("/import"));
-      await tester.pumpAndSettle();
+      // Retry on the same page without pushing another route.
       await tester.runAsync(() async {
         await selectAudioMdd(importContext, [mddFile.path]);
       });
       await tester.pumpAndSettle();
+      expect(find.text("import page"), findsOneWidget);
+
+      await tester.runAsync(() async {
+        final rows = await mddAudioListDao.allOrdered();
+        final row = rows.firstWhere((row) => row.path == mddFile.path);
+        expect(await mddAudioResourceDao.countByMddAudioID(row.id), 2);
+        await mddAudioResourceDao.remove(row.id);
+        await mddAudioListDao.remove(row.id);
+        await createFailingTrigger();
+      });
+
+      // dismissDialog: true — failure closes only the dialog, not the page.
+      await openLoadingDialog();
+      await tester.runAsync(() async {
+        await selectAudioMdd(importContext, [
+          mddFile.path,
+        ], dismissDialog: true);
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text("import page"), findsOneWidget);
+
+      await tester.runAsync(() async {
+        expect(await mddAudioListDao.existMddAudio(mddFile.path), isFalse);
+        await dropTrigger();
+      });
+
+      // dismissDialog: true — success also closes only the dialog.
+      await openLoadingDialog();
+      await tester.runAsync(() async {
+        await selectAudioMdd(importContext, [
+          mddFile.path,
+        ], dismissDialog: true);
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text("import page"), findsOneWidget);
 
       await tester.runAsync(() async {
         final rows = await mddAudioListDao.allOrdered();
