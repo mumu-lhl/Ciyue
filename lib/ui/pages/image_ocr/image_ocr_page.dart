@@ -9,12 +9,20 @@ import "package:ciyue/ui/pages/image_ocr/ocr_image_view.dart";
 import "package:go_router/go_router.dart";
 import "package:material_ui/material_ui.dart";
 
-/// Recognizes the words in a chosen picture and opens the dictionary for the
-/// word or phrase the user taps or drags over.
+enum ImageOcrMode { lookup, translate }
+
+/// Recognizes the words in a chosen picture and either opens the dictionary
+/// for the word or phrase the user taps or drags over, or returns the full
+/// recognized text to the caller (translation input).
 class ImageOcrPage extends StatefulWidget {
-  const ImageOcrPage({super.key, this.imagePath});
+  const ImageOcrPage({
+    super.key,
+    this.imagePath,
+    this.mode = ImageOcrMode.lookup,
+  });
 
   final String? imagePath;
+  final ImageOcrMode mode;
 
   @override
   State<ImageOcrPage> createState() => _ImageOcrPageState();
@@ -121,6 +129,12 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
     unawaited(context.push("/word/${Uri.encodeComponent(query)}"));
   }
 
+  void _useText() {
+    final text = _result?.text.trim() ?? "";
+    if (text.isEmpty) return;
+    context.pop<String>(text);
+  }
+
   Future<void> _openModelStore() async {
     await context.push("/store?type=ocr_model");
     if (!mounted) return;
@@ -135,9 +149,12 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final isTranslate = widget.mode == ImageOcrMode.translate;
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.imageOcrAction),
+        title: Text(
+          isTranslate ? l10n.imageOcrTranslateTitle : l10n.imageOcrAction,
+        ),
         actions: [
           IconButton(
             tooltip: l10n.imageOcrPickAnother,
@@ -178,12 +195,18 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
     }
     final result = _result;
     if (result == null) return const SizedBox.shrink();
+    final isTranslate = widget.mode == ImageOcrMode.translate;
     final hasTokens = result.tokens.isNotEmpty;
+    final hasText = result.text.trim().isNotEmpty;
+    final hasContent = isTranslate ? hasText : hasTokens;
     final theme = Theme.of(context);
     return Column(
       children: [
         Expanded(
-          child: OcrImageView(result: result, onLookup: _openLookup),
+          child: OcrImageView(
+            result: result,
+            onLookup: isTranslate ? null : _openLookup,
+          ),
         ),
         const Divider(height: 1),
         SafeArea(
@@ -197,15 +220,21 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
                 Row(
                   children: [
                     Icon(
-                      hasTokens ? Icons.touch_app_outlined : Icons.search_off,
+                      hasContent
+                          ? (isTranslate
+                                ? Icons.translate
+                                : Icons.touch_app_outlined)
+                          : Icons.search_off,
                       size: 18,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        hasTokens
-                            ? l10n.imageOcrSelectHint
+                        hasContent
+                            ? (isTranslate
+                                  ? l10n.imageOcrTranslateHint
+                                  : l10n.imageOcrSelectHint)
                             : l10n.imageOcrNoText,
                         style: theme.textTheme.bodySmall,
                       ),
@@ -229,6 +258,17 @@ class _ImageOcrPageState extends State<ImageOcrPage> {
                       ),
                   ],
                 ),
+                if (isTranslate) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: hasText ? _useText : null,
+                      icon: const Icon(Icons.check),
+                      label: Text(l10n.imageOcrTranslateUseText),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -129,7 +129,11 @@ final router = GoRouter(
       path: "/image_ocr",
       builder: (context, state) {
         final extra = state.extra;
-        return ImageOcrPage(imagePath: extra is String ? extra : null);
+        final translate = state.uri.queryParameters["mode"] == "translate";
+        return ImageOcrPage(
+          imagePath: extra is String ? extra : null,
+          mode: translate ? ImageOcrMode.translate : ImageOcrMode.lookup,
+        );
       },
     ),
     GoRoute(

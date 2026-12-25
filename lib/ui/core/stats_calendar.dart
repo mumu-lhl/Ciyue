@@ -1,9 +1,28 @@
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/e_ink.dart";
 import "package:ciyue/viewModels/stats_view_model.dart";
-import "package:material_ui/material_ui.dart" as flutter_material;
+// table_calendar still uses package:flutter/material.dart, so its Material
+// ancestor must come from the legacy library.
+// ignore: deprecated_member_use
+import "package:flutter/material.dart" as flutter_material;
 import "package:material_ui/material_ui.dart";
 import "package:table_calendar/table_calendar.dart";
+
+String _shortWeekday(AppLocalizations locale, int weekday) => switch (weekday) {
+  DateTime.monday => locale.weekdayShortMon,
+  DateTime.tuesday => locale.weekdayShortTue,
+  DateTime.wednesday => locale.weekdayShortWed,
+  DateTime.thursday => locale.weekdayShortThu,
+  DateTime.friday => locale.weekdayShortFri,
+  DateTime.saturday => locale.weekdayShortSat,
+  DateTime.sunday => locale.weekdayShortSun,
+  _ => "",
+};
+
+/// Converts Material's first-day index (0 = Sunday) to TableCalendar's
+/// Monday-based enum.
+StartingDayOfWeek _startingDayOfWeek(int firstDayOfWeekIndex) =>
+    StartingDayOfWeek.values[((firstDayOfWeekIndex % 7) + 6) % 7];
 
 class StatsCalendar extends StatelessWidget {
   final StatsViewModel viewModel;
@@ -11,6 +30,10 @@ class StatsCalendar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final locale = AppLocalizations.of(context)!;
+    final startingDayOfWeek = _startingDayOfWeek(
+      MaterialLocalizations.of(context).firstDayOfWeekIndex,
+    );
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, child) {
@@ -50,14 +73,17 @@ class StatsCalendar extends StatelessWidget {
             firstDay: DateTime.utc(2024, 8, 15),
             lastDay: DateTime.utc(2077, 12, 31),
             focusedDay: viewModel.focusedDay,
+            startingDayOfWeek: startingDayOfWeek,
             eventLoader: (day) {
               final events = viewModel.getEventsForDay(day);
               return events.where((event) => event > 0).toList();
             },
             onPageChanged: viewModel.onPageChanged,
-            availableCalendarFormats: {
-              CalendarFormat.month: AppLocalizations.of(context)!.month,
-            },
+            availableCalendarFormats: {CalendarFormat.month: locale.month},
+            daysOfWeekStyle: DaysOfWeekStyle(
+              dowTextFormatter: (date, _) =>
+                  _shortWeekday(locale, date.weekday),
+            ),
             calendarStyle: const CalendarStyle(
               todayDecoration: BoxDecoration(),
               defaultTextStyle: TextStyle(fontWeight: FontWeight.bold),

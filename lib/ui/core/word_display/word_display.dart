@@ -119,6 +119,28 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
   final SearchController _searchController = SearchController();
   List<int>? _lastValidDictIds;
 
+  /// The dictionary of the entry this display currently owns.
+  ///
+  /// Kept locally instead of reading [activeEntryDictId]: several displays are
+  /// mounted at once (the lookup page, the wordbook, the reading tab), and the
+  /// shared global only names whichever one built last. "Read from here" must
+  /// start from this display's dictionary, not another tab's.
+  int? _entryDictId;
+
+  /// The dictionary list and AI-tab flag of the latest build.
+  ///
+  /// The tab listener is kept while [TabController] identity is stable, which
+  /// includes a word change that keeps the tab count; reading the fields keeps
+  /// it from applying the dictionary list of the build that attached it.
+  List<int> _currentDictIds = const [];
+  bool _currentAiExplain = false;
+
+  /// Whether the lookup that owns [_currentDictIds] is still pending.
+  ///
+  /// While a new word loads, the retained list belongs to the previous word;
+  /// the entry dict id stays empty until the new answer arrives.
+  bool _dictIdsLoading = false;
+
   int? _lastDictSetVersion;
 
   /// A pushed entry page follows the tab's current word, so a lookup swaps the
@@ -199,15 +221,13 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
 
   /// The neighbouring tabs stay alive, so "the last WebView created" is not
   /// the one on screen; Esc has to hand the focus to the visible one.
-  void _syncActiveEntry(
-    TabController controller,
-    List<int> validDictIds,
-    bool aiExplainWord,
-  ) {
-    final index = controller.index - (aiExplainWord ? 1 : 0);
-    activeEntryDictId = index >= 0 && index < validDictIds.length
-        ? validDictIds[index]
+  void _syncActiveEntry(TabController controller) {
+    final index = controller.index - (_currentAiExplain ? 1 : 0);
+    final dictId = index >= 0 && index < _currentDictIds.length
+        ? _currentDictIds[index]
         : null;
+    activeEntryDictId = dictId;
+    _entryDictId = _dictIdsLoading ? null : dictId;
   }
 
   /// Readings of a long word as several headwords, phrasal verbs, long vowels
@@ -380,6 +400,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                   : const <int>[];
             }
             if (validDictIds.isEmpty && !showAIExplain) {
+              _entryDictId = null;
               final searchBar = _buildSearchBar(settings);
               publishEntryAIActions(false);
               final showButtons =
@@ -435,6 +456,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
             if (!showTab && validDictIds.isEmpty) {
               // Only the AI explanation is on screen; there is no entry to
               // hand the focus back to.
+              _entryDictId = null;
               if (!widget.inLookupPopup) activeEntryDictId = null;
               final searchBar = _buildSearchBar(settings);
               publishEntryAIActions(showAIExplain && !widget.inLookupPopup);
@@ -513,24 +535,19 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                     // must never drive, and which must not clear the main
                     // window's controller when it closes.
                     if (!widget.inLookupPopup) {
+                      _currentDictIds = validDictIds;
+                      _currentAiExplain = showAIExplain;
+                      _dictIdsLoading = validDictIdsAsync.isLoading;
                       if (!identical(_tabController, tabController)) {
                         if (_tabListener != null) {
                           _tabController?.removeListener(_tabListener!);
                         }
                         _tabController = tabController;
-                        _tabListener = () => _syncActiveEntry(
-                          tabController,
-                          validDictIds,
-                          showAIExplain,
-                        );
+                        _tabListener = () => _syncActiveEntry(tabController);
                         tabController.addListener(_tabListener!);
                       }
                       dictTabController = tabController;
-                      _syncActiveEntry(
-                        tabController,
-                        validDictIds,
-                        showAIExplain,
-                      );
+                      _syncActiveEntry(tabController);
                     }
                     final searchBar = _buildSearchBar(settings);
 
@@ -627,15 +644,18 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
             // never owned the shared controller or entry id.
             if (!widget.inLookupPopup) {
               dictTabController = null;
-              activeEntryDictId = validDictIds.isNotEmpty
+              final dictId = validDictIds.isNotEmpty
                   ? validDictIds.first
                   : null;
+              activeEntryDictId = dictId;
+              _entryDictId = validDictIdsAsync.isLoading ? null : dictId;
             }
 
             publishEntryAIActions(false);
             return ExpansionWordDisplay(
               word: _word,
               validDictIds: validDictIds,
+              lookupPending: validDictIdsAsync.isLoading,
               searchController: _searchController,
               pagerInfo: widget.pagerInfo,
               showBackButton: widget.showBackButton,
@@ -649,6 +669,10 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
           },
           loading: () {
             publishEntryAIActions(false);
+            // The entry's dictionary is not known until the lookup answers;
+            // "read from here" must stay hidden instead of guessing from the
+            // first loaded dictionary of the group.
+            _entryDictId = null;
             final searchBar = _buildSearchBar(settings);
             final firstLoadedDictId = dictManager.dictIds.firstWhere(
               (id) => dictManager.dicts[id]?.isReady == true,
@@ -698,6 +722,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
           },
           error: (err, stack) {
             publishEntryAIActions(false);
+            _entryDictId = null;
             final searchBar = _buildSearchBar(settings);
             return Scaffold(
               appBar: buildAppBar(context, false, title: searchBar),
@@ -771,14 +796,15 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
         if (!customActions &&
             settings.showReadFromHereButton &&
             !widget.inLookupPopup &&
-            activeEntryDictId != null)
+            _entryDictId != null)
           IconButton(
             tooltip: locale.readFromHere,
             icon: const Icon(Icons.auto_stories_outlined, size: 20),
             onPressed: () {
+              final dictId = _entryDictId!;
               MainPage.openReading(
-                dictId: activeEntryDictId,
-                word: storedHeadwordFor(ref, _word, activeEntryDictId!),
+                dictId: dictId,
+                word: storedHeadwordFor(ref, _word, dictId),
               );
               // The button lives on a pushed entry page, so switching the
               // home tab underneath is invisible until that page is popped.

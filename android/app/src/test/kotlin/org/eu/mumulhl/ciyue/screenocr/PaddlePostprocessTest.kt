@@ -60,6 +60,86 @@ class PaddlePostprocessTest {
     }
 
     @Test
+    fun `merges fragments separated by a small horizontal gap`() {
+        val width = 30
+        val height = 10
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (y in 3..5) {
+            for (x in 4..6) probabilities[y * width + x] = 0.9f
+            for (x in 11..14) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+            unclipRatio = 0f,
+        )
+
+        assertEquals(1, boxes.size)
+        val box = boxes.single()
+        assertEquals(4, box.left)
+        assertEquals(15, box.right)
+    }
+
+    @Test
+    fun `keeps a faint leading glyph without lowering the box score`() {
+        val width = 24
+        val height = 10
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (y in 3..5) {
+            // Faint leading glyph: above the connectivity threshold but below
+            // the scoring threshold.
+            for (x in 4..6) probabilities[y * width + x] = 0.24f
+            // Strong rest of the line.
+            for (x in 7..12) probabilities[y * width + x] = 0.8f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+            unclipRatio = 0f,
+        )
+
+        assertEquals(1, boxes.size)
+        val box = boxes.single()
+        assertEquals(4, box.left)
+        assertEquals(13, box.right)
+        assertTrue(box.score > 0.75f)
+    }
+
+    @Test
+    fun `faint pixels do not drag the box score below the threshold`() {
+        val width = 24
+        val height = 10
+        val probabilities = FloatArray(width * height) { 0.05f }
+        for (y in 3..5) {
+            for (x in 4..10) probabilities[y * width + x] = 0.21f
+            for (x in 11..14) probabilities[y * width + x] = 0.65f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+            unclipRatio = 0f,
+        )
+
+        assertEquals(1, boxes.size)
+        val box = boxes.single()
+        assertEquals(4, box.left)
+        assertEquals(15, box.right)
+        assertTrue(box.score in 0.63f..0.67f)
+    }
+
+    @Test
     fun `orders boxes left to right inside a row`() {
         val width = 30
         val height = 10
@@ -106,6 +186,272 @@ class PaddlePostprocessTest {
         assertEquals(2, boxes.size)
         assertTrue(boxes[0].top < boxes[1].top)
         assertTrue(boxes[0].left > boxes[1].left)
+    }
+
+    @Test
+    fun `orders overlapping slanted lines by their oriented centre`() {
+        val width = 220
+        val height = 140
+        val probabilities = FloatArray(width * height) { 0.05f }
+        val angle = Math.toRadians(20.0)
+        fun fillLine(centerX: Double, centerY: Double, halfWidth: Double) {
+            val alongX = cos(angle)
+            val alongY = sin(angle)
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val dx = x + 0.5 - centerX
+                    val dy = y + 0.5 - centerY
+                    val along = dx * alongX + dy * alongY
+                    val across = -dx * alongY + dy * alongX
+                    if (abs(along) <= halfWidth && abs(across) <= 5.0) {
+                        probabilities[y * width + x] = 0.9f
+                    }
+                }
+            }
+        }
+        // The upper line starts farther right, so a plain left-to-right sweep
+        // once their tall bounding boxes overlap would put it second.
+        fillLine(centerX = 120.0, centerY = 42.0, halfWidth = 40.0)
+        fillLine(centerX = 95.0, centerY = 62.0, halfWidth = 48.0)
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        val firstCenterY = boxes[0].quad.let {
+            (it.topLeft.y + it.topRight.y + it.bottomRight.y + it.bottomLeft.y) / 4f
+        }
+        val secondCenterY = boxes[1].quad.let {
+            (it.topLeft.y + it.topRight.y + it.bottomRight.y + it.bottomLeft.y) / 4f
+        }
+        assertTrue(firstCenterY < secondCenterY - 10f)
+    }
+
+    @Test
+    fun `keeps tightly spaced slanted lines separate`() {
+        val width = 160
+        val height = 110
+        val probabilities = FloatArray(width * height) { 0.05f }
+        val angle = Math.toRadians(-13.0)
+        val alongX = cos(angle)
+        val alongY = sin(angle)
+        val normalX = -alongY
+        val normalY = alongX
+        fun fillLine(centerX: Double, centerY: Double, halfWidth: Double) {
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val dx = x + 0.5 - centerX
+                    val dy = y + 0.5 - centerY
+                    val along = dx * alongX + dy * alongY
+                    val across = dx * normalX + dy * normalY
+                    if (abs(along) <= halfWidth && abs(across) <= 2.0) {
+                        probabilities[y * width + x] = 0.9f
+                    }
+                }
+            }
+        }
+        // Two tightly stacked lines tilted upwards to the right, like a small
+        // two-line label. Their closest pixels are close enough for a vertical
+        // bridge to join them into one unreadable strip.
+        fillLine(centerX = 70.0, centerY = 40.0, halfWidth = 18.0)
+        fillLine(
+            centerX = 70.0 + normalX * 8.0,
+            centerY = 40.0 + normalY * 8.0,
+            halfWidth = 27.0,
+        )
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        val firstCenterY = boxes[0].quad.let {
+            (it.topLeft.y + it.topRight.y + it.bottomRight.y + it.bottomLeft.y) / 4f
+        }
+        val secondCenterY = boxes[1].quad.let {
+            (it.topLeft.y + it.topRight.y + it.bottomRight.y + it.bottomLeft.y) / 4f
+        }
+        assertTrue(firstCenterY < secondCenterY)
+    }
+
+    @Test
+    fun `keeps bottom-aligned mixed height boxes in one row`() {
+        val width = 90
+        val height = 40
+        val probabilities = FloatArray(width * height) { 0.05f }
+        // A small label on the left next to a much taller price on the right,
+        // both sitting on the same baseline.
+        for (y in 24..29) {
+            for (x in 5..24) probabilities[y * width + x] = 0.9f
+        }
+        for (y in 6..29) {
+            for (x in 40..79) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].left < boxes[1].left)
+        assertTrue(boxes[0].top > boxes[1].top)
+    }
+
+    @Test
+    fun `orders parallel slanted rows in a consistent orientation frame`() {
+        val width = 220
+        val height = 140
+        val probabilities = FloatArray(width * height) { 0.05f }
+        // Parallel lines descending to the right. The upper line is long and
+        // the lower line short and left-aligned, so the lower line's global
+        // centre y is above the upper line's centre y.
+        for (x in 20..179) {
+            for (dy in 0..2) {
+                val y = x / 2 + 10 + dy
+                if (y in 0 until height) probabilities[y * width + x] = 0.9f
+            }
+        }
+        for (x in 20..59) {
+            for (dy in 0..2) {
+                val y = x / 2 + 35 + dy
+                if (y in 0 until height) probabilities[y * width + x] = 0.9f
+            }
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        val angle = atan2(1.0, 2.0)
+        val axisX = cos(angle).toFloat()
+        val axisY = sin(angle).toFloat()
+        fun normalOffset(box: PaddlePostprocess.Box): Float {
+            val quad = box.quad
+            val cx = (quad.topLeft.x + quad.topRight.x + quad.bottomRight.x + quad.bottomLeft.x) / 4f
+            val cy = (quad.topLeft.y + quad.topRight.y + quad.bottomRight.y + quad.bottomLeft.y) / 4f
+            return -axisY * cx + axisX * cy
+        }
+        assertTrue(normalOffset(boxes[0]) < normalOffset(boxes[1]))
+    }
+
+    @Test
+    fun `keeps upright tall glyph components left to right`() {
+        val width = 40
+        val height = 16
+        val probabilities = FloatArray(width * height) { 0.05f }
+        // Two tall glyph-sized components: their long axes point vertically,
+        // so they must not turn the shared reading frame sideways.
+        for (y in 3..10) {
+            for (x in 4..7) probabilities[y * width + x] = 0.9f
+            for (x in 20..23) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].left < boxes[1].left)
+    }
+
+    @Test
+    fun `does not let a tall divider bridge separate rows`() {
+        val width = 64
+        val height = 48
+        val probabilities = FloatArray(width * height) { 0.05f }
+        // Two left-column text rows separated by an oversized component on
+        // the right that spans both rows.
+        for (y in 10..14) {
+            for (x in 5..20) probabilities[y * width + x] = 0.9f
+        }
+        for (y in 5..35) {
+            for (x in 35..44) probabilities[y * width + x] = 0.9f
+        }
+        for (y in 30..34) {
+            for (x in 5..20) probabilities[y * width + x] = 0.9f
+        }
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(3, boxes.size)
+        fun centerY(box: PaddlePostprocess.Box): Float = (
+            box.quad.topLeft.y +
+                box.quad.topRight.y +
+                box.quad.bottomRight.y +
+                box.quad.bottomLeft.y
+        ) / 4f
+        assertTrue(centerY(boxes[0]) < centerY(boxes[1]))
+        assertTrue(centerY(boxes[1]) < centerY(boxes[2]))
+    }
+
+    @Test
+    fun `uses short slanted lines for the reading frame`() {
+        val width = 120
+        val height = 110
+        val probabilities = FloatArray(width * height) { 0.05f }
+        val angle = atan2(-1.0, 2.0)
+        val alongX = cos(angle)
+        val alongY = sin(angle)
+        val normalX = -alongY
+        val normalY = alongX
+        fun fillLine(centerX: Double, centerY: Double) {
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val dx = x + 0.5 - centerX
+                    val dy = y + 0.5 - centerY
+                    val along = dx * alongX + dy * alongY
+                    val across = dx * normalX + dy * normalY
+                    if (abs(along) <= 10.0 && abs(across) <= 4.0) {
+                        probabilities[y * width + x] = 0.9f
+                    }
+                }
+            }
+        }
+        // Two short slanted components on one line. Recognition expansion
+        // lowers their aspect ratio, but they are still line-like enough to
+        // define the reading direction; the horizontal fallback would put the
+        // right component first.
+        fillLine(centerX = 30.0, centerY = 70.0)
+        fillLine(centerX = 70.0, centerY = 50.0)
+
+        val boxes = PaddlePostprocess.detectBoxes(
+            probabilities = probabilities,
+            width = width,
+            height = height,
+            originalWidth = width,
+            originalHeight = height,
+        )
+
+        assertEquals(2, boxes.size)
+        assertTrue(boxes[0].left < boxes[1].left)
     }
 
     @Test

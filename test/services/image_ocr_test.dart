@@ -19,6 +19,7 @@ void main() {
         "previewPath": "/tmp/preview.jpg",
         "width": 100,
         "height": 50,
+        "text": "word!",
         "tokens": [
           {
             "text": "word",
@@ -44,6 +45,7 @@ void main() {
 
     expect(result, isA<ImageOcrResult>());
     expect(result.previewPath, "/tmp/preview.jpg");
+    expect(result.text, "word!");
     expect(result.tokens.single.text, "word");
   });
 

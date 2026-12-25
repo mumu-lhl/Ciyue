@@ -1078,6 +1078,14 @@
   "imageOcrNoText": "در این تصویر متنی پیدا نشد.",
   "imageOcrSelectHint": "برای جستجوی واژه روی آن بزنید. برای انتخاب عبارت انگشتتان را بکشید.",
   "imageOcrModelMissingHint": "ابتدا یک مدل تشخیص متن دانلود یا فعال کنید.",
+  "imageOcrTranslateAction": "تشخیص متن از تصویر",
+  "imageOcrTranslateTitle": "متن تصویر",
+  "imageOcrTranslateHint": "تمام متن تشخیص‌داده‌شده در کادر ترجمه قرار می‌گیرد.",
+  "imageOcrTranslateUseText": "استفاده از متن",
+  "imageOcrTranslateReplaceTitle": "متن ورودی جایگزین شود؟",
+  "imageOcrTranslateReplaceMessage": "کادر ترجمه از قبل متن دارد. متن تشخیص‌داده‌شده جایگزین شود یا در ادامه اضافه شود؟",
+  "imageOcrTranslateAppend": "افزودن",
+  "imageOcrTranslateReplace": "جایگزینی",
   "ocrSectionTitle": "تشخیص متن",
   "imageOcrRotate": "چرخش {degrees} درجه",
   "storeTitle": "فروشگاه منابع",
@@ -1145,5 +1153,12 @@
   "storeSourceUrlDuplicate": "این نشانی فهرست قبلاً اضافه شده است.",
   "storeNoEnabledSources": "هیچ منبعی فعال نیست. در تنظیمات فروشگاه دست‌کم یک منبع را فعال کنید.",
   "storePartialLoadFailed": "بارگذاری برخی منابع ممکن نشد: {sources}",
-  "storeEntryDescription": "دانلود و مدیریت واژه‌نامه‌های مجاز، Hunspell و بسته‌های صوتی"
+  "storeEntryDescription": "دانلود و مدیریت واژه‌نامه‌های مجاز، Hunspell و بسته‌های صوتی",
+  "weekdayShortMon": "د",
+  "weekdayShortTue": "س",
+  "weekdayShortWed": "چ",
+  "weekdayShortThu": "پ",
+  "weekdayShortFri": "ج",
+  "weekdayShortSat": "ش",
+  "weekdayShortSun": "ی"
 }

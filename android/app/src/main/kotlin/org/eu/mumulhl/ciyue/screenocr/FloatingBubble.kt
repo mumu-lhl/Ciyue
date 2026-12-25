@@ -27,10 +27,12 @@ import kotlin.math.roundToInt
  *
  * It is a plain overlay window rather than a Flutter view so it can exist
  * before (and without) the floating dictionary engine. Dragging moves it, and
- * a tap without movement starts a capture. When it goes idle it snaps to the
- * nearest horizontal edge, slides half past that edge and dims, leaving a
- * small handle that does not cover the text being read. Touching the handle
- * brings the whole button back, and the tap still fires in one gesture.
+ * a tap without movement starts a capture. Dropping it away from the edges
+ * leaves it fully visible where the user placed it. Dropping it at the left or
+ * right edge snaps it there and, when idle, slides it half past that edge and
+ * dims it, leaving a small handle that does not cover the text being read.
+ * Touching the handle brings the whole button back, and the tap still fires in
+ * one gesture.
  */
 class FloatingBubble(
     context: Context,
@@ -43,6 +45,8 @@ class FloatingBubble(
     private var params: WindowManager.LayoutParams? = null
     private var snapAnimator: ValueAnimator? = null
     private var hidden = false
+    private var edgeDocked = true
+    private var touching = false
     private var edgeLeft = false
     private val handler = Handler(Looper.getMainLooper())
     private val idleRunnable = Runnable { hideToEdge() }
@@ -108,6 +112,7 @@ class FloatingBubble(
                     cancelAnimation()
                     cancelIdle()
                     restore()
+                    touching = true
                     startX = layoutParams.x
                     startY = layoutParams.y
                     downX = event.rawX
@@ -127,8 +132,9 @@ class FloatingBubble(
                 }
 
                 MotionEvent.ACTION_UP -> {
+                    touching = false
                     if (moved) {
-                        snapToEdge()
+                        settleAfterDrag()
                     } else {
                         container.performClick()
                     }
@@ -137,7 +143,8 @@ class FloatingBubble(
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
-                    if (moved) snapToEdge()
+                    touching = false
+                    if (moved) settleAfterDrag()
                     scheduleIdle()
                     true
                 }
@@ -183,6 +190,8 @@ class FloatingBubble(
         view = null
         params = null
         hidden = false
+        edgeDocked = true
+        touching = false
     }
 
     private fun scheduleIdle() {
@@ -191,6 +200,29 @@ class FloatingBubble(
     }
 
     private fun cancelIdle() = handler.removeCallbacks(idleRunnable)
+
+    private fun settleAfterDrag() {
+        val container = view ?: return
+        val layoutParams = params ?: return
+        layoutParams.y = layoutParams.y.coerceIn(0, maxY(layoutParams.height))
+        val onEdge = BubblePlacement.isOnEdge(
+            layoutParams.x,
+            screenWidth(),
+            layoutParams.width,
+            edgeMargin(),
+            edgeTolerance(),
+        )
+        edgeDocked = onEdge
+        if (onEdge) {
+            snapToEdge()
+        } else {
+            cancelAnimation()
+            hidden = false
+            container.alpha = 1f
+            layoutParams.x = layoutParams.x.coerceIn(0, maxX(layoutParams.width))
+            runCatching { windowManager.updateViewLayout(container, layoutParams) }
+        }
+    }
 
     private fun snapToEdge() {
         val container = view ?: return
@@ -207,6 +239,7 @@ class FloatingBubble(
     private fun hideToEdge() {
         val container = view ?: return
         val layoutParams = params ?: return
+        if (!BubblePlacement.canHide(edgeDocked, touching)) return
         hidden = true
         edgeLeft = !isOnRight(layoutParams)
         container.alpha = HIDDEN_ALPHA
@@ -269,6 +302,8 @@ class FloatingBubble(
         BubblePlacement.maxY(screenHeight(), height, edgeMargin())
 
     private fun edgeMargin(): Int = dp(8)
+
+    private fun edgeTolerance(): Int = dp(16)
 
     private fun overlayType(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

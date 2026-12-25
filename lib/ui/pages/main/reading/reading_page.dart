@@ -303,7 +303,11 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
       String? missingWord;
       final pendingWord = _pendingWord;
       if (pendingWord != null && pendingWord.isNotEmpty) {
-        final found = await _indexOf(selected, pendingWord);
+        // The entry page normally hands over the stored headword, but while
+        // its lookup is still loading it only has the typed word; resolving
+        // it here keeps that case landing on the entry instead of reporting
+        // the word as missing.
+        final found = await locateHeadword(selected, pendingWord);
         if (found != null) {
           index = found;
         } else {
@@ -359,15 +363,6 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
   /// cache — switching the group is the app's existing way to read another
   /// one.
   List<LoadedDictionary> _browsableDictionaries() => browsableDictionaries();
-
-  /// Where [word] sits in [dict]'s reading order, or null when the dictionary
-  /// does not store it as a headword.
-  ///
-  /// Callers hand over a stored spelling (a lookup's headword, a search hit),
-  /// so null means the word really is not in this sequence — not that a
-  /// resolution is missing.
-  Future<int?> _indexOf(LoadedDictionary dict, String word) =>
-      (dict as BrowsableDictionary).indexOf(word);
 
   /// Where the reader left off in [dict].
   ///
@@ -755,7 +750,7 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
   /// Jumps to [headword] when this dictionary stores it, and reports whether it
   /// did.
   Future<bool> _goToHeadword(LoadedDictionary dict, String headword) async {
-    final index = await _indexOf(dict, headword);
+    final index = await locateHeadword(dict, headword);
     if (index == null) return false;
     await _goTo(index);
     return true;
