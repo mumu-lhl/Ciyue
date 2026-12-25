@@ -447,9 +447,17 @@ void main() {
   }, timeout: const Timeout(Duration(seconds: 15)));
 
   test("findAllFileByExtension ignores an unreadable directory", () async {
-    if (Platform.isWindows) return;
+    if (Platform.isWindows) {
+      markTestSkipped(
+        "chmod-based permission test is not supported on Windows",
+      );
+      return;
+    }
     final uid = Process.runSync("id", ["-u"]).stdout.toString().trim();
-    if (uid == "0") return;
+    if (uid == "0") {
+      markTestSkipped("permission checks do not apply when running as root");
+      return;
+    }
     final root = await Directory.systemTemp.createTemp("ciyue_scan_perm_");
     final locked = Directory("${root.path}/locked")..createSync();
     final child = Directory("${locked.path}/child")..createSync();
