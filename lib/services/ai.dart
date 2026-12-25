@@ -1193,8 +1193,14 @@ class ModelProviderManager {
       if (m["available"] == false) continue;
       final id = m["id"];
       if (id is! String || id.isEmpty || !seen.add(id)) continue;
-      final name = m["display_name"] ?? m["name"];
-      result.add(ModelInfo(id, name is String && name.isNotEmpty ? name : id));
+      final displayName = m["display_name"];
+      final name = m["name"];
+      final shownName = displayName is String && displayName.isNotEmpty
+          ? displayName
+          : name is String && name.isNotEmpty
+          ? name
+          : id;
+      result.add(ModelInfo(id, shownName));
     }
     result.sort((a, b) => a.originName.compareTo(b.originName));
     return result;
