@@ -9,6 +9,8 @@
 3. 点**翻译**。所有启用的源会被并行请求，结果按返回速度陆续填入卡片。桌面端可按 `Ctrl+Enter` 翻译。
 4. 每张卡片都有**朗读**和**复制**按钮。部分源（如 DeepL Free）还会返回备选译文，以 chip 形式显示在主结果下方，点一下即可复制。
 
+在 Android 上，**从图片识别文字**可对照片或截图做 OCR，并把识别出的文字填入输入框（追加或替换）。见[文字识别（OCR）](./ocr)。
+
 某个源失败只会影响它自己的卡片，不影响其他结果。
 
 ## 管理翻译源
@@ -46,7 +48,7 @@
 
 ## AI 服务商作为翻译源
 
-在**设置 → AI** 中配置过的每个 AI 服务商（OpenAI、Gemini、DeepSeek、Anthropic、OpenRouter、SiliconFlow、智谱、xAI、Ollama 等）也都是一个翻译源。判定「已配置」的标准是 AI 设置里填了模型和 API Key（Ollama 等本地服务不需要 Key）。你可以同时启用多个 AI 服务商，和机器翻译源放在一起对比效果。AI 的结果按 markdown 渲染，配合翻译设置里的富文本输出模式效果更好。
+在**设置 → AI** 中配置过的每个 AI 服务商（OpenAI、Gemini、DeepSeek、Anthropic、OpenRouter、AI/ML API、SiliconFlow、智谱、xAI、MartLLM、Ollama 等）也都是一个翻译源。判定「已配置」的标准是 AI 设置里填了模型和 API Key（Ollama 等本地服务不需要 Key）。你可以同时启用多个 AI 服务商，和机器翻译源放在一起对比效果。AI 的结果按 markdown 渲染，配合翻译设置里的富文本输出模式效果更好。
 
 ## 使用本地模型
 

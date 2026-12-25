@@ -11,6 +11,42 @@
 `dict-stardict.ifo`。
 :::
 
+## 导入其他格式
+
+除了下面详述的 MDict、StarDict 和 ZIM，词悦还能把若干常见词典格式转换成私有的 StarDict 快照后导入。在**管理词典**里点导入/导出箭头（空词典库时是列出支持格式的按钮）即可选择。一次只选一本词典；在 Android 上选 DictD 时要把 `.index` 和 `.dict` 一起选中，因为文档选择器可能只授予已选文件的访问权限。
+
+| 来源 | 选择什么 |
+| --- | --- |
+| Lingvo | Unicode 文本的 `.dsl` 或 `.dsl.dz`。常见样式、缩进、别名、可选拼写和交叉引用会转成 HTML。 |
+| XDXF | 带词条键、释义与引用的 `.xdxf` 或 `.xdxf.dz` |
+| DictD | `.index` 及配套的 UTF-8 `.dict` 或 `.dict.dz` |
+| Aard 2 | 单个 UTF-8 `.slob` 文件，纯文本或 HTML 词条，未压缩或使用 zlib、bzip2、LZMA2 |
+| Babylon 源文本 | Unicode 的 `.gls` 或 `.gls.dz`，词条之间以空行分隔 |
+| Yomitan | 含 `index.json` 及编号词条、汉字、元数据 bank 的 ZIP。读音可检索，词频与音高位置会显示在词条里。 |
+| wudict | 以 `# 标题` 开头、第二行为 `wudict: 1` 的 Markdown（`.md` 或 `.md.gz`） |
+
+导入后原文件保持不变，词悦另建一份私有 StarDict 快照。修改源文件后重新导入即可；内容完全相同的转换会复用已有文件。移除登记时快照一般留在磁盘上，但在不含完整功能的 Android 构建里移除会删除 StarDict 文件；重新导入源文件可以补回缺失文件。只导入可信词典，因为 HTML 词条可能含活动内容。转换在内存中进行，桌面端的 ZIP 文件按需打开；解码后的 bank 集合、其他输入文件和解压文本各自限制在 128 MiB。其他外部资源包、分卷 SLOB、旧字符集和自定义排版标签不会还原。
+
+### 导入细节
+
+Yomitan 的 bank 按编号顺序处理；Jitendex 的义项组逐个编号，词形不参与编号，例词关键词会高亮，本地查询链接会打开对应词头。转换器还能处理 DSL 子条目和从右向左的 GLS 目标。和 [SilverDict](https://github.com/AlanHuang99/SilverDict) 一样，DSL 的图片与录音可来自配套的 `name.dsl.files.zip`：桌面端把它放在 `name.dsl` 或 `name.dsl.dz` 旁边，Android 上则一起选中。词悦会把这个归档保留为私有资源 ZIP，不解压其中的成员。
+
+互操作性与测试用例的实现参考包括
+[JapanColorado/jidoujisho](https://github.com/JapanColorado/jidoujisho)、
+[Manabitan](https://github.com/ManabiIO/manabitan)、
+[OwOtan](https://github.com/AuroraWright/owotan) 和
+[initial-ddl/GoldenDict](https://github.com/initial-ddl/goldendict)。
+
+### Babylon 二进制词典（`.bgl`）
+
+编译好的 Babylon `.bgl` 词库在 Android 和桌面端都能导入：桌面端选择 `.bgl` 文件，Android 上导入它所在的文件夹。词悦会把词头、别名和 HTML 释义转换成一份本地 StarDict 副本。请保留原文件以便重新导入。转换过程既需要存放展开后词库的临时空间，也需要存放生成词典的空间。
+
+重新扫描文件夹或再次选择同一文件时，词悦会用源路径、修改时间、大小、SHA-256 摘要和转换器版本与私有元数据比对。源文件有变化时会先转换，再替换旧副本；输入无效则保留上一次成功的副本，词典的 ID 和分组归属不变。把文件移到新路径算一次新的导入；没有后台文件监听。
+
+支持 UTF-8、Windows-1250 至 1257、Windows-874、GBK 和 Shift JIS 编码。内嵌媒体、行内字符集切换以及 Babylon 特有的注释字段不会转换。上限为展开后 1 GiB、每个解析块 16 MiB、两百万条索引。同样只应导入可信来源。
+
+「管理存储」里可以看到「已转换的 Babylon 副本」和「未使用的 Babylon 副本」并清理后者。
+
 ## MDict
 
 一本 MDict 词典是一个 `.mdx` 文件加若干可选的资源文件：
