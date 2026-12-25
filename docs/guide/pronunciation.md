@@ -135,6 +135,7 @@ register them (the non-full build first copies the folder into private audio
 storage) — copying files into the audio folder alone does not register them. DAT files must
 contain the L9SA signature
 and an embedded Ogg Vorbis stream. The app indexes the filenames and decodes
-only the selected clip into WAV. Mono and stereo recordings up to 2 million
-frames per clip in archives under 2 GiB are supported. An unrelated DAT file
-will fail validation. Use trusted archives only.
+only the selected clip into WAV. Mono and stereo recordings at 8,000–192,000 Hz,
+up to 2 million frames per clip in archives under 2 GiB, are supported; other
+sample rates are rejected. An unrelated DAT file will fail validation. Use
+trusted archives only.
