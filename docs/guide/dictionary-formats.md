@@ -54,6 +54,10 @@ Implementation references for interoperability and test cases include
 [OwOtan](https://github.com/AuroraWright/owotan) and
 [initial-ddl/GoldenDict](https://github.com/initial-ddl/goldendict).
 
+For how these formats' cross-references and markup map onto Ciyue's link
+schemes — and which semantics are lost or degraded in the StarDict snapshot —
+see [Links and semantic loss in imported formats](../internals/dictionary-link-schemes#links-and-semantic-loss-in-imported-formats).
+
 ### Babylon binary glossaries (`.bgl`)
 
 Compiled Babylon `.bgl` dictionaries can be imported on Android and desktop. Select a `.bgl` file on desktop, or import its folder on Android. Ciyue converts headwords, aliases and HTML definitions into a local StarDict copy. Keep the original file for reimport. Conversion needs temporary space for the inflated glossary as well as space for the resulting dictionary.

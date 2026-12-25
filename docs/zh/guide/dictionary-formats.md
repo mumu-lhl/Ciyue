@@ -37,6 +37,9 @@ Yomitan 的 bank 按编号顺序处理；Jitendex 的义项组逐个编号，词
 [OwOtan](https://github.com/AuroraWright/owotan) 和
 [initial-ddl/GoldenDict](https://github.com/initial-ddl/goldendict)。
 
+这些格式的交叉引用与标记如何映射到词悦的链接 scheme、以及哪些语义在
+StarDict 快照里丢失或降级，见[导入格式的链接与语义降级](../internals/dictionary-link-schemes#导入格式的链接与语义降级)。
+
 ### Babylon 二进制词典（`.bgl`）
 
 编译好的 Babylon `.bgl` 词库在 Android 和桌面端都能导入：桌面端选择 `.bgl` 文件，Android 上导入它所在的文件夹。词悦会把词头、别名和 HTML 释义转换成一份本地 StarDict 副本。请保留原文件以便重新导入。转换过程既需要存放展开后词库的临时空间，也需要存放生成词典的空间。
