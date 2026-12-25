@@ -427,11 +427,18 @@ Future<void> _importExtraFormat(BuildContext context) async {
           ],
   );
   if (files.isEmpty || !context.mounted) return;
+  if (files.length > 2) {
+    await ToastService.show(
+      l10n.dictionaryImportSelectionLimit,
+      context,
+      type: ToastType.error,
+    );
+    return;
+  }
   showLoadingDialog(context, text: l10n.loading);
   late final String ifo;
   try {
     final support = (await getApplicationSupportDirectory()).path;
-    if (files.length > 2) throw const FormatException("Select one dictionary");
     if (Platform.isAndroid) {
       for (final file in files) {
         checkDictionarySize(await file.length());

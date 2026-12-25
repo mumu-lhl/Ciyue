@@ -110,4 +110,54 @@ void main() {
     final pack = LingvoPack.open(file.path);
     expect(await pack.read("hello"), isNull);
   });
+  String lsa(String filename, List<int> ogg) {
+    final file = File("${dir.path}/$filename");
+    file.writeAsBytesSync([
+      76,
+      0,
+      57,
+      0,
+      83,
+      0,
+      65,
+      0,
+      255,
+      ...le(1),
+      ...name("hello"),
+      255,
+      ...le(8000),
+      ...ogg,
+    ]);
+    return file.path;
+  }
+
+  test("comment count with the high bit set returns null", () async {
+    final path = lsa(
+      "comments.lsa",
+      File("test/fixtures/lingvo_bad_comments.ogg").readAsBytesSync(),
+    );
+    final pack = LingvoPack.open(path);
+    expect(await pack.read("hello"), isNull);
+  });
+  test("continued setup packet with unknown granule still decodes", () async {
+    final path = lsa(
+      "granule.lsa",
+      File("test/fixtures/lingvo_unknown_granule.ogg").readAsBytesSync(),
+    );
+    final pack = LingvoPack.open(path);
+    final bytes = await pack.read("hello");
+    expect(bytes, isNotNull);
+    expect(bytes!.length, 16044);
+    expect(String.fromCharCodes(bytes.take(4)), "RIFF");
+  });
+  test("empty sparse codebook does not crash the decoder", () async {
+    final path = lsa(
+      "codebook.lsa",
+      File("test/fixtures/lingvo_empty_codebook.ogg").readAsBytesSync(),
+    );
+    final pack = LingvoPack.open(path);
+    // An empty sparse scalar codebook must not fault the native decoder; the
+    // clip either decodes to silence or is rejected.
+    await expectLater(pack.read("hello"), completes);
+  });
 }

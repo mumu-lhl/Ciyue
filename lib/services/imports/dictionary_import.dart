@@ -158,7 +158,7 @@ String importDictionaryCopy(
     case ".xdxf":
       _xdxf(decodeDictionaryText(data), dict);
     case ".index":
-      final stem = p.withoutExtension(path);
+      final stem = p.join(p.dirname(path), p.basenameWithoutExtension(name));
       final side = paths.where((s) => s != path).toList();
       final file = side.isEmpty
           ? (selection == null && File("$stem.dict.dz").existsSync()

@@ -201,6 +201,11 @@ see: GO
     file("demo.dict.dz", gzip.encode(data));
     expect(await read([index], "one"), "یک");
   });
+  test("DictD gzip index keeps its stem and finds the companion", () async {
+    final data = utf8.encode("xxیک");
+    final index = file("gz.index.gz", gzip.encode(utf8.encode("one\tC\tE\n")));
+    expect(await read([index, file("gz.dict", data)], "one"), "یک");
+  });
   test("GLS preserves HTML, alternatives and duplicate senses", () async {
     final path = file(
       "demo.gls",

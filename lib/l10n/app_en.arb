@@ -1610,6 +1610,8 @@
   "@noMatchingItems": {},
   "dictionaryFile": "Dictionary File",
   "@dictionaryFile": {},
+  "dictionaryImportSelectionLimit": "Select one dictionary",
+  "@dictionaryImportSelectionLimit": {},
   "mddFile": "Pronunciation pack",
   "@mddFile": {},
   "browserExtensionInstallSteps": "Chrome / Edge / Brave installation steps:\n1. Open chrome://extensions/\n2. Enable \"Developer mode\" in the top right\n3. Click \"Load unpacked\"\n4. Select the browser_extension folder in Ciyue's directory",
