@@ -160,4 +160,31 @@ void main() {
     // clip either decodes to silence or is rejected.
     await expectLater(pack.read("hello"), completes);
   });
+  test("seek guard rejects a frame that fails to decode", () async {
+    final file = File("${dir.path}/seek_guard.lsa");
+    file.writeAsBytesSync([
+      76,
+      0,
+      57,
+      0,
+      83,
+      0,
+      65,
+      0,
+      255,
+      ...le(2),
+      ...name("hello"),
+      255,
+      ...le(8000),
+      ...name("x"),
+      0,
+      255,
+      ...le(78981),
+      255,
+      ...le(50),
+      ...File("test/fixtures/lingvo_seek_guard.ogg").readAsBytesSync(),
+    ]);
+    final pack = LingvoPack.open(file.path);
+    expect(await pack.read("x"), isNull);
+  });
 }
