@@ -148,22 +148,3 @@ Free code signing provided by [SignPath.io](https://signpath.io/), certificate b
 ## License
 
 [MIT](./LICENSE)
-
-### Babylon glossary import
-
-Select a .bgl file on desktop or import its folder on Android. Ciyue converts
-headwords, aliases and HTML definitions to a local StarDict copy. Keep the
-original file for reimport. Conversion needs temporary space for the inflated
-glossary and space for the resulting dictionary.
-
-Rescanning the folder or selecting the same file again checks the source
-path, modification time, size, SHA-256 digest and converter version against
-private metadata. A changed source is converted before replacing the old
-copy. Invalid input leaves the last successful copy in place. The dictionary
-keeps its ID and group assignments. A move to a new path is a separate import.
-No background file watcher runs.
-
-Supports UTF-8, Windows-1250 through 1257, Windows-874, GBK and Shift JIS.
-Embedded media, inline charset changes and Babylon-specific annotation fields
-are not converted. Limits are 1 GiB inflated, 16 MiB per parsed block and
-two million index entries.

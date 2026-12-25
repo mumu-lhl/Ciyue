@@ -153,6 +153,29 @@ headword itself**:
 So on the "special characters inside the identifier" axis, Ciyue ⊃
 GoldenDict-ng.
 
+## Links and semantic loss in imported formats
+
+The import formats — Babylon `.bgl`, Lingvo DSL, GLS, XDXF, DictD, SLOB, Yomitan and wudict — are converted into private StarDict snapshots: a headword → HTML fragment + optional `res.zip` container. Ciyue treats StarDict as a shell and defines link and rendering semantics in the host, so each format's authored link conventions are folded into the scheme set described above rather than preserved as format-specific protocols.
+
+**Link normalisation pipeline.** The converters emit `entry://` for the references they generate (DSL `<<word>>` / `[ref]`, XDXF `<kref>`, Yomitan `?query=` links), while `bword://` written in BGL/GLS/SLOB articles passes through unchanged. `normalizeDictionaryUrls` (`lib/models/dictionary_links.dart`) then rewrites both `bword://` and `sound://` — moving the payload into the path so the URL parser does not fold its case — and the injected `entry_link_script.dart` accepts `entry://`, `bword://`, `gdlookup://localhost/…` and `sound://`. Entry references resolve to `gdlookup://localhost/<percent-encoded word>` with `?gdanchor=` for anchors and lead to a lookup; `sound://` links normalise to `sound://localhost/<percent-encoded file>` and route to audio playback instead. Relative `<audio src="…">` becomes a `sound://` link via `rewriteMediaTags` (`lib/services/media_tags.dart`); sources that already carry a scheme are left alone. So `bword://` is an authored spelling difference, not a Babylon-only semantic that survives conversion.
+
+**What each format adds, and what survives the conversion:**
+
+| Format | Authored links / extra semantics | After conversion |
+| --- | --- | --- |
+| Babylon `.bgl` | `bword://`; superscript postfixes (`$1$`, homonym order); RTL articles; aliases; embedded media, inline charset changes and annotation fields | Links normalised; headwords, aliases, HTML and RTL kept; embedded media, inline charset changes and annotation fields dropped |
+| Lingvo DSL | `<<word>>`, `[ref]`, `@` subentries → `gdlookup`; `[s]` → `bres` / `gdau` in goldendict-ng (`[wav]` is not converted by Ciyue); `[b/i/c/m/s/ex/p/trn/t]`, `~` headword, `{{…}}`, `(…)` optional headword expansion, `name.dsl.files.zip` | References → `entry://`; `[s]` resources → `<img>` / `<audio src="res/…">` (with `name.dsl.files.zip` kept as `res.zip`), whereas `[wav]` tags are dropped and only their text remains; colours, indentation and card styling degrade to `span` / `div` classes |
+| GLS | `bword://`, `word#anchor` → `?gdanchor=`; `### Target language:` header, `\|`-separated headwords, RTL | Header parsed, RTL applied, headwords split; richer markup largely passed through or degraded |
+| XDXF | `<kref>` → entry, `<iref>`, `<rref>` resources; `<k>` / `<opt>` / `<ex>` / `<gr>` / `<tr>` / `<c>` schema | `<kref>` → `entry://`, `<rref>` images → `<img src="res/…">` (the image file itself is **not** copied into the snapshot), other elements mapped to `sd-*` HTML classes |
+| SLOB (Aard 2) | `w:` / `s:` prefixes and `#` anchors rewritten to `bword:` / `gdlookup` in goldendict-ng (`aard.cc`); content types, TOC, tags, resources | Only `text/plain`, `text/html` and `application/xhtml+xml` are read; `w:` / `s:` prefixes are **not** rewritten, so such links remain literal |
+| Yomitan | `?query=` local links → entry; term / kanji / freq / pitch / tag banks, sense groups, example keywords, readings | Sense groups numbered, keywords `<mark>`ed, xrefs coloured, readings indexed as extra headwords; freq / pitch / tags degrade to plain-text notes |
+| DictD | none (index + data), the simplest | Plain text escaped |
+| wudict | Markdown + `# title` / `wudict: 1`, minimal | Rendered as HTML |
+
+**Runtime-only schemes are never emitted.** goldendict-ng's loaders generate `gdau://`, `bres://`, `gdvideo://` and `gdprg://` at runtime (DSL `[s]` / `[wav]` → `bres` / `gdau`, BGL/GLS media → `bres`). Ciyue does not parse these: its converters emit StarDict-native relative resources (`res/…` plus `<audio>` / `<img>`), which the host resolves through its `res/` lookup and local HTTP server, as described in the `gdau://` section above.
+
+The practical consequence: a converted snapshot is readable by any StarDict reader, but its cross-references, audio and RTL behaviour depend on Ciyue's host layer, and a few format-specific semantics — DSL cards/colours, BGL embedded media, Yomitan interactive pitch/tags, SLOB `w:` / `s:` links — are lost or degraded. See [Importing other formats](../guide/dictionary-formats#importing-other-formats) for what to select for each source.
+
 ## Summary
 
 | Scheme | Authored? | Stable / portable? | GD-ng | Ciyue |
