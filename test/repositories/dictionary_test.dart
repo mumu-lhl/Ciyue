@@ -1,12 +1,18 @@
+import "dart:async";
 import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
 
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/database/app/app.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/repositories/dictionary.dart";
+import "package:drift/drift.dart" show Value;
 import "package:flutter/services.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart" hide expect, test;
+import "package:go_router/go_router.dart";
+import "package:material_ui/material_ui.dart";
 import "package:test/test.dart";
 
 void main() {
@@ -458,12 +464,128 @@ void main() {
       await root.delete(recursive: true);
     }
   });
+
+  testWidgets("failed MDD indexing rolls back rows and retry succeeds", (
+    tester,
+  ) async {
+    late BuildContext importContext;
+    final router = GoRouter(
+      initialLocation: "/",
+      routes: [
+        GoRoute(
+          path: "/",
+          builder: (_, _) => const Scaffold(body: SizedBox()),
+        ),
+        GoRoute(
+          path: "/import",
+          builder: (context, _) {
+            importContext = context;
+            return const Scaffold(body: SizedBox());
+          },
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(child: MaterialApp.router(routerConfig: router)),
+    );
+
+    const triggerName = "fail_mdd_resource_insert";
+    var existingId = -1;
+    late Directory directory;
+    late File mddFile;
+    late String existingPath;
+
+    try {
+      await tester.runAsync(() async {
+        directory = await Directory.systemTemp.createTemp(
+          "ciyue_mdd_rollback_",
+        );
+        mddFile = await _writeMdx(directory, [
+          ("\\ID1.spx", "one"),
+          ("\\ID2.spx", "two"),
+        ], fileName: "audio.mdd");
+        existingPath = "${directory.path}/existing.zip";
+        existingId = await mddAudioListDao.add(existingPath, "Existing");
+        await mddAudioResourceDao.add([
+          MddAudioResourceCompanion(
+            key: const Value("\\K.spx"),
+            blockOffset: const Value(0),
+            startOffset: const Value(0),
+            endOffset: const Value(1),
+            compressedSize: const Value(1),
+            mddAudioListId: Value(existingId),
+          ),
+        ]);
+        await mainDatabase.customStatement(
+          "CREATE TRIGGER $triggerName BEFORE INSERT ON mdd_audio_resource "
+          "BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+        );
+      });
+
+      unawaited(router.push("/import"));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await selectAudioMdd(importContext, [mddFile.path]);
+      });
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(() async {
+        expect(await mddAudioListDao.existMddAudio(mddFile.path), isFalse);
+        expect(await mddAudioListDao.existMddAudio(existingPath), isTrue);
+        expect(await mddAudioResourceDao.countByMddAudioID(existingId), 1);
+        final resources = await mainDatabase
+            .select(mainDatabase.mddAudioResource)
+            .get();
+        expect(
+          resources.where((row) => row.mddAudioListId != existingId),
+          isEmpty,
+        );
+        await mainDatabase.customStatement(
+          "DROP TRIGGER IF EXISTS $triggerName",
+        );
+      });
+
+      unawaited(router.push("/import"));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await selectAudioMdd(importContext, [mddFile.path]);
+      });
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(() async {
+        final rows = await mddAudioListDao.allOrdered();
+        final row = rows.firstWhere((row) => row.path == mddFile.path);
+        expect(await mddAudioResourceDao.countByMddAudioID(row.id), 2);
+      });
+    } finally {
+      await tester.runAsync(() async {
+        await mainDatabase.customStatement(
+          "DROP TRIGGER IF EXISTS $triggerName",
+        );
+        if (existingId > 0) {
+          await mddAudioResourceDao.remove(existingId);
+          await mddAudioListDao.remove(existingId);
+        }
+        final imported = (await mddAudioListDao.allOrdered())
+            .where((row) => row.path == mddFile.path)
+            .firstOrNull;
+        if (imported != null) {
+          await mddAudioResourceDao.remove(imported.id);
+          await mddAudioListDao.remove(imported.id);
+        }
+        if (await directory.exists()) {
+          await directory.delete(recursive: true);
+        }
+      });
+    }
+  });
 }
 
 Future<File> _writeMdx(
   Directory directory,
   List<(String, String)> entries, {
   bool sortKeys = true,
+  String fileName = "redirect.mdx",
 }) async {
   final orderedEntries = sortKeys
       ? ([...entries]..sort((a, b) => a.$1.compareTo(b.$1)))
@@ -515,7 +637,7 @@ Future<File> _writeMdx(
   _writeUint32BE(file, recordBlock.length - 8);
   file.add(recordBlock);
 
-  final result = File("${directory.path}/redirect.mdx");
+  final result = File("${directory.path}/$fileName");
   return result.writeAsBytes(file.toBytes());
 }
 
