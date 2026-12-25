@@ -1799,7 +1799,11 @@ Future<int> indexMddPack(
   });
 }
 
-Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
+Future<void> selectAudioMdd(
+  BuildContext context,
+  List<String> paths, {
+  bool dismissDialog = false,
+}) async {
   var added = 0;
   var duplicates = 0;
   var failed = 0;
@@ -1899,7 +1903,7 @@ Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
       }
     }
   } finally {
-    if (paths.isNotEmpty && context.mounted) {
+    if (dismissDialog && paths.isNotEmpty && context.mounted) {
       context.pop();
     }
   }
@@ -2001,7 +2005,11 @@ Future<void> selectMddOnDesktop(BuildContext context) async {
   }
 
   if (context.mounted) {
-    await selectAudioMdd(context, files.map((e) => e.path).toList());
+    await selectAudioMdd(
+      context,
+      files.map((e) => e.path).toList(),
+      dismissDialog: true,
+    );
   }
 }
 
