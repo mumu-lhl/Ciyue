@@ -373,7 +373,7 @@ class PlatformMethod {
             } else {
               final selectContext = navigatorKey.currentContext;
               if (selectContext != null && selectContext.mounted) {
-                await selectAudioMdd(selectContext, paths);
+                await selectAudioMdd(selectContext, paths, dismissDialog: true);
               }
             }
           } catch (e) {
