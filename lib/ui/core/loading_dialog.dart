@@ -17,7 +17,10 @@ void showLoadingDialog(BuildContext context, {String? text}) {
       barrierDismissible: false,
       context: context,
       builder: (BuildContext context) {
-        return alert;
+        // Keep the system Back key from dismissing the dialog while work is
+        // still running; closeLoadingDialog uses Navigator.pop, which ignores
+        // canPop.
+        return PopScope(canPop: false, child: alert);
       },
     ).whenComplete(() {
       _loadingDialogVisible = false;

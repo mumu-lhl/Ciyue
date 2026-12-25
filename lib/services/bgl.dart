@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:charset/charset.dart";
+import "package:ciyue/services/stardict_order.dart";
 import "package:crypto/crypto.dart";
 import "package:ciyue/services/babylon_storage.dart";
 
@@ -330,10 +331,8 @@ void _write(RandomAccessFile file, int end, String base, String title) {
     throw const FormatException("Missing Babylon entries");
   }
   index.sort((a, b) {
-    final order = _compareKeys(a.$1, b.$1, true);
-    if (order != 0) return order;
-    final exact = _compareKeys(a.$1, b.$1, false);
-    return exact == 0 ? a.$2.compareTo(b.$2) : exact;
+    final order = compareStarDictKeys(a.$1, b.$1);
+    return order == 0 ? a.$2.compareTo(b.$2) : order;
   });
   final idx = File("$base.idx");
   final out = idx.openSync(mode: FileMode.write);
@@ -354,14 +353,4 @@ void _write(RandomAccessFile file, int end, String base, String title) {
     "wordcount=${index.length}\nidxfilesize=${idx.lengthSync()}\n"
     "bookname=$name\nsametypesequence=h\n",
   );
-}
-
-// StarDict compares UTF-8 bytes with ASCII-only folding, then raw bytes.
-int _compareKeys(Uint8List a, Uint8List b, bool fold) {
-  int value(int c) => fold && c >= 65 && c <= 90 ? c + 32 : c;
-  for (var i = 0; i < a.length && i < b.length; i++) {
-    final delta = value(a[i]) - value(b[i]);
-    if (delta != 0) return delta;
-  }
-  return a.length - b.length;
 }

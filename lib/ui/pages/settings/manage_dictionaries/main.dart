@@ -1,5 +1,6 @@
 import "dart:async";
 import "dart:io";
+import "dart:isolate";
 
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
@@ -8,6 +9,7 @@ import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/repositories/dictionary.dart";
 import "package:ciyue/repositories/dictionary_files.dart";
 import "package:ciyue/repositories/hunspell.dart";
+import "package:ciyue/services/imports/dictionary_import.dart";
 import "package:ciyue/services/personal_dictionary_service.dart";
 import "package:ciyue/services/platform.dart";
 import "package:ciyue/services/toast.dart";
@@ -15,11 +17,13 @@ import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/loading_dialog.dart";
 import "package:ciyue/ui/pages/settings/personal_dictionary/personal_dictionary_io.dart";
 import "package:ciyue/utils.dart";
+import "package:file_selector/file_selector.dart" show openFiles, XTypeGroup;
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:go_router/go_router.dart";
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart";
+import "package:path_provider/path_provider.dart";
 import "package:url_launcher/url_launcher.dart";
 
 /// Shows the name dialog for a new personal dictionary, or for renaming
@@ -299,36 +303,51 @@ Future<void> importDictionariesFromFiles(BuildContext context) async {
       if (!context.mounted) return;
       showLoadingDialog(context, text: AppLocalizations.of(context)!.loading);
 
-      final paths = await findMdxFilesOnAndroid(path);
-      final ifoPaths = await findStardictFilesOnAndroid(path);
-      final zimPaths = await findZimFilesOnAndroid(path);
-      // The loading dialog above is closed by whichever add pipeline
-      // runs; when multiple formats were found, the dialog is shown again
-      // for the subsequent ones.
-      final mdxHandled =
-          paths.isNotEmpty || (ifoPaths.isEmpty && zimPaths.isEmpty);
-      if (mdxHandled && context.mounted) {
-        await selectMdx(context, paths, closeLoadingWhenEmpty: true);
-      }
-      if (ifoPaths.isNotEmpty && context.mounted) {
-        if (mdxHandled) {
-          showLoadingDialog(
-            context,
-            text: AppLocalizations.of(context)!.loading,
-          );
+      final List<String> paths;
+      final List<String> ifoPaths;
+      final List<String> zimPaths;
+      try {
+        paths = await findMdxFilesOnAndroid(path);
+        ifoPaths = await findStardictFilesOnAndroid(path);
+        zimPaths = await findZimFilesOnAndroid(path);
+      } catch (e, stack) {
+        talker.error("Failed to scan dictionaries directory", e, stack);
+        if (context.mounted) {
+          closeLoadingDialog(context);
         }
-        await selectStardict(context, ifoPaths, closeLoadingWhenEmpty: true);
+        return;
       }
-      if (zimPaths.isNotEmpty && context.mounted) {
-        if (mdxHandled || ifoPaths.isNotEmpty) {
-          showLoadingDialog(
-            context,
-            text: AppLocalizations.of(context)!.loading,
-          );
+      try {
+        // The loading dialog above is closed by whichever add pipeline
+        // runs; when multiple formats were found, the dialog is shown again
+        // for the subsequent ones.
+        final mdxHandled =
+            paths.isNotEmpty || (ifoPaths.isEmpty && zimPaths.isEmpty);
+        if (mdxHandled && context.mounted) {
+          await selectMdx(context, paths, closeLoadingWhenEmpty: true);
         }
-        await selectZim(context, zimPaths, closeLoadingWhenEmpty: true);
+        if (ifoPaths.isNotEmpty && context.mounted) {
+          if (mdxHandled) {
+            showLoadingDialog(
+              context,
+              text: AppLocalizations.of(context)!.loading,
+            );
+          }
+          await selectStardict(context, ifoPaths, closeLoadingWhenEmpty: true);
+        }
+        if (zimPaths.isNotEmpty && context.mounted) {
+          if (mdxHandled || ifoPaths.isNotEmpty) {
+            showLoadingDialog(
+              context,
+              text: AppLocalizations.of(context)!.loading,
+            );
+          }
+          await selectZim(context, zimPaths, closeLoadingWhenEmpty: true);
+        }
+        await addHunspellPairs(await findHunspellPairsOnAndroid(path));
+      } catch (e, stack) {
+        talker.error("Failed to import dictionaries directory", e, stack);
       }
-      await addHunspellPairs(await findHunspellPairsOnAndroid(path));
       return;
     }
 
@@ -391,6 +410,104 @@ void showRecommendedDialog(BuildContext context) {
       ],
     ),
   );
+}
+
+const _extraFormats =
+    "DSL · XDXF · DictD · SLOB · GLS · Yomitan ZIP · ZIM · wudict Markdown";
+
+Future<void> _importExtraFormat(BuildContext context) async {
+  final l10n = AppLocalizations.of(context)!;
+  final files = await openFiles(
+    // Android drops unknown extensions and can restrict the picker to ZIP alone.
+    // Validate the selected file names in importDictionaryCopy instead.
+    acceptedTypeGroups: Platform.isAndroid
+        ? const []
+        : const [
+            XTypeGroup(
+              label: _extraFormats,
+              extensions: [
+                "dsl",
+                "dz",
+                "xdxf",
+                "index",
+                "dict",
+                "slob",
+                "zim",
+                "md",
+                "gz",
+                "gls",
+                "zip",
+              ],
+            ),
+          ],
+  );
+  if (files.isEmpty || !context.mounted) return;
+  if (files.length > 2) {
+    await ToastService.show(
+      l10n.dictionaryImportSelectionLimit,
+      context,
+      type: ToastType.error,
+    );
+    return;
+  }
+  showLoadingDialog(context, text: l10n.loading);
+  late final String ifo;
+  try {
+    final support = (await getApplicationSupportDirectory()).path;
+    if (Platform.isAndroid) {
+      for (final file in files) {
+        checkDictionarySize(await file.length());
+      }
+    }
+    // Android document providers can return bytes without a readable path.
+    final selection = Platform.isAndroid
+        ? {for (final file in files) file.name: await file.readAsBytes()}
+        : null;
+    if (files.length == 1 && files.single.name.toLowerCase().endsWith(".zim")) {
+      final file = files.single;
+      final bytes = selection?[file.name];
+      final zim = bytes == null
+          ? file.path
+          : await Isolate.run(() => storePickedZim(bytes, support));
+      if (context.mounted) await selectZim(context, [zim]);
+      return;
+    }
+    final paths = selection?.keys.toList() ?? files.map((f) => f.path).toList();
+    ifo = await Isolate.run(
+      () => importDictionaryCopy(paths, support, selection: selection),
+    );
+  } catch (e, stack) {
+    talker.error("Dictionary conversion failed", e, stack);
+    if (!context.mounted) return;
+    closeLoadingDialog(context);
+    await ToastService.show(
+      e is FormatException
+          ? "${l10n.error}: ${e.message}"
+          : l10n.personalDictionaryOperationFailed,
+      context,
+      type: ToastType.error,
+    );
+    return;
+  }
+  if (context.mounted) {
+    try {
+      await selectStardict(context, [ifo]);
+    } catch (e, stack) {
+      talker.error("Dictionary registration failed", e, stack);
+    }
+  }
+}
+
+class _OtherFormatsButton extends StatelessWidget {
+  const _OtherFormatsButton();
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: "${AppLocalizations.of(context)!.import} · $_extraFormats",
+      icon: const Icon(Icons.import_export),
+      onPressed: () => _importExtraFormat(context),
+    );
+  }
 }
 
 class AddButton extends StatelessWidget {
@@ -2041,6 +2158,11 @@ class ManageDictionariesBody extends ConsumerWidget {
                               label: Text(l10n.add),
                             ),
                             OutlinedButton.icon(
+                              onPressed: () => _importExtraFormat(context),
+                              icon: const Icon(Icons.import_export),
+                              label: const Text(_extraFormats),
+                            ),
+                            OutlinedButton.icon(
                               onPressed: () => showRecommendedDialog(context),
                               icon: const Icon(
                                 Icons.explore_outlined,
@@ -2187,6 +2309,7 @@ class ManageDictionariesPageState extends State<ManageDictionariesPage> {
             onPressed: () => context.push("/full-text-index-overview"),
           ),
           const AddButton(),
+          const _OtherFormatsButton(),
           const NewPersonalDictionaryButton(),
         ],
       ),
