@@ -1785,6 +1785,20 @@ class _ImportFailures {
   }
 }
 
+/// Commit the list row and all resource batches together. A failed stream or
+/// insert must leave neither a duplicate path nor orphaned resources.
+Future<int> indexMddPack(
+  AppDatabase database,
+  String path,
+  String title,
+  Future<int> Function(int id) indexResources,
+) {
+  return database.transaction(() async {
+    final id = await database.mddAudioListDao.add(path, title);
+    return indexResources(id);
+  });
+}
+
 Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
   var added = 0;
   var duplicates = 0;
@@ -1821,83 +1835,63 @@ Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
       }
 
       final reader = DictReader(path);
-      int? mddAudioListId;
       try {
         await reader.initDict();
+        if (!context.mounted) break;
+        final headerTitle = reader.header["Title"] ?? "";
+        final title = headerTitle.isEmpty
+            ? setExtension(basename(path), "")
+            : headerTitle;
+        final indexed = await indexMddPack(mainDatabase, path, title, (
+          mddAudioListId,
+        ) async {
+          final resources = <MddAudioResourceCompanion>[];
+          var number = 0;
+          var loadingCount = 0;
+          var indexed = 0;
 
-        if (context.mounted) {
-          // An mdd usually stores an empty Title, and `??` would leave the card
-          // nameless because "" is not null.
-          final headerTitle = reader.header["Title"] ?? "";
-          final title = headerTitle.isEmpty
-              ? setExtension(basename(path), "")
-              : headerTitle;
-          mddAudioListId = await ProviderScope.containerOf(
-            context,
-            listen: false,
-          ).read(audioModelProvider).addMddAudio(path, title);
-        }
-
-        final resources = <MddAudioResourceCompanion>[];
-        var number = 0;
-        var loadingCount = 0;
-        var indexed = 0;
-
-        await for (final info in reader.readWithOffset()) {
-          if (number == Mdict.maxBatchSize) {
-            number = 0;
-            await mddAudioResourceDao.add(resources);
-            resources.clear();
-          }
-
-          if (loadingCount == Mdict.maxLoadingCount) {
-            final loadingContext = navigatorKey.currentContext;
-            if (loadingContext != null && loadingContext.mounted) {
-              LoadingDialogContentState.updateText?.call(
-                AppLocalizations.of(loadingContext)!
-                    .addingResource(info.keyText),
-              );
+          await for (final info in reader.readWithOffset()) {
+            if (number == Mdict.maxBatchSize) {
+              number = 0;
+              await mddAudioResourceDao.add(resources);
+              resources.clear();
             }
-            loadingCount = 0;
+
+            if (loadingCount == Mdict.maxLoadingCount) {
+              final loadingContext = navigatorKey.currentContext;
+              if (loadingContext != null && loadingContext.mounted) {
+                LoadingDialogContentState.updateText?.call(
+                  AppLocalizations.of(loadingContext)!
+                      .addingResource(info.keyText),
+                );
+              }
+              loadingCount = 0;
+            }
+
+            final data = MddAudioResourceCompanion(
+              key: Value(info.keyText),
+              blockOffset: Value(info.recordBlockOffset),
+              startOffset: Value(info.startOffset),
+              endOffset: Value(info.endOffset),
+              compressedSize: Value(info.compressedSize),
+              mddAudioListId: Value(mddAudioListId),
+            );
+            resources.add(data);
+
+            number++;
+            loadingCount++;
+            indexed++;
           }
 
-          final data = MddAudioResourceCompanion(
-            key: Value(info.keyText),
-            blockOffset: Value(info.recordBlockOffset),
-            startOffset: Value(info.startOffset),
-            endOffset: Value(info.endOffset),
-            compressedSize: Value(info.compressedSize),
-            mddAudioListId: Value(mddAudioListId!),
-          );
-          resources.add(data);
-
-          number++;
-          loadingCount++;
-          indexed++;
-        }
-
-        if (number > 0) {
-          await mddAudioResourceDao.add(resources);
-        }
+          if (number > 0) {
+            await mddAudioResourceDao.add(resources);
+          }
+          added++;
+          return indexed;
+        });
         added++;
         talker.info("Indexed audio pack $path: $indexed entries");
       } catch (e, stackTrace) {
-        if (mddAudioListId != null) {
-          try {
-            await mddAudioResourceDao.remove(mddAudioListId);
-            await mddAudioListDao.remove(mddAudioListId);
-          } catch (cleanupError, cleanupStackTrace) {
-            talker.error(
-              "Failed to clean up partial audio pack $path: $cleanupError",
-              cleanupError,
-              cleanupStackTrace,
-            );
-          }
-        }
-        // An unreadable file must not abort the remaining files or leave
-        // the caller without feedback; it is reported after the loop. The
-        // reason only reaches the log: a pack can be added and still end up
-        // with zero entries, and without this there is nothing to go on.
         talker.error("Failed to index audio pack $path: $e", e, stackTrace);
         failed++;
       } finally {
@@ -1910,10 +1904,7 @@ Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
     }
   }
 
-  // The counts are computed when the list row is inserted, which happens
-  // before a single resource has been indexed. Refresh them now, otherwise a
-  // pack that was indexed correctly still reads "0 pronunciations" until the
-  // next launch recomputes them.
+  // Refresh the model only after indexing has committed or rolled back.
   final modelContext = navigatorKey.currentContext;
   if (modelContext != null && modelContext.mounted) {
     await ProviderScope.containerOf(
