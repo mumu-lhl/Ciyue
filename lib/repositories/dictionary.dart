@@ -1806,9 +1806,9 @@ Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
             await ProviderScope.containerOf(context, listen: false)
                 .read(audioModelProvider)
                 .addMddAudio(path, setExtension(basename(path), ""));
+            added++;
+            talker.info("Added indexed audio pack $path");
           }
-          added++;
-          talker.info("Added indexed audio pack $path");
         } catch (e, stackTrace) {
           talker.error(
             "Failed to add indexed audio pack $path: $e",
@@ -1821,11 +1821,10 @@ Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
       }
 
       final reader = DictReader(path);
+      int? mddAudioListId;
       try {
         await reader.initDict();
-        added++;
 
-        int? mddAudioListId;
         if (context.mounted) {
           // An mdd usually stores an empty Title, and `??` would leave the card
           // nameless because "" is not null.
@@ -1880,8 +1879,21 @@ Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
         if (number > 0) {
           await mddAudioResourceDao.add(resources);
         }
+        added++;
         talker.info("Indexed audio pack $path: $indexed entries");
       } catch (e, stackTrace) {
+        if (mddAudioListId != null) {
+          try {
+            await mddAudioResourceDao.remove(mddAudioListId);
+            await mddAudioListDao.remove(mddAudioListId);
+          } catch (cleanupError, cleanupStackTrace) {
+            talker.error(
+              "Failed to clean up partial audio pack $path: $cleanupError",
+              cleanupError,
+              cleanupStackTrace,
+            );
+          }
+        }
         // An unreadable file must not abort the remaining files or leave
         // the caller without feedback; it is reported after the loop. The
         // reason only reaches the log: a pack can be added and still end up
