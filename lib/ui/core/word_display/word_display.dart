@@ -661,7 +661,11 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
               showBackButton: widget.showBackButton,
               bottomNavigationBar: widget.bottomNavigationBar,
               searchBarBuilder: widget.searchBarBuilder,
-              appBarActions: widget.appBarActions,
+              appBarActions: [
+                ...widget.appBarActions,
+                if (!widget.customEntryActions && !widget.inLookupPopup)
+                  _directionMenu(settings),
+              ],
               customEntryActions: widget.customEntryActions,
               showPagerCounter: widget.onlyDictId == null,
               inLookupPopup: widget.inLookupPopup,
@@ -784,6 +788,8 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
         // Reading mode supplies its own controls (dictionary picker, random
         // word); they go first so the shared ones keep their familiar order.
         ...widget.appBarActions,
+        if (!customActions && !widget.inLookupPopup)
+          _directionMenu(settings),
         // The embedded home pane keeps its group switcher in the word tab
         // bar, so drawing another one here would duplicate it. A standalone
         // word page has no tab bar and needs its own switcher.
@@ -976,3 +982,17 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
     return buildWebView(_word, id, false);
   }
 }
+
+Widget _directionMenu(Settings settings) => PopupMenuButton<EntryDirection>(
+  tooltip: "Auto / RTL / LTR",
+  icon: const Icon(Icons.format_textdirection_r_to_l, size: 20),
+  initialValue: settings.entryDirection,
+  onSelected: settings.setEntryDirection,
+  itemBuilder: (_) => [
+    for (final mode in EntryDirection.values)
+      PopupMenuItem(
+        value: mode,
+        child: Text(mode == EntryDirection.auto ? "Auto" : mode.name.toUpperCase()),
+      ),
+  ],
+);

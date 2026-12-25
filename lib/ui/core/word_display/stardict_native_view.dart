@@ -2,6 +2,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:ciyue/models/dictionary_lookup.dart";
+import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/repositories/stardict.dart";
 import "package:ciyue/services/stardict_html.dart";
 import "package:ciyue/ui/core/word_display/webview_helpers.dart";
@@ -162,6 +163,13 @@ class _EntryBlockState extends State<_EntryBlock> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) => _buildEntry(context),
+    );
+  }
+
+  Widget _buildEntry(BuildContext context) {
     final renderer = _Renderer(
       context: context,
       resourceDirectory: widget.resourceDirectory,
@@ -248,9 +256,65 @@ class _Renderer {
   BoxConstraints get _imageConstraints =>
       BoxConstraints(maxHeight: 260 * scale, maxWidth: 320 * scale);
 
-  Widget paragraph(String text) => SelectableText(text, style: _body);
+  Widget paragraph(String text) => _text(text, _body);
 
-  Widget phonetic(String text) => SelectableText(text, style: _variant);
+  Widget _text(String text, TextStyle style) {
+    final lines = text.split(RegExp(r"\r\n?|\n|\u2029"));
+    Widget line(String value) => SizedBox(
+      width: double.infinity,
+      child: SelectableText(
+        value,
+        style: style,
+        textDirection: entryTextDirection(value, settings.entryDirection),
+      ),
+    );
+    if (lines.length == 1) return line(text);
+    return Column(mainAxisSize: MainAxisSize.min, children: lines.map(line).toList());
+  }
+
+  Widget _rich(List<InlineSpan> spans) {
+    final lines = <List<InlineSpan>>[[]];
+    void append(InlineSpan span, TextStyle? inherited) {
+      if (span is! TextSpan) {
+        lines.last.add(span);
+        return;
+      }
+      final style = inherited?.merge(span.style) ?? span.style;
+      final parts = span.text?.split(RegExp(r"\r\n?|\n|\u2029"));
+      if (parts != null) {
+        for (var i = 0; i < parts.length; i++) {
+          if (i != 0) lines.add([]);
+          lines.last.add(TextSpan(text: parts[i], style: style));
+        }
+      }
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        append(child, style);
+      }
+    }
+
+    for (final span in spans) {
+      append(span, null);
+    }
+    if (lines.length == 1) return _richLine(spans);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: lines.map(_richLine).toList(),
+    );
+  }
+
+  Widget _richLine(List<InlineSpan> spans) {
+    final span = TextSpan(children: spans);
+    return SizedBox(
+      width: double.infinity,
+      child: SelectableText.rich(
+        span,
+        style: _body,
+        textDirection: entryTextDirection(span.toPlainText(), settings.entryDirection),
+      ),
+    );
+  }
+
+  Widget phonetic(String text) => _text(text, _variant);
 
   // --- XDXF ---------------------------------------------------------------
 
@@ -265,7 +329,7 @@ class _Renderer {
     var spans = <InlineSpan>[];
     void flush() {
       if (spans.isEmpty) return;
-      widgets.add(SelectableText.rich(TextSpan(children: spans), style: _body));
+      widgets.add(_rich(spans));
       spans = <InlineSpan>[];
     }
 
@@ -275,7 +339,7 @@ class _Renderer {
           case "k":
             flush();
             widgets.add(
-              SelectableText(node.innerText.trim(), style: _headword),
+              _text(node.innerText.trim(), _headword),
             );
             continue;
           case "def":
@@ -307,10 +371,7 @@ class _Renderer {
           left: BorderSide(color: _theme.colorScheme.primary, width: 2),
         ),
       ),
-      child: SelectableText.rich(
-        TextSpan(children: _xdxfSpans(node.children, _body)),
-        style: _body,
-      ),
+      child: _rich(_xdxfSpans(node.children, _body)),
     );
   }
 
@@ -484,10 +545,7 @@ class _Renderer {
     } on XmlException {
       return paragraph(markup);
     }
-    return SelectableText.rich(
-      TextSpan(children: _pangoSpans(document.rootElement.children, _body)),
-      style: _body,
-    );
+    return _rich(_pangoSpans(document.rootElement.children, _body));
   }
 
   List<InlineSpan> _pangoSpans(List<XmlNode> nodes, TextStyle base) {
@@ -553,4 +611,20 @@ class _Renderer {
       _ => null,
     };
   }
+}
+
+final _letter = RegExp(r"\p{L}", unicode: true);
+final _rtlLetter = RegExp(
+  r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]",
+  unicode: true,
+);
+
+/// Ignore leading punctuation, vowel marks and both Latin and Arabic digits.
+TextDirection entryTextDirection(String text, EntryDirection mode) {
+  if (mode == EntryDirection.rtl) return TextDirection.rtl;
+  if (mode == EntryDirection.ltr) return TextDirection.ltr;
+  final first = _letter.firstMatch(text)?.group(0);
+  return first != null && _rtlLetter.hasMatch(first)
+      ? TextDirection.rtl
+      : TextDirection.ltr;
 }
