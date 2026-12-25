@@ -131,16 +131,16 @@ URL 的 **host 会被解析器强制转小写**，而 **path 不会**。`gdlooku
 
 导入格式——Babylon `.bgl`、Lingvo DSL、GLS、XDXF、DictD、SLOB、Yomitan 与 wudict——会被转换成私有的 StarDict 快照：即「词头 → HTML 片段 + 可选 `res.zip` 资源包」。词悦把 StarDict 只当容器，链接与渲染语义由宿主定义，因此各格式自己书写的链接约定都被收拢到上面那套 scheme 里，而不是作为各格式独有协议保留下来。
 
-**链接归一化链路。** 转换器对自身生成的引用输出 `entry://`（DSL 的 `<<word>>` / `[ref]`、XDXF 的 `<kref>`、Yomitan 的 `?query=` 链接），而 BGL/GLS/SLOB 词条里写下的 `bword://` 原样透传。随后 `normalizeDictionaryUrls`（`lib/models/dictionary_links.dart`）把 `bword://` 与 `sound://` 一起改写——把载荷移进路径，避免 URL 解析器把大小写折叠；注入的 `entry_link_script.dart` 则统一接受 `entry://`、`bword://`、`gdlookup://localhost/…` 与 `sound://`，解析为 `gdlookup://localhost/<百分号编码词头>`，锚点走 `?gdanchor=`。相对的 `<audio src="…">` 由 `rewriteMediaTags`（`lib/services/media_tags.dart`）转成 `sound://` 链接；本身就带 scheme 的 src 则原样放过。因此 `bword://` 只是作者的拼写差异，并不是转换后仍保留的 Babylon 独有语义。
+**链接归一化链路。** 转换器对自身生成的引用输出 `entry://`（DSL 的 `<<word>>` / `[ref]`、XDXF 的 `<kref>`、Yomitan 的 `?query=` 链接），而 BGL/GLS/SLOB 词条里写下的 `bword://` 原样透传。随后 `normalizeDictionaryUrls`（`lib/models/dictionary_links.dart`）把 `bword://` 与 `sound://` 一起改写——把载荷移进路径，避免 URL 解析器把大小写折叠；注入的 `entry_link_script.dart` 接受 `entry://`、`bword://`、`gdlookup://localhost/…` 与 `sound://`：词条引用解析为 `gdlookup://localhost/<百分号编码词头>`（锚点走 `?gdanchor=`）并触发查词，而 `sound://` 归一化到 `sound://localhost/<百分号编码文件名>`，走音频播放而非查词。相对的 `<audio src="…">` 由 `rewriteMediaTags`（`lib/services/media_tags.dart`）转成 `sound://` 链接；本身就带 scheme 的 src 则原样放过。因此 `bword://` 只是作者的拼写差异，并不是转换后仍保留的 Babylon 独有语义。
 
 **各格式额外带来了什么，转换后又剩下什么：**
 
 | 格式 | 作者层的链接 / 额外语义 | 转换后的去向 |
 | --- | --- | --- |
 | Babylon `.bgl` | `bword://`；上标 postfix（`$1$`，同形异义序号）；RTL 词条；别名；内嵌媒体、行内字符集切换、annotation 字段 | 链接归一；保留词头、别名、HTML 与 RTL；内嵌媒体、行内字符集切换与 annotation 字段丢弃 |
-| Lingvo DSL | `<<word>>`、`[ref]`、`@` 子条目 → `gdlookup`；`[s]` / `[wav]` → `bres` / `gdau`；`[b/i/c/m/s/ex/p/trn/t]`、`~` 主词头、`{{…}}`、`(…)` 可选词素展开、`name.dsl.files.zip` | 引用 → `entry://`；资源 → `res/` + `<audio>`；颜色、缩进、卡片样式降级为 `span` / `div` 的 class |
+| Lingvo DSL | `<<word>>`、`[ref]`、`@` 子条目 → `gdlookup`；`[s]` → `bres` / `gdau`（goldendict-ng 的映射，词悦不转换 `[wav]`）；`[b/i/c/m/s/ex/p/trn/t]`、`~` 主词头、`{{…}}`、`(…)` 可选词素展开、`name.dsl.files.zip` | 引用 → `entry://`；`[s]` 资源 → `<img>` / `<audio src="res/…">`（`name.dsl.files.zip` 保留为 `res.zip`），而 `[wav]` 标签会被丢弃、仅留文本；颜色、缩进、卡片样式降级为 `span` / `div` 的 class |
 | GLS | `bword://`、`word#anchor` → `?gdanchor=`；`### Target language:` 头、`\|` 分隔多词头、RTL | 解析头信息、应用 RTL、拆分词头；较丰富的标记大多原样透传或降级 |
-| XDXF | `<kref>` → 查词、`<iref>`、`<rref>` 资源；`<k>` / `<opt>` / `<ex>` / `<gr>` / `<tr>` / `<c>` schema | `<kref>` → `entry://`，`<rref>` 图片 → `res/`，其余元素映射为带 `sd-*` class 的 HTML |
+| XDXF | `<kref>` → 查词、`<iref>`、`<rref>` 资源；`<k>` / `<opt>` / `<ex>` / `<gr>` / `<tr>` / `<c>` schema | `<kref>` → `entry://`，`<rref>` 图片 → `<img src="res/…">`（图片文件本身**不会**复制进快照），其余元素映射为带 `sd-*` class 的 HTML |
 | SLOB（Aard 2） | `w:` / `s:` 前缀与 `#` 锚点在 goldendict-ng（`aard.cc`）里改写为 `bword:` / `gdlookup`；content type、TOC、标签、资源 | 只读取 `text/plain`、`text/html`、`application/xhtml+xml`；**不**改写 `w:` / `s:` 前缀，这类链接会原样保留 |
 | Yomitan | `?query=` 本地链接 → 查词；term / kanji / freq / pitch / tag bank、义项组、例词关键词、读音 | 义项组编号、例词关键词 `<mark>`、xref 着色、读音作为额外检索词头；freq / pitch / tag 降为纯文本附注 |
 | DictD | 无（index + data），最简单 | 纯文本转义 |
