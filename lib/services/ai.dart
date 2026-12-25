@@ -1289,6 +1289,10 @@ class AiImageGenerator {
     final headers = <String, String>{
       "Content-Type": "application/json",
       if (apiKey.trim().isNotEmpty) "Authorization": "Bearer ${apiKey.trim()}",
+      // MartLLM reads the same attribution headers as OpenRouter.
+      if (provider == "martllm")
+        "HTTP-Referer": "https://github.com/mumu-lhl/Ciyue",
+      if (provider == "martllm") "X-Title": "Ciyue",
     };
     final body = <String, dynamic>{
       "model": model,

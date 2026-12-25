@@ -198,6 +198,11 @@ void main() {
     final request = adapter.requests.single;
     expect(request.uri.path, "/v1/images/generations");
     expect(request.headers["Authorization"], "Bearer test-key");
+    expect(
+      request.headers["HTTP-Referer"],
+      "https://github.com/mumu-lhl/Ciyue",
+    );
+    expect(request.headers["X-Title"], "Ciyue");
     final body = request.data as Map;
     expect(body["model"], "google/nano-banana-2-1");
     expect(body["response_format"], "b64_json");
