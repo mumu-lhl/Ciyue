@@ -1890,7 +1890,6 @@ Future<void> selectAudioMdd(
           if (number > 0) {
             await mddAudioResourceDao.add(resources);
           }
-          added++;
           return indexed;
         });
         added++;
