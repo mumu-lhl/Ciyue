@@ -191,10 +191,11 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
     // Android's file picker rewrites extensions from the provider MIME type,
     // which loses `.onnx`/`.yml`, so there we only take ZIP archives; folders
     // and ZIPs cover every package the picker can hand back intact.
+    final l10n = AppLocalizations.of(context)!;
     final androidZipOnly = Platform.isAndroid;
     final typeGroups = [
       XTypeGroup(
-        label: "OCR model",
+        label: l10n.screenOcrModels,
         extensions: androidZipOnly
             ? const ["zip"]
             : const ["onnx", "yml", "yaml", "zip"],
@@ -219,13 +220,12 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
     }
     if (xFiles.isEmpty || !mounted) return;
 
-    var defaultName = "OCR model";
+    var defaultName = l10n.screenOcrModels;
     if (xFiles.length == 1) {
       final name = p.basenameWithoutExtension(xFiles.single.name);
       if (name.isNotEmpty) defaultName = name;
     }
 
-    final l10n = AppLocalizations.of(context)!;
     final staged = <File>[];
     Directory? staging;
     try {

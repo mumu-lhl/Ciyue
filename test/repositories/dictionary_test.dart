@@ -1,12 +1,18 @@
+import "dart:async";
 import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
 
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/database/app/app.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
 import "package:ciyue/repositories/dictionary.dart";
+import "package:drift/drift.dart" show Value;
 import "package:flutter/services.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart" hide expect, test;
+import "package:go_router/go_router.dart";
+import "package:material_ui/material_ui.dart";
 import "package:test/test.dart";
 
 void main() {
@@ -439,12 +445,209 @@ void main() {
     expect(entries, hasLength(1));
     expect(entries.single.headword, "book");
   }, timeout: const Timeout(Duration(seconds: 15)));
+
+  test("findAllFileByExtension ignores an unreadable directory", () async {
+    if (Platform.isWindows) {
+      markTestSkipped(
+        "chmod-based permission test is not supported on Windows",
+      );
+      return;
+    }
+    final uid = Process.runSync("id", ["-u"]).stdout.toString().trim();
+    if (uid == "0") {
+      markTestSkipped("permission checks do not apply when running as root");
+      return;
+    }
+    final root = await Directory.systemTemp.createTemp("ciyue_scan_perm_");
+    final locked = Directory("${root.path}/locked")..createSync();
+    final child = Directory("${locked.path}/child")..createSync();
+    File("${child.path}/a.mdx").writeAsStringSync("x");
+    Process.runSync("chmod", ["000", locked.path]);
+    try {
+      final output = <String>[];
+      await findAllFileByExtension(child, output, "mdx");
+      expect(output, isEmpty);
+    } finally {
+      Process.runSync("chmod", ["700", locked.path]);
+      await root.delete(recursive: true);
+    }
+  });
+
+  testWidgets("failed MDD indexing rolls back and respects dialog ownership", (
+    tester,
+  ) async {
+    late BuildContext importContext;
+    final router = GoRouter(
+      initialLocation: "/",
+      routes: [
+        GoRoute(
+          path: "/",
+          builder: (_, _) => const Scaffold(body: Text("root")),
+        ),
+        GoRoute(
+          path: "/import",
+          builder: (context, _) {
+            importContext = context;
+            return const Scaffold(body: Text("import page"));
+          },
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(child: MaterialApp.router(routerConfig: router)),
+    );
+    unawaited(router.push("/import"));
+    await tester.pumpAndSettle();
+    expect(find.text("import page"), findsOneWidget);
+
+    const triggerName = "fail_mdd_resource_insert";
+    var existingId = -1;
+    late Directory directory;
+    late File mddFile;
+    late String existingPath;
+
+    Future<void> createFailingTrigger() => mainDatabase.customStatement(
+      "CREATE TRIGGER $triggerName BEFORE INSERT ON mdd_audio_resource "
+      "BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+    );
+
+    Future<void> dropTrigger() =>
+        mainDatabase.customStatement("DROP TRIGGER IF EXISTS $triggerName");
+
+    Future<void> openLoadingDialog() async {
+      unawaited(
+        showDialog<void>(
+          context: importContext,
+          barrierDismissible: false,
+          builder: (_) => const AlertDialog(content: Text("loading")),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(AlertDialog), findsOneWidget);
+    }
+
+    try {
+      await tester.runAsync(() async {
+        directory = await Directory.systemTemp.createTemp(
+          "ciyue_mdd_rollback_",
+        );
+        mddFile = await _writeMdx(directory, [
+          ("\\ID1.spx", "one"),
+          ("\\ID2.spx", "two"),
+        ], fileName: "audio.mdd");
+        existingPath = "${directory.path}/existing.zip";
+        existingId = await mddAudioListDao.add(existingPath, "Existing");
+        await mddAudioResourceDao.add([
+          MddAudioResourceCompanion(
+            key: const Value("\\K.spx"),
+            blockOffset: const Value(0),
+            startOffset: const Value(0),
+            endOffset: const Value(1),
+            compressedSize: const Value(1),
+            mddAudioListId: Value(existingId),
+          ),
+        ]);
+        await createFailingTrigger();
+      });
+
+      // Default dismissDialog: false — a failure rolls back and keeps the page.
+      await tester.runAsync(() async {
+        await selectAudioMdd(importContext, [mddFile.path]);
+      });
+      await tester.pumpAndSettle();
+      expect(find.text("import page"), findsOneWidget);
+
+      await tester.runAsync(() async {
+        expect(await mddAudioListDao.existMddAudio(mddFile.path), isFalse);
+        expect(await mddAudioListDao.existMddAudio(existingPath), isTrue);
+        expect(await mddAudioResourceDao.countByMddAudioID(existingId), 1);
+        final resources = await mainDatabase
+            .select(mainDatabase.mddAudioResource)
+            .get();
+        expect(
+          resources.where((row) => row.mddAudioListId != existingId),
+          isEmpty,
+        );
+        await dropTrigger();
+      });
+
+      // Retry on the same page without pushing another route.
+      await tester.runAsync(() async {
+        await selectAudioMdd(importContext, [mddFile.path]);
+      });
+      await tester.pumpAndSettle();
+      expect(find.text("import page"), findsOneWidget);
+
+      await tester.runAsync(() async {
+        final rows = await mddAudioListDao.allOrdered();
+        final row = rows.firstWhere((row) => row.path == mddFile.path);
+        expect(await mddAudioResourceDao.countByMddAudioID(row.id), 2);
+        await mddAudioResourceDao.remove(row.id);
+        await mddAudioListDao.remove(row.id);
+        await createFailingTrigger();
+      });
+
+      // dismissDialog: true — failure closes only the dialog, not the page.
+      await openLoadingDialog();
+      await tester.runAsync(() async {
+        await selectAudioMdd(importContext, [
+          mddFile.path,
+        ], dismissDialog: true);
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text("import page"), findsOneWidget);
+
+      await tester.runAsync(() async {
+        expect(await mddAudioListDao.existMddAudio(mddFile.path), isFalse);
+        await dropTrigger();
+      });
+
+      // dismissDialog: true — success also closes only the dialog.
+      await openLoadingDialog();
+      await tester.runAsync(() async {
+        await selectAudioMdd(importContext, [
+          mddFile.path,
+        ], dismissDialog: true);
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text("import page"), findsOneWidget);
+
+      await tester.runAsync(() async {
+        final rows = await mddAudioListDao.allOrdered();
+        final row = rows.firstWhere((row) => row.path == mddFile.path);
+        expect(await mddAudioResourceDao.countByMddAudioID(row.id), 2);
+      });
+    } finally {
+      await tester.runAsync(() async {
+        await mainDatabase.customStatement(
+          "DROP TRIGGER IF EXISTS $triggerName",
+        );
+        if (existingId > 0) {
+          await mddAudioResourceDao.remove(existingId);
+          await mddAudioListDao.remove(existingId);
+        }
+        final imported = (await mddAudioListDao.allOrdered())
+            .where((row) => row.path == mddFile.path)
+            .firstOrNull;
+        if (imported != null) {
+          await mddAudioResourceDao.remove(imported.id);
+          await mddAudioListDao.remove(imported.id);
+        }
+        if (await directory.exists()) {
+          await directory.delete(recursive: true);
+        }
+      });
+    }
+  });
 }
 
 Future<File> _writeMdx(
   Directory directory,
   List<(String, String)> entries, {
   bool sortKeys = true,
+  String fileName = "redirect.mdx",
 }) async {
   final orderedEntries = sortKeys
       ? ([...entries]..sort((a, b) => a.$1.compareTo(b.$1)))
@@ -496,7 +699,7 @@ Future<File> _writeMdx(
   _writeUint32BE(file, recordBlock.length - 8);
   file.add(recordBlock);
 
-  final result = File("${directory.path}/redirect.mdx");
+  final result = File("${directory.path}/$fileName");
   return result.writeAsBytes(file.toBytes());
 }
 

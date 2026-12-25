@@ -252,35 +252,55 @@ class PlatformMethod {
             call.arguments as String,
           );
 
-          final mdxFiles = await findMdxFilesOnAndroid(null);
-          final ifoFiles = await findStardictFilesOnAndroid(null);
-          final zimFiles = await findZimFilesOnAndroid(null);
-          final mdxHandled =
-              mdxFiles.isNotEmpty || (ifoFiles.isEmpty && zimFiles.isEmpty);
-          if (mdxHandled) {
-            await selectMdx(
-              navigatorKey.currentContext!,
-              mdxFiles,
-              closeLoadingWhenEmpty: true,
-            );
+          final List<String> mdxFiles;
+          final List<String> ifoFiles;
+          final List<String> zimFiles;
+          try {
+            mdxFiles = await findMdxFilesOnAndroid(null);
+            ifoFiles = await findStardictFilesOnAndroid(null);
+            zimFiles = await findZimFilesOnAndroid(null);
+          } catch (e, stack) {
+            talker.error("Failed to scan dictionaries directory", e, stack);
+            final context = navigatorKey.currentContext;
+            if (context != null && context.mounted) {
+              closeLoadingDialog(context);
+            }
+            break;
           }
-          if (ifoFiles.isNotEmpty) {
-            showLoadingDialog(navigatorKey.currentContext!);
-            await selectStardict(
-              navigatorKey.currentContext!,
-              ifoFiles,
-              closeLoadingWhenEmpty: true,
-            );
+          try {
+            final mdxHandled =
+                mdxFiles.isNotEmpty || (ifoFiles.isEmpty && zimFiles.isEmpty);
+            if (mdxHandled) {
+              await selectMdx(
+                navigatorKey.currentContext!,
+                mdxFiles,
+                closeLoadingWhenEmpty: true,
+              );
+            }
+            if (ifoFiles.isNotEmpty) {
+              if (mdxHandled) {
+                showLoadingDialog(navigatorKey.currentContext!);
+              }
+              await selectStardict(
+                navigatorKey.currentContext!,
+                ifoFiles,
+                closeLoadingWhenEmpty: true,
+              );
+            }
+            if (zimFiles.isNotEmpty) {
+              if (mdxHandled || ifoFiles.isNotEmpty) {
+                showLoadingDialog(navigatorKey.currentContext!);
+              }
+              await selectZim(
+                navigatorKey.currentContext!,
+                zimFiles,
+                closeLoadingWhenEmpty: true,
+              );
+            }
+            await addHunspellPairs(await findHunspellPairsOnAndroid(null));
+          } catch (e, stack) {
+            talker.error("Failed to import dictionaries directory", e, stack);
           }
-          if (zimFiles.isNotEmpty) {
-            showLoadingDialog(navigatorKey.currentContext!);
-            await selectZim(
-              navigatorKey.currentContext!,
-              zimFiles,
-              closeLoadingWhenEmpty: true,
-            );
-          }
-          await addHunspellPairs(await findHunspellPairsOnAndroid(null));
 
           break;
 
@@ -353,7 +373,7 @@ class PlatformMethod {
             } else {
               final selectContext = navigatorKey.currentContext;
               if (selectContext != null && selectContext.mounted) {
-                await selectAudioMdd(selectContext, paths);
+                await selectAudioMdd(selectContext, paths, dismissDialog: true);
               }
             }
           } catch (e) {
@@ -537,37 +557,53 @@ class PlatformMethod {
       // copied in by that import stay registered. Startup never reads
       // this pref, so the URI is only ever misread by this manual rescan.
       showLoadingDialog(navigatorKey.currentContext!);
-      final paths = await findMdxFilesOnAndroid(directory);
-      final ifoPaths = await findStardictFilesOnAndroid(directory);
-      final zimPaths = await findZimFilesOnAndroid(directory);
-      final mdxHandled =
-          paths.isNotEmpty || (ifoPaths.isEmpty && zimPaths.isEmpty);
-      if (mdxHandled) {
-        await selectMdx(
-          navigatorKey.currentContext!,
-          paths,
-          closeLoadingWhenEmpty: true,
-        );
+      final List<String> paths;
+      final List<String> ifoPaths;
+      final List<String> zimPaths;
+      try {
+        paths = await findMdxFilesOnAndroid(directory);
+        ifoPaths = await findStardictFilesOnAndroid(directory);
+        zimPaths = await findZimFilesOnAndroid(directory);
+      } catch (e, stack) {
+        talker.error("Failed to scan dictionaries directory", e, stack);
+        final context = navigatorKey.currentContext;
+        if (context != null && context.mounted) {
+          closeLoadingDialog(context);
+        }
+        return;
       }
-      if (ifoPaths.isNotEmpty) {
+      try {
+        final mdxHandled =
+            paths.isNotEmpty || (ifoPaths.isEmpty && zimPaths.isEmpty);
         if (mdxHandled) {
-          showLoadingDialog(navigatorKey.currentContext!);
+          await selectMdx(
+            navigatorKey.currentContext!,
+            paths,
+            closeLoadingWhenEmpty: true,
+          );
         }
-        await selectStardict(
-          navigatorKey.currentContext!,
-          ifoPaths,
-          closeLoadingWhenEmpty: true,
-        );
-      }
-      if (zimPaths.isNotEmpty) {
-        if (mdxHandled || ifoPaths.isNotEmpty) {
-          showLoadingDialog(navigatorKey.currentContext!);
+        if (ifoPaths.isNotEmpty) {
+          if (mdxHandled) {
+            showLoadingDialog(navigatorKey.currentContext!);
+          }
+          await selectStardict(
+            navigatorKey.currentContext!,
+            ifoPaths,
+            closeLoadingWhenEmpty: true,
+          );
         }
-        await selectZim(
-          navigatorKey.currentContext!,
-          zimPaths,
-          closeLoadingWhenEmpty: true,
-        );
+        if (zimPaths.isNotEmpty) {
+          if (mdxHandled || ifoPaths.isNotEmpty) {
+            showLoadingDialog(navigatorKey.currentContext!);
+          }
+          await selectZim(
+            navigatorKey.currentContext!,
+            zimPaths,
+            closeLoadingWhenEmpty: true,
+          );
+        }
+      } catch (e, stack) {
+        talker.error("Failed to rescan dictionaries", e, stack);
       }
     }
   }

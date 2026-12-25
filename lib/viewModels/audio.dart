@@ -1,5 +1,6 @@
 import "dart:async";
 import "dart:io";
+import "dart:isolate";
 import "dart:typed_data";
 
 import "package:audioplayers/audioplayers.dart";
@@ -12,6 +13,7 @@ import "package:ciyue/services/mdd_reader_pool.dart";
 import "package:ciyue/services/online_pronunciation.dart";
 import "package:ciyue/services/windows_pronunciation.dart";
 import "package:ciyue/services/zip_archive_reader.dart";
+import "package:lingvo_audio/lingvo_audio.dart";
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart";
 import "package:path_provider/path_provider.dart";
@@ -90,6 +92,19 @@ Future<ZipAudioHit?> readZipAudioEntry(String path, String word) async {
   return null;
 }
 
+final _lingvoReaders = <String, (DateTime, int, LingvoPack)>{};
+
+Future<LingvoPack> lingvoReaderFor(String path) async {
+  final stat = await File(path).stat();
+  final cached = _lingvoReaders[path];
+  if (cached != null && cached.$1 == stat.modified && cached.$2 == stat.size) {
+    return cached.$3;
+  }
+  final pack = await Isolate.run(() => LingvoPack.open(path));
+  _lingvoReaders[path] = (stat.modified, stat.size, pack);
+  return pack;
+}
+
 void closeZipAudioReader(String path) {
   _zipAudioReaders.remove(path)?.close();
 }
@@ -104,6 +119,12 @@ Future<({Uint8List data, String key})?> findPackAudio(
   if (mode == PronunciationMode.ttsOnly) return null;
   for (final pack in packs) {
     try {
+      if (isLingvoPack(pack.path)) {
+        final packReader = await lingvoReaderFor(pack.path);
+        final data = await packReader.read(word);
+        if (data != null) return (data: data, key: "$word.wav");
+        continue;
+      }
       if (isZipAudioPack(pack.path)) {
         final hit = await readZipAudioEntry(pack.path, word);
         if (hit != null) return hit;
@@ -180,7 +201,7 @@ class AudioModel extends ChangeNotifier {
       // own index, and the settings card shows nothing rather than a
       // misleading "0 pronunciations".
       for (final pack in mddAudioList)
-        if (!isZipAudioPack(pack.path))
+        if (!isZipAudioPack(pack.path) && !isLingvoPack(pack.path))
           pack.id: await mddAudioResourceDao.countByMddAudioID(pack.id),
     };
     mddAudioListState++;
@@ -557,6 +578,7 @@ class AudioModel extends ChangeNotifier {
 
   Future<void> removeMddAudio(int id) async {
     final mddAudio = mddAudioList.firstWhere((element) => element.id == id);
+    _lingvoReaders.remove(mddAudio.path);
     closeZipAudioReader(mddAudio.path);
     await closeMddReader(mddAudio.path);
 

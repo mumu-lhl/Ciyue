@@ -62,8 +62,8 @@
     "exportDirectory": "Cartella de esportatzione",
     "title": "Tìtulu",
     "totalNumberOfEntries": "Nùmeru totale de intradas",
-    "sponsor": "Patrotzinadore",
-    "more": "De prus",
+    "sponsor": "Patrotzina",
+    "more": "Àteru",
     "autoRemoveSearchWord": "Iscantzella in automàticu sa paràula de chirca",
     "secureScreen": "Blocu de sas ischermadas",
     "searchBarLocation": "Positzione de s'istanga de chirca",
@@ -85,11 +85,11 @@
     "aiProvider": "Frunidore de IA",
     "aiModel": "Modellu de IA",
     "apiKey": "Crae API",
-    "aiExplainWord": "IA isprica paràula",
+    "aiExplainWord": "Ispiegatzione de sa paràula cun s'IA",
     "outputType": "Tipu de essida",
     "richOutput": "Essida rica",
     "simpleOutput": "Essida simpre",
-    "enterTextToTranslate": "Inserta testu de tradùere",
+    "enterTextToTranslate": "Inserta testu de bortare",
     "translate": "Borta",
     "sourceLanguage": "Limba de orìgine",
     "targetLanguage": "Limba de destinatzione",
@@ -107,10 +107,10 @@
     },
     "update": "Atualiza",
     "noUpdateAvailable": "Peruna atualizatzione a disponimentu",
-    "updateCheckFailed": "Faddina in sa verìfica de s'atualizatzione",
+    "updateCheckFailed": "No at fatu a chircare atualizatziones",
     "includePrerelease": "Inclui versiones preliminares",
     "checkingForUpdates": "Chirchende atualizatziones...",
-    "aiExplainWordPrompt": "Indicatzione de ispricatzione de paràula",
+    "aiExplainWordPrompt": "Indicatzione de ispiegatzione de paràula",
     "customExplainPromptHelper": "Podes impreare $word, $sourceLanguage e $targetLanguage in s'indicatzione.",
     "aiTranslatePrompt": "Indicatzione de tradutzione de IA",
     "customTranslatePromptHelper": "Podes impreare $sourceLanguage, $targetLanguage e $text in s'indicatzione.",
@@ -124,7 +124,7 @@
     "apiUrl": "URL de s'API",
     "floatingWindow": "Ventana flutuante",
     "loading": "Carrighende...",
-    "addingWord": "Annanghende paràula: {word}",
+    "addingWord": "Annanghende sa paràula: {word}",
     "@addingWord": {
         "placeholders": {
             "word": {
@@ -133,7 +133,7 @@
         }
     },
     "copyingFiles": "Copiende archìvios...",
-    "addingResource": "Annanghende risorsa: {resource}",
+    "addingResource": "Annanghende sa resursa: {resource}",
     "@addingResource": {
         "placeholders": {
             "resource": {
@@ -147,9 +147,9 @@
     "backup": "Còpia de seguresa",
     "about": "Informatziones",
     "advance": "Avantzadu",
-    "changelog": "Registru de sas mudàntzias",
-    "editAIExplanation": "Modìfica s'ispricatzione de s'IA",
-    "enterAIExplanation": "Inserta s'ispricatzione de s'IA",
+    "changelog": "Registru de sas modìficas",
+    "editAIExplanation": "Modìfica s'ispiegatzione de s'IA",
+    "enterAIExplanation": "Inserta s'ispiegatzione de s'IA",
     "save": "Sarva",
     "dictionarySwitchStyle": "Istile de càmbiu de ditzionàriu",
     "expansion": "Espansione",
@@ -184,7 +184,7 @@
     "writingCheckPromptHelper": "Podes impreare $text e $targetLanguage in s'indicatzione.",
     "logs": "Registros",
     "translationProvider": "Frunidore de tradutzione",
-    "searchLanguage": "Limba de chirca",
+    "searchLanguage": "Chirca una limba",
     "writingCheckHistory": "Cronologia de verìfica de iscritura",
     "nSelected": "{count} seberados",
     "@nSelected": {
@@ -203,13 +203,13 @@
     "sponsorSupportTip": "S'agiudu tuo at a permìtere a su progetu de sighire a s'isvilupare ❤",
     "sponsorCodes": "Còdighes de patrotzìniu",
     "wechat": "WeChat",
-    "pressAgainToExit": "Preme torra pro essire",
+    "pressAgainToExit": "Incarca torra in segus pro essire",
     "autoFocusSearch": "Ativatzione automàtica de s'istanga de chirca",
     "wordbookStats": "Istatìsticas de su libru de paràulas",
     "month": "Mese",
     "totalWordsInWordbook": "Paràulas totales in su libru de paràulas",
-    "launchAtStartup": "Avia a s'aviu",
-    "openRecordStats": "Aberi sas istatìsticas de registratzione",
+    "launchAtStartup": "Avia a s'aviu de su sistema",
+    "openRecordStats": "Istatìsticas de sas paràulas abertas",
     "flashcards": "Cartas mnemònicas",
     "flashcardsTodaysReview": "Ripassu de oe",
     "flashcardsOverviewStats": "{due} pendentes · {newCards} noas · {done} fatas",
@@ -230,11 +230,11 @@
     "flashcardsUnableToLoad": "No at fatu a carrigare sas cartas mnemònicas",
     "flashcardsRatingSaved": "Valutatzione sarvada",
     "flashcardsUndo": "Annulla",
-    "flashcardsRatingAgain": "Un'àtera borta",
+    "flashcardsRatingAgain": "Torra",
     "flashcardsRatingHard": "Difìtzile",
-    "flashcardsRatingGood": "Bene",
+    "flashcardsRatingGood": "Bonu",
     "flashcardsRatingEasy": "Fàtzile",
-    "flashcardsDaysShort": "{days} dies",
+    "flashcardsDaysShort": "{days} d",
     "@flashcardsDaysShort": {
         "placeholders": {
             "days": {
@@ -242,7 +242,7 @@
             }
         }
     },
-    "flashcardsHoursShort": "{hours} oras",
+    "flashcardsHoursShort": "{hours} o",
     "@flashcardsHoursShort": {
         "placeholders": {
             "hours": {
@@ -308,15 +308,15 @@
     "closeTab": "Serra s'ischeda",
     "cloudSync": "Sincronizatzione in sa nue",
     "cloudSyncConfirmButton": "Cunfirma e sincroniza",
-    "cloudSyncConflicts": "Cunflitos agatados: {count}. Sa sincronizatzione at a cunservare sas mudàntzias e no at a aplicare datos finas a cando sos cunflitos non sunt risoltos.",
+    "cloudSyncConflicts": "Cunflitos agatados: {count}. Sa sincronizatzione at a cunservare sas modìficas e no at a aplicare datos finas a cando sos cunflitos non sunt risoltos.",
     "cloudSyncCredentialsPair": "Inserta siat unu nùmene de utente siat una crae de intrada, o lassa ambos bòidos.",
-    "cloudSyncDescription": "Anteprima e fusione de su libru de paràulas e de sos progressos de ripassu, e sèbera sos ditzionàrios de sincronizare intre dispositivos.",
+    "cloudSyncDescription": "Bide in anteprima e auni su libru de paràulas e sos progressos de ripassu, e sèbera sos ditzionàrios de sincronizare intre dispositivos.",
     "cloudSyncDictionaries": "Ditzionàrios",
     "cloudSyncDictionaryDetails": "{files} archìvios · {size}",
     "cloudSyncDictionaryDownload": "In sa nue · iscàrriga",
     "cloudSyncDictionaryEmpty": "Perunu ditzionàriu est disponìbile pro sa sincronizatzione.",
     "cloudSyncDictionaryHint": "Sèbera cales ditzionàrios carrigare o iscarrigare. Sos ditzionàrios non seberados no ant a èssere trasferidos.",
-    "cloudSyncDictionarySynced": "Giai in ambos sos lados",
+    "cloudSyncDictionarySynced": "Giai in ambas alas",
     "cloudSyncDictionaryUpload": "In custu dispositivu · càrriga",
     "cloudSyncDisconnect": "Disconnete",
     "cloudSyncDisconnected": "Sincronizatzione in sa nue disconnessa.",
@@ -327,10 +327,10 @@
     "cloudSyncNow": "Sincroniza como",
     "cloudSyncPassword": "Crae de intrada (optzionale)",
     "cloudSyncPasswordHint": "Lassa bòidu pro mantènnere sa crae de intrada sarvada.",
-    "cloudSyncPreviewButton": "Anteprima de sas mudàntzias",
+    "cloudSyncPreviewButton": "Anteprima de sas modìficas",
     "cloudSyncPreviewHeading": "Anteprima de sincronizatzione",
     "cloudSyncPreviewIntro": "Controlla su cuntenutu in antis de sincronizare in {folder}.",
-    "cloudSyncProviderS3": "Memòria cumpatìbile S3",
+    "cloudSyncProviderS3": "Memòria cumpatìbile cun S3",
     "cloudSyncProviderSftp": "SFTP",
     "cloudSyncProviderType": "Frunidore de memòria",
     "cloudSyncProviderWebDav": "WebDAV",
@@ -349,7 +349,7 @@
     "cloudSyncSftpCredentialsHint": "Inserta una crae de intrada, importa una crae privada o faghe ambas cosas. S'imprenta digitale de sa crae de s'istrangiadore est netzessària.",
     "cloudSyncSftpFingerprint": "Imprenta digitale SHA-256 de sa crae SSH de s'istrangiadore",
     "cloudSyncSftpFingerprintHint": "Netzessària pro sa verìfica SSH segura. Piga s'imprenta SHA256 dae s'amministradore de su serbidore; incolla su balore SHA256:...",
-    "cloudSyncSftpKeyPassphrase": "Frase de sa crae privada (optzionale)",
+    "cloudSyncSftpKeyPassphrase": "Frase segreta de sa crae privada (optzionale)",
     "cloudSyncSftpPassword": "Crae de intrada SFTP (optzionale)",
     "cloudSyncSftpPrivateKey": "Importa sa crae privada SSH",
     "cloudSyncSftpPrivateKeySelected": "Crae privada seberada: {name}",
@@ -358,7 +358,7 @@
     "cloudSyncSftpUrl": "URL de su serbidore SFTP",
     "cloudSyncSftpUsername": "Nùmene de utente SFTP",
     "cloudSyncSyncComplete": "Sincronizatzione cumpletada.",
-    "cloudSyncSyncFailed": "No est istadu possìbile cumpletare sa sincronizatzione in sa nue. Verìfica s'URL de su serbidore e sas credentziales.",
+    "cloudSyncSyncFailed": "No at fatu a cumpletare sa sincronizatzione in sa nue. Verìfica s'URL de su serbidore e sas credentziales.",
     "cloudSyncUsername": "Nùmene de utente (optzionale)",
     "cloudSyncWebDavUrl": "URL de su serbidore WebDAV",
     "configureInAiSettings": "Su modellu e sa crae API sunt impostados in sas Impostatziones de IA",
@@ -379,9 +379,9 @@
     "dictionaryDarkReaderTitle": "Dark Reader pro sas pàginas de su ditzionàriu",
     "dynamicColor": "Colore dinàmicu Material",
     "dynamicColorDescription": "Imprea s'ischema de colores dinàmicu de su sistema",
-    "editScenario": "Modìfica iscenàriu",
+    "editScenario": "Modìfica s'iscenàriu",
     "enableWordFormLookup": "Abìlita sa chirca de formas de paràulas",
-    "enableWordFormLookupDescription": "Disabilitadu in modu predefinidu. Imprea Hunspell pro agatare formas de paràulas.",
+    "enableWordFormLookupDescription": "Disabilitada in manera predefinida. Imprea Hunspell pro agatare formas de paràulas.",
     "exitApp": "Essi dae s'aplicatzione",
     "exitScenario": "Essi dae s'iscenàriu",
     "extractVocabulary": "Estrae vocabulàriu",
@@ -416,7 +416,7 @@
     "presetScenarios": "Iscenàrios predefinidos",
     "previousWord": "Paràula pretzedente",
     "pureBlackDarkMode": "Modalidade iscura niedda pura (AMOLED)",
-    "pureBlackDarkModeDescription": "Imprea superfìtzies nieddas beras in su tema iscuru",
+    "pureBlackDarkModeDescription": "Imprea superfìtzies nieddas puras in su tema iscuru",
     "question": "Pregunta",
     "questionTypeChoice": "Issèberu mùltiplu",
     "questionTypeCloze": "Cumpleta su bòidu",
@@ -439,12 +439,12 @@
     "scenarioPromptHelper": "Modellu pro iscenàrios de rolu. Variàbiles: $scenarioTitle, $scenarioDescription",
     "scenarioPromptTitle": "Indicatzione de s'iscenàriu",
     "scenarioRestaurant": "Ristorante",
-    "scenarioShopping": "Ispesa",
+    "scenarioShopping": "Còmporas",
     "scenarioTitle": "Tìtulu",
     "scenarioTravel": "Biàgiu",
     "score": "Puntègiu",
     "searchModels": "Chirca modellos",
-    "selectModel": "Sèbera modellu",
+    "selectModel": "Sèbera unu modellu",
     "showWindow": "Ammustra sa ventana",
     "sourcesNotConfigured": "Brincadas (no impostadas): {names}",
     "spellingSuggestions": "Sugerimentos de ortografia",
@@ -467,7 +467,7 @@
     "updateChannelPreview": "Beta / Alpha",
     "updateChannelStable": "Istàbile",
     "vocabularyDifficulty": "Dificultade de su vocabulàriu",
-    "vocabularyExtractCount": "Vocabulàriu pro estratzione",
+    "vocabularyExtractCount": "Paràulas pro cada estratzione",
     "vocabularyPromptHelper": "Indicatzione pro estràere vocabulàriu dae sa tzarrada. Variàbiles: $count, $difficulty, $text",
     "vocabularyPromptTitle": "Indicatzione de estratzione de vocabulàriu",
     "wordQuiz": "Quiz de paràulas",
@@ -480,7 +480,7 @@
             }
         }
     },
-    "fullTextSearchHint": "Chirca paràulas intro de sas definitziones",
+    "fullTextSearchHint": "Chirca paràulas in intro de sas definitziones",
     "buildFullTextIndex": "Crea s'ìnditze",
     "buildingFullTextIndex": "Creende s'ìnditze…",
     "fullTextIndexFailed": "No at fatu a creare s'ìnditze",
@@ -537,10 +537,10 @@
     "eInkModeDescription": "Disativa sas animatziones e ammustra s'intrada un'ischermu a sa borta",
     "previousScreen": "Ischermu pretzedente",
     "nextScreen": "Ischermu imbeniente",
-    "aiExplainStructuredPrompt": "Indicatzione de ispricatzione de paràula (istruturada)",
+    "aiExplainStructuredPrompt": "Indicatzione de ispiegatzione de paràula (istruturada)",
     "customExplainStructuredPromptHelper": "Podes impreare $word, $sourceLanguage e $targetLanguage in s'indicatzione. Sa risposta depet èssere un'ogetu JSON ebbia; s'aplicatzione l'ammustrat in manera nativa.",
-    "aiStructuredExplanation": "Ispricatzione istruturada",
-    "aiStructuredExplanationDescription": "S'IA rispondet cun datos istruturados chi s'aplicatzione ammustrat in manera nativa, in logu de testu Markdown. Imprea un'indicatzione sua.",
+    "aiStructuredExplanation": "Ispiegatzione istruturada",
+    "aiStructuredExplanationDescription": "S'IA rispondet cun datos istruturados chi s'aplicatzione ammustrat in manera nativa, in logu de testu Markdown. Impreat un'indicatzione sua.",
     "aiExplanationMeanings": "Significados",
     "aiExplanationExamples": "Esèmpios",
     "aiExplanationSynonyms": "Sinònimos",
@@ -701,7 +701,7 @@
     "promptIsDefault": "Predefinida",
     "resetAllPrompts": "Riprìstina totu sas indicatziones",
     "resetAllPromptsConfirmation": "Cheres ripristinare su testu predefinidu de totu sas indicatziones?",
-    "insertVariableHint": "Toca una variàbile pro l'insertare in sa positzione de su puntadore:",
+    "insertVariableHint": "Toca una variàbile pro l'insertare in sa positzione de su cursore:",
     "viewDefaultPrompt": "Ammustra s'indicatzione predefinida",
     "promptsGroupWord": "Paràula e tradutzione",
     "promptsGroupLearning": "Imparu",
@@ -748,8 +748,9 @@
     "refresh": "Annoa",
     "noMatchingItems": "Perunu elementu currispondente",
     "dictionaryFile": "Archìviu de ditzionàriu",
+    "dictionaryImportSelectionLimit": "Sèbera unu ditzionàriu",
     "mddFile": "Archìviu MDD",
-    "browserExtensionInstallSteps": "Passos pro s'installatzione in Chrome / Edge / Brave:\n1. Aberi chrome://extensions/\n2. Abìlita \"Modalidade pro isvilupadores\" in artu a dereta\n3. Incarca \"Càrriga un'estensione chene pachete\"\n4. Sèbera sa cartella browser_extension intro de sa cartella de Ciyue",
+    "browserExtensionInstallSteps": "Passos pro s'installatzione in Chrome / Edge / Brave:\n1. Aberi chrome://extensions/\n2. Abìlita \"Modalidade pro isvilupadores\" in artu a dereta\n3. Incarca \"Càrriga un'estensione chene pachete\"\n4. Sèbera sa cartella browser_extension in intro de sa cartella de Ciyue",
     "extensionDirectoryPath": "Cartella de s'estensione: {path}",
     "@extensionDirectoryPath": {
         "placeholders": {
@@ -806,9 +807,9 @@
     "gestureActionOff": "Disativadu",
     "gestureActionDictionaryTabs": "Càmbia ischeda de ditzionàriu",
     "gestureActionWordTabs": "Càmbia ischeda de paràula",
-    "aiExplainWordManual": "Pedi s'ispricatzione de s'IA a manu",
-    "aiExplainWordManualDescription": "Imbia sa rechesta isceti cando tocas su butone in sa pàgina de s'IA. Sas ispricatziones giai sarvadas in sa memòria temporànea benint ammustradas su matessi.",
-    "requestAIExplanation": "Pedi s'ispricatzione de s'IA",
+    "aiExplainWordManual": "Pedi s'ispiegatzione de s'IA a manu",
+    "aiExplainWordManualDescription": "Imbia sa rechesta petzi cando tocas su butone in sa pàgina de s'IA. Sas ispiegatziones giai sarvadas in sa memòria temporànea benint ammustradas su matessi.",
+    "requestAIExplanation": "Pedi s'ispiegatzione de s'IA",
     "aiSourceLanguageMode": "Limba de orìgine pro s'IA",
     "aiSourceLanguageFixed": "Limba fissa",
     "aiSourceLanguageFromGroup": "Dae su grupu de ditzionàrios",
@@ -818,7 +819,7 @@
     "mobileToolbarPresetBottomSingle": "Istanga in bassu, una riga",
     "mobileToolbarPresetBottomDouble": "Istanga in bassu, duas rigas",
     "mobileToolbarPresetEInkPaging": "Istanga in bassu, pàgina pro pàgina",
-    "cloudSyncPersonalDictionariesNotSynced": "Sos ditzionàrios personales non sunt sincronizados e abarrant isceti in custu dispositivu.",
+    "cloudSyncPersonalDictionariesNotSynced": "Sos ditzionàrios personales non sunt sincronizados e abarrant petzi in custu dispositivu.",
     "hunspellInCurrentGroup": "Imprea in su grupu de ditzionàrios atuale",
     "hunspellAvailableToAllGroups": "Disponìbile pro totu sos grupos",
     "hunspellGloballyDisabled": "Disabilitadu pro totu sos grupos",
@@ -847,7 +848,7 @@
     "storageDownloadsAgain": "Si torrat a iscarrigare cando b'at bisòngiu",
     "storageFileManager": "Gestore de archìvios",
     "storageClearConfirmTitle": "Cheres isboidare sa memòria temporànea?",
-    "storageClearConfirmMessage": "Cheres iscantzellare {size} de datos de sa memòria temporànea? Ant a èssere creados o iscarrigados torra cando b'at a èssere bisòngiu.",
+    "storageClearConfirmMessage": "Cheres iscantzellare {size} de datos de sa memòria temporànea? Ant a èssere creados o iscarrigados torra cando b'at a àere bisòngiu.",
     "@storageClearConfirmMessage": {
         "placeholders": {
             "size": {
@@ -939,7 +940,7 @@
     "personalDictionaryExported": "Archìviu DSL esportadu",
     "personalDictionaryExportEmpty": "Custu ditzionàriu non tenet intradas, duncas s'archìviu esportadu at a èssere bòidu.",
     "personalDictionaryLoadFailed": "No at fatu a carrigare sas intradas",
-    "personalDictionaryDiscardChanges": "Cheres iscartare sas mudàntzias non sarvadas?",
+    "personalDictionaryDiscardChanges": "Cheres iscartare sas modìficas non sarvadas?",
     "personalDictionaryDiscard": "Iscarta",
     "personalDictionaryNameAlreadyExists": "Esistit giai unu ditzionàriu personale cun custu nùmene",
     "personalDictionaryNameTooLong": "Su nùmene de su ditzionàriu podet tènnere a su màssimu {max} caràteres",
@@ -1005,7 +1006,7 @@
     "lookupPopupTranslateRetry": "Torra a proare",
     "lookupPopupNoTextSelected": "Perunu testu seberadu",
     "lookupPopupNoTranslationSource": "Non b'at peruna fonte de tradutzione impostada. Aberi s'ischeda Borta in sa ventana printzipale pro nde impostare una.",
-    "storeTitle": "Butega de sas risorsas",
+    "storeTitle": "Butega de sas resursas",
     "storeSettings": "Impostatziones de sa butega",
     "storeSearchHint": "Chirca ditzionàrios, Hunspell o pachetes de pronùntzia",
     "storeAllLanguages": "Totu sas limbas",
@@ -1021,7 +1022,7 @@
             }
         }
     },
-    "storeEmpty": "Peruna risorsa currispondente agatada.",
+    "storeEmpty": "Peruna resursa currispondente agatada.",
     "storeAuthor": "De {author}",
     "@storeAuthor": {
         "placeholders": {
@@ -1092,5 +1093,173 @@
             }
         }
     },
-    "storeEntryDescription": "Iscàrriga e manìgia ditzionàrios autorizados, Hunspell e pachetes de pronùntzia"
+    "storeEntryDescription": "Iscàrriga e manìgia ditzionàrios autorizados, Hunspell e pachetes de pronùntzia",
+    "dictionaryDnsOff": "DNS disativadu · Filtru locale ebbia",
+    "dictionaryDoh": "DNS pro mèdiu de HTTPS",
+    "dictionaryFilterNotice": "Sas resursas torradas a indiritzare a àteras orìgines sunt blocadas.",
+    "dictionaryUdp": "DNS simpre (UDP non tzifradu)",
+    "updateLocalAds": "Atualiza sa lista locale",
+    "listUpdated": "Lista locale atualizada",
+    "listUpdateError": "Atualizatzione fallida. Règulas pretzedentes mantentas.",
+    "searchModeFuzzy": "Aprossimativa",
+    "dnsUnavailable": "DNS non disponìbile · filtru locale ebbia",
+    "blockedRequests": "Rechestas blocadas",
+    "unfilteredBrowser": "Aberi in su navigadore chene filtru",
+    "searchModeWildcard": "Caràteres jolly (* ?)",
+    "lookupOnline": "Ditzionàrios in lìnia",
+    "tapToLookup": "Toca sas paràulas de sas definitziones pro las chircare",
+    "groupNameInAppBar": "Nùmene de su grupu in sos ischermos istrintos",
+    "groupNameInAppBarDescription": "Ammustra su nùmene de su grupu de ditzionàrios atuale a costàgiu de s'icona de s'istanga laterale",
+    "showActionButtonLabels": "Ammustra sas etichetas de sos butones de atzione",
+    "windowsPersianVoiceMissing": "No est istada agatada peruna boghe persiana. Installa una boghe persiana de Windows o imprea sas Impostatziones àudio pro iscarrigare eSpeak NG.",
+    "storageBabylonCopies": "Còpias de Babylon cunvertidas",
+    "storageUnusedBabylonCopies": "Còpias de Babylon no impreadas",
+    "storageClearIncomplete": "No at fatu a iscantzellare totu sos archìvios seberados.",
+    "storageOcrModels": "Modellos OCR",
+    "readingMode": "Letura",
+    "randomWord": "Paràula a casu",
+    "chooseDictionary": "Sèbera unu ditzionàriu",
+    "searchInThisDictionary": "Chirca in custu ditzionàriu",
+    "jumpToEntry": "Bae a su nùmeru de intrada",
+    "entryNumberLabel": "Intrada {index}",
+    "@entryNumberLabel": {
+        "placeholders": {
+            "index": {
+                "type": "int"
+            }
+        }
+    },
+    "noMatchingEntry": "Peruna intrada currispondente, mancu cun sas variantes ortogràficas",
+    "noPrefixMatch": "Perunu lemma incumintzat cun custu testu — incarca Imbiu pro chircare sas variantes ortogràficas",
+    "chooseEntryToRead": "Sèbera un'intrada de lèghere",
+    "originalSpelling": "Comente est iscritu",
+    "readFromHere": "Leghe dae inoghe",
+    "openInLookupPage": "Aberi in sa chirca",
+    "skipAliasEntries": "Brinca sas intradas àlias",
+    "skipAliasEntriesDescription": "In sa modalidade de letura, brinca sas intradas chi tenent comente cuntenutu printzipale petzi unu rimandu a un'àteru lemma. Pro sos ditzionàrios chi in s'ìnditze incluint siat sos caràteres tzinesos siat sas intradas de sa pronùntzia issoro, abilitende custa optzione s'esperièntzia megiorat meda.",
+    "showReadFromHereButton": "Ammustra \"Leghe dae inoghe\" in sas intradas",
+    "vocabularyDifficultyUncommonAcademicIdiomatic": "pagu comunu, acadèmicu o idiomàticu",
+    "vocabularyDifficultyAcademic": "acadèmicu",
+    "vocabularyDifficultyIdiomatic": "idiomàticu",
+    "vocabularyDifficultyAdvanced": "avantzadu",
+    "weekdayShortMon": "Lun",
+    "weekdayShortTue": "Mar",
+    "weekdayShortWed": "Mèr",
+    "weekdayShortThu": "Giò",
+    "weekdayShortFri": "Che",
+    "weekdayShortSat": "Sàb",
+    "weekdayShortSun": "Dom",
+    "screenOcrSwitchTitle": "Leghe su testu in s'ischermu",
+    "screenOcrSwitchDescription": "Ammustra unu butone flutuante chi reconnoschet su testu in àteras aplicatziones e chircat sas paràulas in su ditzionàriu tuo.",
+    "screenOcrOverlayPermission": "Ammustra in subra de àteras aplicatziones",
+    "screenOcrOverlayPermissionDescription": "Netzessàriu pro su butone flutuante e pro s'istratu subrapostu de seletzione de sas paràulas.",
+    "screenOcrOverlayGranted": "Permissu cuntzèdidu",
+    "screenOcrCaptureAccess": "Atzessu a sa catura de s'ischermu",
+    "screenOcrCaptureAccessEnabled": "Servìtziu de atzessibilidade abilitadu — sas iscansiones non pedint prus su permissu.",
+    "screenOcrCaptureAccessDescription": "Abìlita Ciyue una borta in sas impostatziones de Atzessibilidade de Android pro non retzire prus sa rechesta de catura de s'ischermu a cada iscansione. Si Android ammustrat “Impostatzione limitada”, in antis permite·la in sas Informatziones de s'aplicatzione de Ciyue.",
+    "screenOcrCaptureAccessGrant": "Abìlita",
+    "screenOcrGrant": "Cuntzede",
+    "screenOcrScript": "Sistema de iscritura pro sa partzidura in paràulas",
+    "screenOcrScriptDescription": "Automàticu impreat su testu reconnotu: su testu cun caràteres han ebbia est tratadu comente tzinesu, cussu cun kana comente giaponesu. Sèbera unu sistema de iscritura pro fortzare sa partzidura in paràulas. Totu sos modellos OCR abilitados sunt semper impreados paris.",
+    "screenOcrScriptAuto": "Automàticu",
+    "screenOcrScriptLatin": "Latinu",
+    "screenOcrScriptCyrillic": "Tzirìllicu",
+    "screenOcrScriptChinese": "Tzinesu",
+    "screenOcrScriptJapanese": "Giaponesu",
+    "screenOcrScriptKorean": "Coreanu",
+    "screenOcrScriptDevanagari": "Devanagari",
+    "screenOcrPermissionMissing": "Cuntzede su permissu de ammustrare in subra de àteras aplicatziones pro aviare su butone flutuante.",
+    "screenOcrStartFailed": "Su butone flutuante no est in esecutzione. Proa a disativare e a torrare a ativare s'interrutore.",
+    "screenOcrPopupTitle": "Chirca",
+    "screenOcrModels": "Modellos OCR",
+    "screenOcrModelsManage": "Manìgia sos modellos",
+    "screenOcrModelMissing": "Perunu modellu OCR",
+    "imageOcrAction": "Chirca in un'immàgine",
+    "imageOcrChooseImage": "Sèbera un'immàgine",
+    "imageOcrPickAnother": "Sèbera un'àtera immàgine",
+    "imageOcrPickFailed": "No at fatu a abèrrere s'immàgine seberada.",
+    "imageOcrRecognizing": "Reconnoschende su testu…",
+    "imageOcrRecognizeFailed": "No at fatu a reconnòschere su testu. Proa cun un'àtera immàgine.",
+    "imageOcrNoText": "In custa immàgine no est istadu agatadu perunu testu.",
+    "imageOcrSelectHint": "Toca una paràula pro la chircare. Traga pro seberare una frase. Imprea duos pòddighes pro ismanniare.",
+    "imageOcrModelMissingHint": "In antis iscàrriga o abìlita unu modellu OCR.",
+    "imageOcrTranslateAction": "Reconnosche su testu de un'immàgine",
+    "imageOcrTranslateTitle": "Testu de s'immàgine",
+    "imageOcrTranslateHint": "Totu su testu reconnotu at a èssere insertadu in su campu de tradutzione.",
+    "imageOcrTranslateUseText": "Imprea su testu",
+    "imageOcrTranslateReplaceTitle": "Cheres sostituire su testu de su campu?",
+    "imageOcrTranslateReplaceMessage": "In su campu de tradutzione b'at giai testu. Lu cheres sostituire o cheres annànghere su testu reconnotu a sa fine?",
+    "imageOcrTranslateAppend": "Annanghe a sa fine",
+    "imageOcrTranslateReplace": "Sostitui",
+    "ocrSectionTitle": "Reconnoschimentu de su testu",
+    "imageOcrRotate": "Gira de {degrees}°",
+    "@imageOcrRotate": {
+        "placeholders": {
+            "degrees": {
+                "type": "int"
+            }
+        }
+    },
+    "storeFilterOcrModels": "Modellos OCR",
+    "storeRecommended": "Cussigiadu",
+    "storeOcrModelActive": "Ativu",
+    "storeOcrUseModel": "Imprea",
+    "storeOcrDownload": "Iscàrriga su modellu",
+    "storeOcrModelActivated": "Como {name} est abilitadu pro s'OCR de s'ischermu.",
+    "@storeOcrModelActivated": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "storeOcrActivationFailed": "Installadu, ma no at fatu a l'abilitare pro s'OCR de s'ischermu: {error}",
+    "@storeOcrActivationFailed": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "storeOcrModelDeactivate": "Disativa",
+    "storeOcrModelDisabled": "{name} no est prus impreadu pro s'OCR de s'ischermu.",
+    "@storeOcrModelDisabled": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "storeOcrModelMissing": "S'OCR de s'ischermu tenet bisòngiu de unu modellu OCR. Iscàrriga·nde o importa·nde unu pro incumintzare s'iscansione.",
+    "storeOcrImportModels": "Importa modellos OCR",
+    "storeOcrImportModelsDescription": "Sèbera una cartella o un'archìviu ZIP cun det.onnx, un'archìviu .onnx de reconnoschimentu e inference.yml.",
+    "storeOcrImport": "Importa su modellu",
+    "storeOcrImportFolder": "Importa dae una cartella",
+    "storeOcrImportFiles": "Importa archìvios",
+    "storeOcrImportZip": "Importa un'archìviu ZIP",
+    "storeOcrImportNameLabel": "Nùmene de su modellu",
+    "storeOcrImportNameRequired": "Inserta unu nùmene pro su modellu.",
+    "storeOcrImportScriptsLabel": "Sistemas de iscritura",
+    "storeOcrImportNoScripts": "Sèbera a su mancu unu sistema de iscritura.",
+    "storeOcrImporting": "Importende su modellu…",
+    "storeOcrImportSuccess": "{name} est istadu importadu e como est ativu.",
+    "@storeOcrImportSuccess": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "storeOcrImportFailureNoRecognition": "Sèbera su modellu de reconnoschimentu (.onnx) paris cun s'archìviu YAML de inferèntzia suo, o unu ZIP chi los cuntèngiat.",
+    "storeOcrImportFailureNoYaml": "No est istadu agatadu s'archìviu YAML de inferèntzia cun su ditzionàriu de sos caràteres.",
+    "storeOcrImportFailureNoCharacters": "S'archìviu YAML de inferèntzia non tenet su ditzionàriu de sos caràteres.",
+    "storeOcrImportFailureNoDetector": "No est istadu agatadu perunu rilevadore (det.onnx) in sa seletzione o in unu modellu installadu.",
+    "storeOcrImportFailed": "No at fatu a importare su modellu: {error}",
+    "@storeOcrImportFailed": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    }
 }

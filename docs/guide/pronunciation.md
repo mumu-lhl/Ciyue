@@ -1,6 +1,6 @@
 # Pronunciation and pronunciation packs
 
-Ciyue can read a word out in two ways: **pronunciation packs** (recordings stored in `.mdd` or `.zip` / `.zips` files) and **TTS** (the system speech synthesiser).
+Ciyue can read a word out in two ways: **pronunciation packs** (recordings stored in `.mdd` or `.zip` / `.zips` files, or Lingvo `.lsa` / `.dat` archives) and **TTS** (the system speech synthesiser).
 
 ## Three modes
 
@@ -125,3 +125,17 @@ Replace the original `.mdd` (or place it anywhere), then remove the old pack in 
 - **Converting only some files**: a dictionary may mix `.spx` and `.mp3`. Check first with `find . -type f | sed 's/.*\.//' | sort | uniq -c`.
 - **Path separators**: resource paths inside an MDD can be `\img\a.spx` or `/img/a.spx`. Keep them exactly as they were when repacking.
 - **Packs are not the same as entry audio**: recordings that ship inside a dictionary play through its `sound://` links with no setup — from the `.mdd` for an MDX dictionary, from `res/` or the resource archives (`res.zip`, `<name>.res.zip`, `res/res.zip`) for a StarDict one. Adding a pack is for the separate "read any looked-up word aloud" feature.
+
+## Lingvo packs
+
+In **Pronunciation packs**, use **Add pronunciation pack** to select a `.lsa`
+or Lingvo `.dat` file on desktop. On Android, **Add pronunciation pack** opens
+a folder picker: select the folder containing your packs so Ciyue can scan and
+register them (the non-full build first copies the folder into private audio
+storage) — copying files into the audio folder alone does not register them. DAT files must
+contain the L9SA signature
+and an embedded Ogg Vorbis stream. The app indexes the filenames and decodes
+only the selected clip into WAV. Mono and stereo recordings at 8,000–192,000 Hz,
+up to 2 million frames per clip in archives under 2 GiB, are supported; other
+sample rates are rejected. An unrelated DAT file will fail validation. Use
+trusted archives only.

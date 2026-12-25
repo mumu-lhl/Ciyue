@@ -1,6 +1,7 @@
 import "dart:io";
 
 import "package:ciyue/repositories/zim.dart";
+import "package:ciyue/services/imports/dictionary_import.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 
@@ -113,6 +114,27 @@ void main() {
     await dict.close();
     await dir.delete(recursive: true);
   });
+
+  test(
+    "picked ZIM survives cache deletion and deduplicates on reimport",
+    () async {
+      final source = File(
+        "${await writeTestZimFixture(dir.createTempSync())}.zim",
+      );
+      final bytes = await source.readAsBytes();
+      final saved = storePickedZim(bytes, dir.path);
+      await source.delete();
+      expect(storePickedZim(bytes, dir.path), saved);
+      final picked = Zim(path: saved.substring(0, saved.length - 4))..id = 101;
+      try {
+        await picked.init();
+        expect(await picked.resolveExactKey("Apple"), "Apple");
+        expect(picked.title, "Wikipedia Sample");
+      } finally {
+        await picked.close();
+      }
+    },
+  );
 
   test("loads metadata and reports ready with desktop server", () {
     expect(dict.isReady, isTrue);

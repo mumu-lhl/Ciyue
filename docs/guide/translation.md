@@ -9,6 +9,8 @@ Ciyue's translation page translates text between languages. Unlike a traditional
 3. Tap **Translate**. Every enabled source is queried in parallel; cards fill in as answers arrive, fastest first. On desktop, press `Ctrl+Enter` to translate.
 4. Each card offers **read aloud** and **copy** actions. Some sources (such as DeepL Free) also return alternative translations, shown as chips under the main result — tap one to copy it.
 
+On Android, **Recognize text from image** runs OCR on a photo or screenshot and inserts the recognized text into the input (append or replace). See [Text Recognition (OCR)](./ocr).
+
 A failed source only marks its own card; the other results are unaffected.
 
 ## Managing sources
@@ -46,7 +48,7 @@ By default only the provider you used before is enabled, so upgrading does not c
 
 ## AI providers as translation sources
 
-Every AI provider configured in **Settings → AI** (OpenAI, Gemini, DeepSeek, Anthropic, OpenRouter, SiliconFlow, Zhipu, xAI, Ollama, and others) is also a translation source. A provider counts as configured when it has a model and an API key in AI Settings (local providers such as Ollama do not need a key). You can enable several AI providers alongside the machine-translation sources and compare their output. AI results are rendered as markdown, which works well with the rich output mode in the translation settings.
+Every AI provider configured in **Settings → AI** (OpenAI, Gemini, DeepSeek, Anthropic, OpenRouter, AI/ML API, SiliconFlow, Zhipu, xAI, MartLLM, Ollama, and others) is also a translation source. A provider counts as configured when it has a model and an API key in AI Settings (local providers such as Ollama do not need a key). You can enable several AI providers alongside the machine-translation sources and compare their output. AI results are rendered as markdown, which works well with the rich output mode in the translation settings.
 
 ## Using a local model
 

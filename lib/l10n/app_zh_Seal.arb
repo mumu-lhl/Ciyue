@@ -1341,6 +1341,8 @@
   "@noMatchingItems": {},
   "dictionaryFile": "𾧿𽶴𾧆𾝰",
   "@dictionaryFile": {},
+  "dictionaryImportSelectionLimit": "𿍛𽀀𾧿𽶴",
+  "@dictionaryImportSelectionLimit": {},
   "mddFile": "MDD 𾧆𾝰",
   "@mddFile": {},
   "browserExtensionInstallSteps": "Chrome / Edge / Brave 𾓃𾠣𽒾𾯱：\n1. 𿢐𿀒𾣀𽙟𿊵 chrome://extensions/\n2. 𿊵𽏝𽀈𽳕「𿊵𿗺𽨑𾂍𽷁」\n3. 𿐓「𿥤𿫋𽞾𽳮𿣓𾌀𾪼𾢝𾐰𾪺」\n4. 𽔐𾧿𽛛𽥿𿦍𽀑𾌀 browser_extension 𾧆𾝰𾶳𽺐𽷥！",

@@ -855,6 +855,7 @@
   "refresh": "Обновить",
   "noMatchingItems": "Нет подходящих элементов",
   "dictionaryFile": "Файл словаря",
+  "dictionaryImportSelectionLimit": "Выберите один словарь",
   "mddFile": "Файл MDD",
   "browserExtensionInstallSteps": "Шаги установки в Chrome / Edge / Brave:\n1. Откройте chrome://extensions/\n2. Включите «Режим разработчика» в правом верхнем углу\n3. Нажмите «Загрузить распакованное расширение»\n4. Выберите папку browser_extension в каталоге Ciyue",
   "extensionDirectoryPath": "Каталог расширения: {path}",

@@ -1151,6 +1151,8 @@
   "@ttsFallbackNote": {},
   "dictionaryFile": "詞典文件",
   "@dictionaryFile": {},
+  "dictionaryImportSelectionLimit": "請選擇一本詞典",
+  "@dictionaryImportSelectionLimit": {},
   "noResultsFound": "沒有找到結果",
   "@noResultsFound": {},
   "pronunciationPacksDescription": "添加發音包（.mdd、.zip 或 .zips）後，查詞時可以播放真人錄音。拖動可調整包的優先級。沒有匹配到音頻包時，會用 TTS 朗讀。",

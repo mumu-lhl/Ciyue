@@ -44,13 +44,15 @@ dependencies:
     git:
       url: https://github.com/mumu-lhl/dict_reader.git
       ref: 078ebc7b42ab6ff35521b669cac948568d99bbe3
+  lingvo_audio:
+    path: packages/lingvo_audio
   hunspell_ffi:
     path: packages/hunspell_ffi
   shared_preferences: ^2.5.6
-  go_router: ^18.1.2
+  go_router: ^18.2.1
   flutter_inappwebview: 6.2.0-beta.3
   path: ^1.9.1
-  path_provider: ^2.1.6
+  path_provider: ^2.1.7
   mime: ^2.1.0
   flutter_localizations:
     sdk: flutter
@@ -63,7 +65,7 @@ dependencies:
   home_widget: ^0.11.0
   file_selector: ^1.1.0
   html_unescape: ^2.0.0
-  flutter_local_notifications: ^23.0.4
+  flutter_local_notifications: ^23.2.0
   dio: ^5.11.1
   genkit: ^1.0.3
   genkit_google_genai: ^1.2.0
@@ -92,11 +94,11 @@ dependencies:
   fsrs: ^2.0.1
   flutter_riverpod: ^3.4.3
   riverpod: ^3.4.3
-  material_ui: ^1.11.1
+  material_ui: ^1.14.0
   cupertino_ui: ^1.1.8
   nativeapi: ^0.6.3
   simple_secure_storage: ^0.4.6
-  dartssh2: ^4.3.0
+  dartssh2: ^4.5.0
   dbus: ^0.8.1
   s3_client: ^1.0.0
   http: ^1.7.0
@@ -124,10 +126,10 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   drift_dev: ^2.35.2
-  build_runner: ^2.17.1
+  build_runner: ^2.17.2
   test: ^1.31.1
   freezed: ^4.0.1
-  mockito: ^5.8.1
+  mockito: ^5.9.1
   shared_preferences_platform_interface: ^2.4.2
   path_provider_platform_interface: ^2.1.3
 

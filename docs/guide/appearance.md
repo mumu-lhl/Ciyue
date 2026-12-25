@@ -137,6 +137,13 @@ They apply to the **Expansion** dictionary switch style only. In the **Tabs**
 style the dictionary name lives in the tab bar, and a single result hides the
 tab bar entirely.
 
+## Home action button labels
+
+**Settings → Appearance → Show Action Button Labels** controls whether the
+home screen's action chips (reading mode, image lookup, and similar shortcuts)
+show icons with text labels or icons only. Icon-only buttons keep tooltips for
+accessibility.
+
 ## See also
 
 - [Word-Form Lookup](./word-forms) — lemma resolution and Hunspell setup.
