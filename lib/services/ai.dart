@@ -515,8 +515,11 @@ class OpenAICompatibleProvider implements AIProvider {
 
     namespace = provider;
     final headers = <String, String>{};
-    // App attribution (OpenRouter and MartLLM read the same headers)
-    if (provider == "openrouter" || provider == "martllm") {
+    // App attribution (OpenRouter, MartLLM and TrustedRouter read the same
+    // headers)
+    if (provider == "openrouter" ||
+        provider == "martllm" ||
+        provider == "trustedrouter") {
       headers["HTTP-Referer"] = "https://github.com/mumu-lhl/Ciyue";
       headers["X-Title"] = "Ciyue";
     }
@@ -1247,7 +1250,11 @@ class ModelProviderManager {
     final response = await AppHttp.dio.get(
       trustedRouterModelsUrl,
       options: Options(
-        headers: {"Content-Type": "application/json"},
+        headers: {
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://github.com/mumu-lhl/Ciyue",
+          "X-Title": "Ciyue",
+        },
         followRedirects: false,
         validateStatus: (status) => status == 200,
       ),

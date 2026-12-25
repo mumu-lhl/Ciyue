@@ -165,6 +165,7 @@ void main() {
     final request = adapter.requests.single;
     expect(request.uri.toString(), "https://api.trustedrouter.com/v1/models");
     expect(request.headers.containsKey("Authorization"), isFalse);
+    expect(request.headers["X-Title"], "Ciyue");
   });
 
   test("fetchModels does not follow a redirect off "
