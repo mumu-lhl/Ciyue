@@ -303,36 +303,51 @@ Future<void> importDictionariesFromFiles(BuildContext context) async {
       if (!context.mounted) return;
       showLoadingDialog(context, text: AppLocalizations.of(context)!.loading);
 
-      final paths = await findMdxFilesOnAndroid(path);
-      final ifoPaths = await findStardictFilesOnAndroid(path);
-      final zimPaths = await findZimFilesOnAndroid(path);
-      // The loading dialog above is closed by whichever add pipeline
-      // runs; when multiple formats were found, the dialog is shown again
-      // for the subsequent ones.
-      final mdxHandled =
-          paths.isNotEmpty || (ifoPaths.isEmpty && zimPaths.isEmpty);
-      if (mdxHandled && context.mounted) {
-        await selectMdx(context, paths, closeLoadingWhenEmpty: true);
-      }
-      if (ifoPaths.isNotEmpty && context.mounted) {
-        if (mdxHandled) {
-          showLoadingDialog(
-            context,
-            text: AppLocalizations.of(context)!.loading,
-          );
+      final List<String> paths;
+      final List<String> ifoPaths;
+      final List<String> zimPaths;
+      try {
+        paths = await findMdxFilesOnAndroid(path);
+        ifoPaths = await findStardictFilesOnAndroid(path);
+        zimPaths = await findZimFilesOnAndroid(path);
+      } catch (e, stack) {
+        talker.error("Failed to scan dictionaries directory", e, stack);
+        if (context.mounted) {
+          closeLoadingDialog(context);
         }
-        await selectStardict(context, ifoPaths, closeLoadingWhenEmpty: true);
+        return;
       }
-      if (zimPaths.isNotEmpty && context.mounted) {
-        if (mdxHandled || ifoPaths.isNotEmpty) {
-          showLoadingDialog(
-            context,
-            text: AppLocalizations.of(context)!.loading,
-          );
+      try {
+        // The loading dialog above is closed by whichever add pipeline
+        // runs; when multiple formats were found, the dialog is shown again
+        // for the subsequent ones.
+        final mdxHandled =
+            paths.isNotEmpty || (ifoPaths.isEmpty && zimPaths.isEmpty);
+        if (mdxHandled && context.mounted) {
+          await selectMdx(context, paths, closeLoadingWhenEmpty: true);
         }
-        await selectZim(context, zimPaths, closeLoadingWhenEmpty: true);
+        if (ifoPaths.isNotEmpty && context.mounted) {
+          if (mdxHandled) {
+            showLoadingDialog(
+              context,
+              text: AppLocalizations.of(context)!.loading,
+            );
+          }
+          await selectStardict(context, ifoPaths, closeLoadingWhenEmpty: true);
+        }
+        if (zimPaths.isNotEmpty && context.mounted) {
+          if (mdxHandled || ifoPaths.isNotEmpty) {
+            showLoadingDialog(
+              context,
+              text: AppLocalizations.of(context)!.loading,
+            );
+          }
+          await selectZim(context, zimPaths, closeLoadingWhenEmpty: true);
+        }
+        await addHunspellPairs(await findHunspellPairsOnAndroid(path));
+      } catch (e, stack) {
+        talker.error("Failed to import dictionaries directory", e, stack);
       }
-      await addHunspellPairs(await findHunspellPairsOnAndroid(path));
       return;
     }
 
@@ -474,7 +489,13 @@ Future<void> _importExtraFormat(BuildContext context) async {
     );
     return;
   }
-  if (context.mounted) await selectStardict(context, [ifo]);
+  if (context.mounted) {
+    try {
+      await selectStardict(context, [ifo]);
+    } catch (e, stack) {
+      talker.error("Dictionary registration failed", e, stack);
+    }
+  }
 }
 
 class _OtherFormatsButton extends StatelessWidget {

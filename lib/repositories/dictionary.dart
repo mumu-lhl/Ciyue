@@ -1455,50 +1455,52 @@ Future<void> selectMdx(
     return;
   }
 
-  for (final path in paths) {
-    final pathNoExtension = setExtension(path, "");
+  try {
+    for (final path in paths) {
+      final pathNoExtension = setExtension(path, "");
 
-    if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
-      // A dictionary is identified by its extension-less path, so an MDX file
-      // and a StarDict file that share a stem cannot both be registered. Say so
-      // instead of dropping the second one without a trace.
-      talker.warning(
-        "Skipping $path: $pathNoExtension is already registered by "
-        "another dictionary",
-      );
+      if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
+        // A dictionary is identified by its extension-less path, so an MDX file
+        // and a StarDict file that share a stem cannot both be registered. Say so
+        // instead of dropping the second one without a trace.
+        talker.warning(
+          "Skipping $path: $pathNoExtension is already registered by "
+          "another dictionary",
+        );
+        continue;
+      }
+
+      final dict = Mdict(path: pathNoExtension);
+      try {
+        await dict.add();
+        talker.info("Added dictionary: $pathNoExtension");
+      } catch (e) {
+        // Always log the original object: the toast only carries the category,
+        // which is not enough to tell a corrupt file from a missing companion.
+        talker.error(
+          "Failed to add dictionary: $pathNoExtension, error: $e",
+          e,
+          StackTrace.current,
+        );
+        failures.add(
+          classifyDictionaryImportFailure(e),
+          name: basename(pathNoExtension),
+        );
+      } finally {
+        await dict.close();
+      }
+
+      // Why? Don't know. Strange!
       continue;
     }
-
-    final dict = Mdict(path: pathNoExtension);
-    try {
-      await dict.add();
-      talker.info("Added dictionary: $pathNoExtension");
-    } catch (e) {
-      // Always log the original object: the toast only carries the category,
-      // which is not enough to tell a corrupt file from a missing companion.
-      talker.error(
-        "Failed to add dictionary: $pathNoExtension, error: $e",
-        e,
-        StackTrace.current,
-      );
-      failures.add(
-        classifyDictionaryImportFailure(e),
-        name: basename(pathNoExtension),
-      );
-    } finally {
-      await dict.close();
+  } finally {
+    if (context.mounted) {
+      ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(manageDictionariesModelProvider).update();
+      context.pop();
     }
-
-    // Why? Don't know. Strange!
-    continue;
-  }
-
-  if (context.mounted) {
-    ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(manageDictionariesModelProvider).update();
-    context.pop();
   }
 
   if (context.mounted) {
@@ -1581,74 +1583,81 @@ Future<void> selectStardict(
     return;
   }
 
-  for (final path in paths) {
-    String? pending;
-    try {
-      final String pathNoExtension;
+  try {
+    for (final path in paths) {
+      String? pending;
       try {
-        if (path.toLowerCase().endsWith(".bgl")) {
-          final base = await _babylonBase(path);
-          if (!pendingBabylonImports.add(base)) continue;
-          pending = base;
-          if (!context.mounted) return;
-          final container = ProviderScope.containerOf(context, listen: false);
-          final registered = await dictionaryListDao.dictionaryExist(base);
-          final destination = dirname(base);
-          final staged = await _stageBabylon(path, destination);
-          if (registered) {
-            if (staged != null) await _refreshBabylon(container, base, staged);
-            continue;
+        final String pathNoExtension;
+        try {
+          if (path.toLowerCase().endsWith(".bgl")) {
+            final base = await _babylonBase(path);
+            if (!pendingBabylonImports.add(base)) continue;
+            pending = base;
+            if (!context.mounted) return;
+            final container = ProviderScope.containerOf(context, listen: false);
+            final registered = await dictionaryListDao.dictionaryExist(base);
+            final destination = dirname(base);
+            final staged = await _stageBabylon(path, destination);
+            if (registered) {
+              if (staged != null) {
+                await _refreshBabylon(container, base, staged);
+              }
+              continue;
+            }
+            if (staged != null) await publishBgl(staged, destination);
+            pathNoExtension = base;
+          } else {
+            pathNoExtension = setExtension(path, "");
           }
-          if (staged != null) await publishBgl(staged, destination);
-          pathNoExtension = base;
-        } else {
-          pathNoExtension = setExtension(path, "");
+        } catch (e, stack) {
+          talker.error("Failed to import Babylon glossary: $path", e, stack);
+          failures.add(
+            classifyDictionaryImportFailure(e),
+            name: basename(path),
+          );
+          continue;
         }
-      } catch (e, stack) {
-        talker.error("Failed to import Babylon glossary: $path", e, stack);
-        failures.add(classifyDictionaryImportFailure(e), name: basename(path));
-        continue;
-      }
 
-      if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
-        // A dictionary is identified by its extension-less path, so an MDX file
-        // and a StarDict file that share a stem cannot both be registered. Say so
-        // instead of dropping the second one without a trace.
-        talker.warning(
-          "Skipping $path: $pathNoExtension is already registered by "
-          "another dictionary",
-        );
-        continue;
-      }
+        if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
+          // A dictionary is identified by its extension-less path, so an MDX file
+          // and a StarDict file that share a stem cannot both be registered. Say so
+          // instead of dropping the second one without a trace.
+          talker.warning(
+            "Skipping $path: $pathNoExtension is already registered by "
+            "another dictionary",
+          );
+          continue;
+        }
 
-      final dict = Stardict(path: pathNoExtension);
-      try {
-        await dict.add();
-        talker.info("Added dictionary: $pathNoExtension");
-      } catch (e) {
-        talker.error(
-          "Failed to add dictionary: $pathNoExtension, error: $e",
-          e,
-          StackTrace.current,
-        );
-        failures.add(
-          classifyDictionaryImportFailure(e),
-          name: basename(pathNoExtension),
-        );
+        final dict = Stardict(path: pathNoExtension);
+        try {
+          await dict.add();
+          talker.info("Added dictionary: $pathNoExtension");
+        } catch (e) {
+          talker.error(
+            "Failed to add dictionary: $pathNoExtension, error: $e",
+            e,
+            StackTrace.current,
+          );
+          failures.add(
+            classifyDictionaryImportFailure(e),
+            name: basename(pathNoExtension),
+          );
+        } finally {
+          await dict.close();
+        }
       } finally {
-        await dict.close();
+        if (pending != null) pendingBabylonImports.remove(pending);
       }
-    } finally {
-      if (pending != null) pendingBabylonImports.remove(pending);
     }
-  }
-
-  if (context.mounted) {
-    ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(manageDictionariesModelProvider).update();
-    context.pop();
+  } finally {
+    if (context.mounted) {
+      ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(manageDictionariesModelProvider).update();
+      context.pop();
+    }
   }
 
   if (context.mounted) {
@@ -1677,53 +1686,55 @@ Future<void> selectZim(
     return;
   }
 
-  for (final path in paths) {
-    final pathNoExtension = setExtension(path, "");
+  try {
+    for (final path in paths) {
+      final pathNoExtension = setExtension(path, "");
 
-    if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
-      talker.warning(
-        "Skipping $path: $pathNoExtension is already registered by "
-        "another dictionary",
-      );
-      continue;
-    }
+      if (await dictionaryListDao.dictionaryExist(pathNoExtension)) {
+        talker.warning(
+          "Skipping $path: $pathNoExtension is already registered by "
+          "another dictionary",
+        );
+        continue;
+      }
 
-    final dict = Zim(path: pathNoExtension);
-    try {
-      // The parse below takes minutes on a large archive. Say which one and
-      // how big it is first; a failure here is reported by add() below.
+      final dict = Zim(path: pathNoExtension);
       try {
-        final preview = await dict.inspect();
-        if (context.mounted) {
-          LoadingDialogContentState.updateText?.call(
-            AppLocalizations.of(context)!
-                .dictionaryIndexingName(preview.title, preview.entries),
-          );
-        }
-      } catch (_) {}
-      await dict.add();
-      talker.info("Added ZIM dictionary: $pathNoExtension");
-    } catch (e) {
-      talker.error(
-        "Failed to add ZIM dictionary: $pathNoExtension, error: $e",
-        e,
-        StackTrace.current,
-      );
-      failures.add(
-        classifyDictionaryImportFailure(e),
-        name: basename(pathNoExtension),
-      );
-    } finally {
-      await dict.close();
+        // The parse below takes minutes on a large archive. Say which one and
+        // how big it is first; a failure here is reported by add() below.
+        try {
+          final preview = await dict.inspect();
+          if (context.mounted) {
+            LoadingDialogContentState.updateText?.call(
+              AppLocalizations.of(context)!
+                  .dictionaryIndexingName(preview.title, preview.entries),
+            );
+          }
+        } catch (_) {}
+        await dict.add();
+        talker.info("Added ZIM dictionary: $pathNoExtension");
+      } catch (e) {
+        talker.error(
+          "Failed to add ZIM dictionary: $pathNoExtension, error: $e",
+          e,
+          StackTrace.current,
+        );
+        failures.add(
+          classifyDictionaryImportFailure(e),
+          name: basename(pathNoExtension),
+        );
+      } finally {
+        await dict.close();
+      }
     }
-  }
-
-  if (context.mounted) {
-    ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(manageDictionariesModelProvider).update();
-    context.pop();
+  } finally {
+    if (context.mounted) {
+      ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(manageDictionariesModelProvider).update();
+      context.pop();
+    }
   }
 
   if (context.mounted) {
@@ -1778,110 +1789,113 @@ Future<void> selectAudioMdd(BuildContext context, List<String> paths) async {
   var added = 0;
   var duplicates = 0;
   var failed = 0;
-  for (final path in paths) {
-    if (await mddAudioListDao.existMddAudio(path)) {
-      duplicates++;
-      continue;
-    }
-
-    // A zip pack indexes itself out of the archive's central directory, so
-    // only the list row is needed. Writing resource rows would duplicate that
-    // index on every import and buy nothing at playback time.
-    if (isZipAudioPack(path) || isLingvoPack(path)) {
-      try {
-        if (isLingvoPack(path)) await lingvoReaderFor(path);
-        if (context.mounted) {
-          await ProviderScope.containerOf(context, listen: false)
-              .read(audioModelProvider)
-              .addMddAudio(path, setExtension(basename(path), ""));
-        }
-        added++;
-        talker.info("Added indexed audio pack $path");
-      } catch (e, stackTrace) {
-        talker.error(
-          "Failed to add indexed audio pack $path: $e",
-          e,
-          stackTrace,
-        );
-        failed++;
-      }
-      continue;
-    }
-
-    final reader = DictReader(path);
-    try {
-      await reader.initDict();
-      added++;
-
-      int? mddAudioListId;
-      if (context.mounted) {
-        // An mdd usually stores an empty Title, and `??` would leave the card
-        // nameless because "" is not null.
-        final headerTitle = reader.header["Title"] ?? "";
-        final title = headerTitle.isEmpty
-            ? setExtension(basename(path), "")
-            : headerTitle;
-        mddAudioListId = await ProviderScope.containerOf(
-          context,
-          listen: false,
-        ).read(audioModelProvider).addMddAudio(path, title);
+  try {
+    for (final path in paths) {
+      if (await mddAudioListDao.existMddAudio(path)) {
+        duplicates++;
+        continue;
       }
 
-      final resources = <MddAudioResourceCompanion>[];
-      var number = 0;
-      var loadingCount = 0;
-      var indexed = 0;
-
-      await for (final info in reader.readWithOffset()) {
-        if (number == Mdict.maxBatchSize) {
-          number = 0;
-          await mddAudioResourceDao.add(resources);
-          resources.clear();
-        }
-
-        if (loadingCount == Mdict.maxLoadingCount) {
-          final loadingContext = navigatorKey.currentContext;
-          if (loadingContext != null && loadingContext.mounted) {
-            LoadingDialogContentState.updateText?.call(
-              AppLocalizations.of(loadingContext)!.addingResource(info.keyText),
-            );
+      // A zip pack indexes itself out of the archive's central directory, so
+      // only the list row is needed. Writing resource rows would duplicate that
+      // index on every import and buy nothing at playback time.
+      if (isZipAudioPack(path) || isLingvoPack(path)) {
+        try {
+          if (isLingvoPack(path)) await lingvoReaderFor(path);
+          if (context.mounted) {
+            await ProviderScope.containerOf(context, listen: false)
+                .read(audioModelProvider)
+                .addMddAudio(path, setExtension(basename(path), ""));
           }
-          loadingCount = 0;
+          added++;
+          talker.info("Added indexed audio pack $path");
+        } catch (e, stackTrace) {
+          talker.error(
+            "Failed to add indexed audio pack $path: $e",
+            e,
+            stackTrace,
+          );
+          failed++;
+        }
+        continue;
+      }
+
+      final reader = DictReader(path);
+      try {
+        await reader.initDict();
+        added++;
+
+        int? mddAudioListId;
+        if (context.mounted) {
+          // An mdd usually stores an empty Title, and `??` would leave the card
+          // nameless because "" is not null.
+          final headerTitle = reader.header["Title"] ?? "";
+          final title = headerTitle.isEmpty
+              ? setExtension(basename(path), "")
+              : headerTitle;
+          mddAudioListId = await ProviderScope.containerOf(
+            context,
+            listen: false,
+          ).read(audioModelProvider).addMddAudio(path, title);
         }
 
-        final data = MddAudioResourceCompanion(
-          key: Value(info.keyText),
-          blockOffset: Value(info.recordBlockOffset),
-          startOffset: Value(info.startOffset),
-          endOffset: Value(info.endOffset),
-          compressedSize: Value(info.compressedSize),
-          mddAudioListId: Value(mddAudioListId!),
-        );
-        resources.add(data);
+        final resources = <MddAudioResourceCompanion>[];
+        var number = 0;
+        var loadingCount = 0;
+        var indexed = 0;
 
-        number++;
-        loadingCount++;
-        indexed++;
-      }
+        await for (final info in reader.readWithOffset()) {
+          if (number == Mdict.maxBatchSize) {
+            number = 0;
+            await mddAudioResourceDao.add(resources);
+            resources.clear();
+          }
 
-      if (number > 0) {
-        await mddAudioResourceDao.add(resources);
+          if (loadingCount == Mdict.maxLoadingCount) {
+            final loadingContext = navigatorKey.currentContext;
+            if (loadingContext != null && loadingContext.mounted) {
+              LoadingDialogContentState.updateText?.call(
+                AppLocalizations.of(loadingContext)!
+                    .addingResource(info.keyText),
+              );
+            }
+            loadingCount = 0;
+          }
+
+          final data = MddAudioResourceCompanion(
+            key: Value(info.keyText),
+            blockOffset: Value(info.recordBlockOffset),
+            startOffset: Value(info.startOffset),
+            endOffset: Value(info.endOffset),
+            compressedSize: Value(info.compressedSize),
+            mddAudioListId: Value(mddAudioListId!),
+          );
+          resources.add(data);
+
+          number++;
+          loadingCount++;
+          indexed++;
+        }
+
+        if (number > 0) {
+          await mddAudioResourceDao.add(resources);
+        }
+        talker.info("Indexed audio pack $path: $indexed entries");
+      } catch (e, stackTrace) {
+        // An unreadable file must not abort the remaining files or leave
+        // the caller without feedback; it is reported after the loop. The
+        // reason only reaches the log: a pack can be added and still end up
+        // with zero entries, and without this there is nothing to go on.
+        talker.error("Failed to index audio pack $path: $e", e, stackTrace);
+        failed++;
+      } finally {
+        await reader.close();
       }
-      talker.info("Indexed audio pack $path: $indexed entries");
-    } catch (e, stackTrace) {
-      // An unreadable file must not abort the remaining files or leave
-      // the caller without feedback; it is reported after the loop. The
-      // reason only reaches the log: a pack can be added and still end up
-      // with zero entries, and without this there is nothing to go on.
-      talker.error("Failed to index audio pack $path: $e", e, stackTrace);
-      failed++;
-    } finally {
-      await reader.close();
     }
-  }
-
-  if (paths.isNotEmpty && context.mounted) {
-    context.pop();
+  } finally {
+    if (paths.isNotEmpty && context.mounted) {
+      context.pop();
+    }
   }
 
   // The counts are computed when the list row is inserted, which happens
@@ -1993,15 +2007,14 @@ Future<void> findAllFileByExtension(
   List<String> output,
   String extension,
 ) async {
-  if (!await startDir.exists()) {
-    return;
-  }
-
   final expectedExtension = extension.startsWith(".")
       ? extension.toLowerCase()
       : ".${extension.toLowerCase()}";
 
   try {
+    if (!await startDir.exists()) {
+      return;
+    }
     await for (final entity in startDir.list(followLinks: false)) {
       if (entity is File) {
         if (entity.path.toLowerCase().endsWith(expectedExtension)) {

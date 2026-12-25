@@ -439,6 +439,25 @@ void main() {
     expect(entries, hasLength(1));
     expect(entries.single.headword, "book");
   }, timeout: const Timeout(Duration(seconds: 15)));
+
+  test("findAllFileByExtension ignores an unreadable directory", () async {
+    if (Platform.isWindows) return;
+    final uid = Process.runSync("id", ["-u"]).stdout.toString().trim();
+    if (uid == "0") return;
+    final root = await Directory.systemTemp.createTemp("ciyue_scan_perm_");
+    final locked = Directory("${root.path}/locked")..createSync();
+    final child = Directory("${locked.path}/child")..createSync();
+    File("${child.path}/a.mdx").writeAsStringSync("x");
+    Process.runSync("chmod", ["000", locked.path]);
+    try {
+      final output = <String>[];
+      await findAllFileByExtension(child, output, "mdx");
+      expect(output, isEmpty);
+    } finally {
+      Process.runSync("chmod", ["700", locked.path]);
+      await root.delete(recursive: true);
+    }
+  });
 }
 
 Future<File> _writeMdx(
