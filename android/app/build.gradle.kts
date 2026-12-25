@@ -132,9 +132,11 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
-    // Free, offline OCR: PaddleOCR's PP-OCR models (Apache-2.0) bundled under
-    // src/main/assets, executed by ONNX Runtime (MIT). No proprietary SDK.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    // Free, offline OCR: PaddleOCR's PP-OCR models (Apache-2.0) executed by
+    // ONNX Runtime (MIT). Minimum 1.18.0: det.onnx is IR 10, which earlier
+    // ORT releases reject. Keep pinned; bumping to 1.24+ adds ~22MB of unused
+    // GenAI/WebGPU code for our CPU-only OCR models.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.18.0")
 
     testImplementation("junit:junit:4.13.2")
 }
