@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Ciyue</string>
+  <string name="search_widget_name">Chirca</string>
+  <string name="search_widget_hint">Chirca in Ciyue</string>
+  <string name="search_widget_description">Chirca a lestru in Ciyue</string>
+
+  <string name="screen_ocr_bubble_description">Chirca su testu in s\'ischermu</string>
+  <string name="screen_ocr_select_hint">Toca una paràula, o traga pro seberare una fràsia</string>
+  <string name="screen_ocr_recognizing">Reconnoschimentu de su testu…</string>
+  <string name="screen_ocr_no_text">No est istadu agatadu perunu testu in s\'ischermu</string>
+  <string name="screen_ocr_error">No at fatu a chircare su testu</string>
+  <string name="screen_ocr_rescan">Iscansiona torra</string>
+  <string name="screen_ocr_close">Serra</string>
+  <string name="screen_ocr_pin">Mantene sa seletzione in s\'ischermu a pustis de una chirca</string>
+  <string name="screen_ocr_unpin">Serra sa seletzione a pustis de una chirca</string>
+  <string name="screen_ocr_stop">Firma</string>
+  <string name="screen_ocr_notification_channel">Chirca in s\'ischermu</string>
+  <string name="screen_ocr_notification_title">Sa chirca in s\'ischermu est ativa</string>
+  <string name="screen_ocr_notification_text">Toca su butone flutuante pro leghere s\'ischermu</string>
+  <string name="screen_ocr_permission_needed">Permite a Ciyue de ammustrare in subra de àteras aplicatziones pro impreare sa chirca in s\'ischermu</string>
+  <string name="screen_ocr_projection_denied">Su permissu de catura de s\'ischermu no est istadu cuntzèdidu</string>
+  <string name="screen_ocr_capture_failed">No at fatu a caturare s\'ischermu</string>
+  <string name="screen_ocr_start_failed">No at fatu a aviare sa chirca in s\'ischermu</string>
+  <string name="screen_ocr_model_missing_title">Modellu OCR netzessàriu</string>
+  <string name="screen_ocr_model_missing_message">Sa chirca in s\'ischermu tenet bisòngiu de unu modellu de reconnoschimentu. Iscarriga·nne unu in sa Butega de sas resursas, e toca torra su butone.</string>
+  <string name="screen_ocr_model_open_store">Aberi sa butega de sas resursas</string>
+  <string name="screen_ocr_model_unavailable">Perunu modellu OCR a disponimentu. Iscarriga·nne unu in sa Butega de sas resursas.</string>
+  <string name="screen_ocr_accessibility_description">Permite a Ciyue de retzire una catura de s\'ischermu cando tocas su butone flutuante de chirca, chene pedire su permissu de catura de s\'ischermu a cada iscansione. Su servìtziu no leghet cuntenutu de finestras e non retzit eventos de atzessibilidade.</string>
+</resources>

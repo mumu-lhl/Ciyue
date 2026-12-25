@@ -748,6 +748,7 @@
     "refresh": "Annoa",
     "noMatchingItems": "Perunu elementu currispondente",
     "dictionaryFile": "Archìviu de ditzionàriu",
+    "dictionaryImportSelectionLimit": "Sèbera unu ditzionàriu",
     "mddFile": "Archìviu MDD",
     "browserExtensionInstallSteps": "Passos pro s'installatzione in Chrome / Edge / Brave:\n1. Aberi chrome://extensions/\n2. Abìlita \"Modalidade pro isvilupadores\" in artu a dereta\n3. Incarca \"Càrriga un'estensione chene pachete\"\n4. Sèbera sa cartella browser_extension in intro de sa cartella de Ciyue",
     "extensionDirectoryPath": "Cartella de s'estensione: {path}",
