@@ -43,7 +43,12 @@ const keylessAiProviders = {"ollama", "openai_compatible"};
 
 /// Providers whose model catalog is public, so the model list can be
 /// fetched before an API key is entered.
-const publicModelCatalogProviders = {"openrouter", "aimlapi", "martllm"};
+const publicModelCatalogProviders = {
+  "openrouter",
+  "aimlapi",
+  "martllm",
+  "trustedrouter",
+};
 
 /// Whether fetching the model list for [provider] needs an API key.
 bool fetchModelsRequiresApiKey(String provider) =>
@@ -739,6 +744,26 @@ class ModelProviderManager {
       ],
       allowCustomModel: true,
     ),
+    "trustedrouter": ModelProvider(
+      name: "trustedrouter",
+      displayedName: "TrustedRouter",
+      apiUrl: "https://api.trustedrouter.com/v1/chat/completions",
+      models: [
+        ModelInfo("deepseek/deepseek-v4-flash", "DeepSeek V4 Flash"),
+        ModelInfo("deepseek/deepseek-v4-pro", "DeepSeek V4 Pro"),
+        ModelInfo("anthropic/claude-sonnet-5.6", "Claude Sonnet 5.6"),
+        ModelInfo("anthropic/claude-haiku-5.5", "Claude Haiku 5.5"),
+        ModelInfo("openai/gpt-6.2-sol", "GPT-6.2 Sol"),
+        ModelInfo("google/gemini-3.8-flash", "Gemini 3.8 Flash"),
+        ModelInfo("x-ai/grok-4.7", "Grok 4.7"),
+        ModelInfo("qwen/qwen3.8-flash", "Qwen3.8 Flash"),
+        ModelInfo("moonshotai/kimi-k3", "Kimi K3"),
+        ModelInfo("z-ai/glm-5.3-flash", "GLM 5.3 Flash"),
+        ModelInfo("mistralai/mistral-large-4", "Mistral Large 4"),
+        ModelInfo("minimax/minimax-m4", "MiniMax M4"),
+      ],
+      allowCustomModel: true,
+    ),
     "siliconflow": ModelProvider(
       name: "siliconflow",
       displayedName: "SiliconFlow",
@@ -1013,6 +1038,10 @@ class ModelProviderManager {
       return _fetchMartllmModels();
     }
 
+    if (provider == "trustedrouter") {
+      return _fetchTrustedRouterModels();
+    }
+
     final String url;
     final headers = <String, String>{"Content-Type": "application/json"};
     if (trimmedKey.isNotEmpty) {
@@ -1201,6 +1230,43 @@ class ModelProviderManager {
           ? name
           : id;
       result.add(ModelInfo(id, shownName));
+    }
+    result.sort((a, b) => a.originName.compareTo(b.originName));
+    return result;
+  }
+
+  static const String trustedRouterModelsUrl =
+      "https://api.trustedrouter.com/v1/models";
+
+  /// The TrustedRouter catalog is public and also lists image, speech,
+  /// embedding and other models, which are marked as not supporting
+  /// chat and skipped here. It is fetched without the API key, and
+  /// redirects are not followed so the request only ever reaches
+  /// api.trustedrouter.com. Sorted by model ID.
+  static Future<List<ModelInfo>> _fetchTrustedRouterModels() async {
+    final response = await AppHttp.dio.get(
+      trustedRouterModelsUrl,
+      options: Options(
+        headers: {"Content-Type": "application/json"},
+        followRedirects: false,
+        validateStatus: (status) => status == 200,
+      ),
+    );
+    final data = response.data is String
+        ? jsonDecode(response.data)
+        : response.data;
+    final rawModels = data["data"] as List? ?? [];
+    final seen = <String>{};
+    final result = <ModelInfo>[];
+    for (final m in rawModels) {
+      // Skip a malformed entry instead of failing the whole list.
+      if (m is! Map) continue;
+      final details = m["trustedrouter"];
+      if (details is Map && details["supports_chat"] == false) continue;
+      final id = m["id"];
+      if (id is! String || id.isEmpty || !seen.add(id)) continue;
+      final name = m["name"];
+      result.add(ModelInfo(id, name is String && name.isNotEmpty ? name : id));
     }
     result.sort((a, b) => a.originName.compareTo(b.originName));
     return result;
