@@ -12,6 +12,14 @@ import "package:ciyue/services/whisper.dart";
 import "package:ciyue/ui/pages/translate/conversation_peer.dart";
 
 import "package:ciyue/services/conversation.dart";
+import "package:ciyue/core/app_globals.dart"
+    show mainDatabase, dictionaryListDao;
+import "package:ciyue/database/app/daos.dart" show PersonalDictionaryDao;
+import "package:ciyue/models/dictionary_lookup.dart" show DictionaryType;
+import "package:ciyue/services/lookup_keys.dart" show normalizePersonalHeadword;
+import "package:ciyue/services/conversation_translation.dart";
+import "package:ciyue/repositories/settings.dart" show settings;
+import "package:ciyue/services/ai.dart" show AI, isAiProviderConfigured;
 import "package:ciyue/ui/core/custom_context_menu.dart" show LookupMenuItem;
 import "package:ciyue/services/offline_translator.dart";
 import "package:ciyue/services/translation_sources.dart";
@@ -199,15 +207,211 @@ class _ConversationPageState extends State<ConversationPage>
 
   int generation = 0;
   bool get busy => active || looping;
-  late final session = Conversation(
-    offline: offlineText,
-    online: (text, from, to) async => (await const GoogleFreeSource().translate(
-      context,
+  final translation = ConversationTranslation();
+  final books = <String, ({int id, String name})>{};
+  ConversationTone tone = ConversationTone.natural;
+  String? provider;
+  bool sentToAI = false;
+
+  Future<Map<String, String>> lookup(int id, List<String> candidates) async {
+    final dao = PersonalDictionaryDao(mainDatabase);
+    final keys = {
+      for (final word in candidates) word: normalizePersonalHeadword(word),
+    };
+    final rows = await dao.resolveHeadwords(id, keys.values);
+    final articles = await dao.articlesByIds(
+      keys.values
+          .map((key) => rows[key]?.articleId)
+          .whereType<int>()
+          .toSet()
+          .take(24),
+    );
+    final bodies = {
+      for (final article in articles)
+        if (article.dictionaryId == id) article.id: article.body,
+    };
+    final result = <String, String>{};
+    for (final item in keys.entries) {
+      final body = bodies[rows[item.value]?.articleId];
+      if (body != null) result[item.key] = body;
+    }
+    return result;
+  }
+
+  Future<String> translateTurn(
+    String text,
+    String from,
+    String to, {
+    required bool offline,
+    bool reverse = false,
+  }) {
+    final id = generation;
+    final book = books[from];
+    final selected = offline ? null : provider;
+    sentToAI = false;
+    return translation.translate(
       text: text,
-      sourceLanguage: from,
-      targetLanguage: to,
-    )).text,
+      from: from,
+      to: to,
+      reverse: reverse,
+      current: () => mounted && generation == id,
+      lookup: book == null ? null : (terms) => lookup(book.id, terms),
+      tone: reverse ? ConversationTone.natural : tone,
+      standard: offline
+          ? offlineText
+          : (input, source, target) async =>
+                (await const GoogleFreeSource().translate(
+                  context,
+                  text: input,
+                  sourceLanguage: source,
+                  targetLanguage: target,
+                )).text,
+      ai: selected == null
+          ? null
+          : (prompt) {
+              if (settings.aiProvider != selected ||
+                  !isAiProviderConfigured(selected)) {
+                throw StateError("AI configuration changed");
+              }
+              final config = settings.getAiProviderConfig(selected);
+              sentToAI = true;
+              return AI(
+                provider: selected,
+                model: config["model"] ?? "",
+                apikey: config["apiKey"] ?? "",
+              ).request(prompt);
+            },
+    );
+  }
+
+  late final session = Conversation(
+    offline: (text, from, to) => translateTurn(text, from, to, offline: true),
+    online: (text, from, to) => translateTurn(text, from, to, offline: false),
   );
+
+  Future<void> chooseBook(String language) async {
+    final l = AppLocalizations.of(context)!;
+    try {
+      final dictionaries = (await dictionaryListDao.all())
+          .where((d) => DictionaryType.isPersonal(d.type))
+          .toList();
+      if (!mounted || busy) return;
+      final chosen = await showModalBottomSheet<int>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                title: Text(l.conversationNoGlossary),
+                onTap: () => Navigator.pop(ctx, -1),
+              ),
+              if (dictionaries.isEmpty)
+                ListTile(title: Text(l.conversationNoBooks)),
+              for (final d in dictionaries)
+                ListTile(
+                  title: Text(d.title ?? d.path),
+                  onTap: () => Navigator.pop(ctx, d.id),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || chosen == null) return;
+      setState(() {
+        translation.clear();
+        books.remove(language);
+        if (chosen != -1) {
+          final d = dictionaries.firstWhere((d) => d.id == chosen);
+          books[language] = (id: d.id, name: d.title ?? d.path);
+        }
+      });
+    } catch (_) {
+      if (mounted) report(l.personalDictionaryLoadFailed);
+    }
+  }
+
+  Widget preferences(AppLocalizations l) {
+    final selected = settings.aiProvider;
+    final ready = isAiProviderConfigured(selected);
+    return Column(
+      children: [
+        ExpansionTile(
+          title: Text(l.conversationGlossary),
+          enabled: !busy,
+          children: [
+            Text(l.conversationGlossaryHelp),
+            for (final lang in ["fa", "en"])
+              ListTile(
+                title: Text(
+                  lang == "fa"
+                      ? "${l.languageNameFa} → ${l.languageNameEn}"
+                      : "${l.languageNameEn} → ${l.languageNameFa}",
+                  textDirection: TextDirection.ltr,
+                ),
+                subtitle: Text(books[lang]?.name ?? l.conversationNoGlossary),
+                onTap: busy ? null : () => chooseBook(lang),
+              ),
+          ],
+        ),
+        if (!local) ...[
+          SwitchListTile(
+            title: Text("${l.conversationAI} · ${provider ?? selected}"),
+            subtitle: Text(
+              !ready
+                  ? l.conversationAISetup
+                  : provider == null
+                  ? l.conversationAIHelp
+                  : settings
+                            .getAiProviderConfig(selected)["model"]
+                            ?.toString() ??
+                        "",
+            ),
+            value: provider != null,
+            onChanged: busy || (!ready && provider == null)
+                ? null
+                : (enabled) => setState(() {
+                    provider = enabled ? selected : null;
+                    translation.setContext(false);
+                    translations.clear();
+                  }),
+          ),
+          if (provider != null) ...[
+            SwitchListTile(
+              title: Text(l.conversationContext),
+              subtitle: Text(l.conversationContextHelp),
+              value: translation.contextEnabled,
+              onChanged: busy
+                  ? null
+                  : (v) => setState(() => translation.setContext(v)),
+            ),
+            ListTile(
+              title: Text(l.conversationTone),
+              trailing: DropdownButton<ConversationTone>(
+                value: tone,
+                onChanged: busy
+                    ? null
+                    : (v) {
+                        if (v != null) setState(() => tone = v);
+                      },
+                items: [
+                  for (final t in ConversationTone.values)
+                    DropdownMenuItem(
+                      value: t,
+                      child: Text(switch (t) {
+                        ConversationTone.natural => l.conversationNatural,
+                        ConversationTone.formal => l.conversationFormal,
+                        ConversationTone.casual => l.conversationCasual,
+                      }),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
 
   @override
   void initState() {
@@ -470,11 +674,13 @@ class _ConversationPageState extends State<ConversationPage>
       }),
       onOutput: (output) => setState(() {
         translations[source] = output;
-        history.add((
+        final line = (
           language: source,
           original: fields[source]!.text,
           translation: output,
-        ));
+        );
+        history.add(line);
+        if (sentToAI) translation.remember(line);
       }),
       speak: speak,
       inputError: l.conversationMicError,
@@ -495,10 +701,12 @@ class _ConversationPageState extends State<ConversationPage>
     final l = AppLocalizations.of(context)!;
     setState(() => checking = true);
     try {
-      final back = await (local ? session.offline : session.online)(
+      final back = await translateTurn(
         text,
         from == "fa" ? "en" : "fa",
         from,
+        offline: local,
+        reverse: true,
       ).timeout(const Duration(seconds: 65));
       if (!mounted || id != generation) return;
       if (back.trim().isEmpty) throw StateError("empty");
@@ -653,6 +861,7 @@ class _ConversationPageState extends State<ConversationPage>
                                   }
                                   setState(() {
                                     history.clear();
+                                    translation.clear();
                                     translations.clear();
                                     for (final field in fields.values) {
                                       field.clear();
@@ -901,9 +1110,15 @@ class _ConversationPageState extends State<ConversationPage>
             if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
             side("en"),
             SwitchListTile(
-              title: Text(l.conversationCloud),
+              title: Text(
+                provider == null ? l.conversationCloud : l.conversationOnline,
+              ),
               subtitle: Text(
-                local ? l.conversationLocal : l.conversationPrivacy,
+                local
+                    ? l.conversationLocal
+                    : provider == null
+                    ? l.conversationPrivacy
+                    : l.conversationAIHelp,
               ),
               value: !local,
               onChanged: busy
@@ -911,12 +1126,15 @@ class _ConversationPageState extends State<ConversationPage>
                   : (value) {
                       setState(() {
                         local = !value;
+                        provider = null;
+                        translation.setContext(false);
                         translations.clear();
                         automatic = false;
                       });
                       if (local) unawaited(checkSupport(warn: true));
                     },
             ),
+            preferences(l),
             SwitchListTile(
               title: Text(l.conversationAuto),
               value: automatic && allowMic,
