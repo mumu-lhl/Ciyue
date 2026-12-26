@@ -1,4 +1,6 @@
-import "package:ciyue/services/bergamot/local_engine.dart";
+import "package:ciyue/viewModels/translate_view_model.dart"
+    show resolveTranslateTargetDefault;
+import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/services/bergamot/pack_panel.dart";
 
 import "dart:convert";
@@ -67,9 +69,7 @@ class _EntryTranslationState extends State<EntryTranslation> {
   bool external = false;
   String sourceLanguage = "auto";
   String? chosenLanguage;
-  String get language =>
-      chosenLanguage ??
-      (Localizations.localeOf(context).languageCode == "fa" ? "fa" : "en");
+  String get language => chosenLanguage ?? resolveTranslateTargetDefault();
   bool selected = false, busy = false, failed = false;
   Future<void> apply(bool restore) async {
     setState(() {
@@ -100,7 +100,7 @@ class _EntryTranslationState extends State<EntryTranslation> {
         }
         if (!external) {
           values.addAll(
-            await translateLocally(
+            await offlineSource.batch(
               texts.cast<String>(),
               sourceLanguage,
               target,

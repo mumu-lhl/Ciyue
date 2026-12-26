@@ -66,7 +66,11 @@ class _PackPanelState extends State<PackPanel> {
         }, imports: imports);
       }
     } catch (_) {
-      if (!cancel.isCancelled && mounted) setState(() => error = pair);
+      if (mounted &&
+          (!cancel.isCancelled ||
+              cancel.cancelError?.error is PackSizeExceeded)) {
+        setState(() => error = pair);
+      }
     } finally {
       if (mounted) {
         setState(() => token = null);

@@ -48,14 +48,31 @@ Future<Map<String, File>> localAssets(List<String> pairs) async {
   return assets;
 }
 
+Future<bool> validPackFiles(Directory dir, Map<String, String> files) async {
+  for (final entry in files.entries) {
+    if (!await _matches(File(p.join(dir.path, entry.key)), entry.value)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 Future<Set<String>> installedPairs() async {
   final dir = await packRoot();
-  final names = await dir.list().map((f) => p.basename(f.path)).toSet();
-  if (!names.containsAll(runtimeFiles.keys)) return {};
-  return {
-    for (final entry in modelCatalogue.entries)
-      if (entry.value.every((f) => names.contains(f.name))) entry.key,
-  };
+  if (!await validPackFiles(dir, runtimeFiles)) return {};
+  final installed = <String>{};
+  for (final entry in modelCatalogue.entries) {
+    if (await validPackFiles(dir, {
+      for (final f in entry.value) f.name: f.digest,
+    })) {
+      installed.add(entry.key);
+    }
+  }
+  return installed;
+}
+
+class PackSizeExceeded implements Exception {
+  const PackSizeExceeded();
 }
 
 Future<void> removePair(String pair) async {
@@ -107,7 +124,9 @@ Future<void> installPairs(
         f.path,
         cancelToken: cancel,
         onReceiveProgress: (count, _) {
-          if (count > limit) cancel.cancel();
+          if (count > limit && !cancel.isCancelled) {
+            cancel.cancel(const PackSizeExceeded());
+          }
         },
       );
     } else {

@@ -1,4 +1,6 @@
-import "package:ciyue/services/bergamot/local_engine.dart";
+import "package:ciyue/viewModels/translate_view_model.dart"
+    show resolveTranslateTargetDefault;
+import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/services/entry_translation_cache.dart";
 import "package:ciyue/services/offline_translator.dart";
@@ -48,9 +50,7 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final language =
-        target ??
-        (Localizations.localeOf(context).languageCode == "fa" ? "fa" : "en");
+    final language = target ?? resolveTranslateTargetDefault();
     return ExpansionTile(
       title: Text(l.translateEntry),
       children: [
@@ -88,7 +88,7 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
                   });
                   try {
                     final result = !external
-                        ? (await translateLocally(
+                        ? (await offlineSource.batch(
                             [widget.text],
                             sourceLanguage,
                             language,

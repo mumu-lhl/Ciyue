@@ -1,4 +1,8 @@
 import "dart:convert";
+import "dart:io" show Platform;
+
+import "package:ciyue/services/bergamot/local_engine.dart";
+
 import "dart:math" as math;
 
 import "package:ciyue/core/app_globals.dart";
@@ -9,6 +13,51 @@ import "package:ciyue/services/ai.dart"
     show ModelProviderManager, isAiProviderConfigured;
 import "package:ciyue/services/translation.dart";
 import "package:material_ui/material_ui.dart";
+
+/// Only this source is invoked by private offline and dictionary views.
+/// The multi-source page runs it only when explicitly enabled.
+class OfflineTranslatorSource extends TranslationSource {
+  const OfflineTranslatorSource();
+  @override
+  String get id => "bergamot";
+  @override
+  String get name => "Bergamot (offline)";
+  @override
+  bool get requiresConfig => false;
+  @override
+  bool get isConfigured => Platform.isAndroid;
+
+  Future<List<String>> batch(List<String> texts, String from, String to) =>
+      translateLocally(texts, from, to);
+
+  @override
+  Future<TranslationResult> translate(
+    BuildContext context, {
+    required String text,
+    required String sourceLanguage,
+    required String targetLanguage,
+  }) async {
+    if (text.trim().isEmpty) return TranslationResult(text: text);
+    final from = sourceLanguage == "auto"
+        ? await identifyLanguage(text)
+        : sourceLanguage;
+    final lines = text.split("\n");
+    final values = await batch(
+      lines.where((line) => line.trim().isNotEmpty).toList(),
+      from,
+      targetLanguage,
+    );
+    var i = 0;
+    return TranslationResult(
+      text: lines
+          .map((line) => line.trim().isEmpty ? line : values[i++])
+          .join("\n"),
+      detectedLanguage: sourceLanguage == "auto" ? from : null,
+    );
+  }
+}
+
+const offlineSource = OfflineTranslatorSource();
 
 /// A single translation source in the multi-source system.
 ///
@@ -838,6 +887,7 @@ List<TranslationSource> get allTranslationSources => [
   const TencentFreeSource(),
   const VolcengineFreeSource(),
   const YandexFreeSource(),
+  if (Platform.isAndroid) offlineSource,
   for (final providerId in ModelProviderManager.modelProviders.keys)
     AiProviderSource(providerId),
   const DeepLXSource(),
