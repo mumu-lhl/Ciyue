@@ -99,8 +99,8 @@ void main() {
     );
   });
 
-  for (final separator in ["\n", "\n\n"]) {
-    testWidgets("copy preserves ${separator.length} line breaks", (
+  for (final separator in ["\n", "\n\n", "\n\u200B\n"]) {
+    testWidgets("copy preserves separator ${separator.codeUnits}", (
       tester,
     ) async {
       final definition = "first${separator}second";
@@ -116,7 +116,7 @@ void main() {
       expect(tester.getSize(first).height, tester.getSize(second).height);
       expect(
         tester.getTopLeft(second).dy - tester.getTopLeft(first).dy,
-        tester.getSize(first).height * separator.length,
+        tester.getSize(first).height * "\n".allMatches(separator).length,
       );
       String? copied;
       final messenger = tester.binding.defaultBinaryMessenger;

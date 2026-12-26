@@ -308,9 +308,7 @@ class _Renderer {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final line in lines) _SelectionGroup(child: _richLine(line)),
-        ],
+        children: [for (final line in lines) _richLine(line)],
       ),
     ),
   );
@@ -320,15 +318,19 @@ class _Renderer {
         .map((span) => span is _KrefSpan ? span.word : span.toPlainText())
         .join();
     final direction = entryTextDirection(visible, settings.entryDirection);
-    return Directionality(
-      textDirection: direction,
-      child: Text.rich(
-        // Empty paragraphs need a selectable fragment to retain their place.
-        visible.isEmpty && spans.every((s) => s is TextSpan)
-            ? const TextSpan(text: _emptyLineMarker)
-            : TextSpan(children: spans),
-        style: _body,
+    final empty = visible.isEmpty && spans.every((s) => s is TextSpan);
+    return _SelectionGroup(
+      emptyLine: empty,
+      child: Directionality(
         textDirection: direction,
+        child: Text.rich(
+          // Empty paragraphs need a selectable fragment to retain their place.
+          empty
+              ? const TextSpan(text: _emptyLineMarker)
+              : TextSpan(children: spans),
+          style: _body,
+          textDirection: direction,
+        ),
       ),
     );
   }
@@ -634,10 +636,15 @@ class _Renderer {
 // Group inline fragments before joining logical lines. Soft wraps and links
 // within a line must not introduce extra separators in the clipboard.
 class _SelectionGroup extends StatefulWidget {
-  const _SelectionGroup({required this.child, this.separateLines = false});
+  const _SelectionGroup({
+    required this.child,
+    this.separateLines = false,
+    this.emptyLine = false,
+  });
 
   final Widget child;
   final bool separateLines;
+  final bool emptyLine;
 
   @override
   State<_SelectionGroup> createState() => _SelectionGroupState();
@@ -646,7 +653,7 @@ class _SelectionGroup extends StatefulWidget {
 class _SelectionGroupState extends State<_SelectionGroup> {
   late final StaticSelectionContainerDelegate delegate = widget.separateLines
       ? _DefinitionSelectionDelegate()
-      : StaticSelectionContainerDelegate();
+      : _LineSelectionDelegate(() => widget.emptyLine);
 
   @override
   Widget build(BuildContext context) =>
@@ -661,6 +668,19 @@ class _SelectionGroupState extends State<_SelectionGroup> {
 
 const _emptyLineMarker = "\u200B";
 
+class _LineSelectionDelegate extends StaticSelectionContainerDelegate {
+  _LineSelectionDelegate(this.isEmptyLine);
+
+  final bool Function() isEmptyLine;
+
+  @override
+  SelectedContent? getSelectedContent() {
+    final content = super.getSelectedContent();
+    if (content == null || !isEmptyLine()) return content;
+    return const SelectedContent(plainText: "");
+  }
+}
+
 class _DefinitionSelectionDelegate extends StaticSelectionContainerDelegate {
   @override
   SelectedContent? getSelectedContent() {
@@ -670,9 +690,7 @@ class _DefinitionSelectionDelegate extends StaticSelectionContainerDelegate {
       final selected = selectables[i].getSelectedContent();
       if (selected == null) continue;
       if (previous != null) buffer.write("\n" * (i - previous));
-      if (selected.plainText != _emptyLineMarker) {
-        buffer.write(selected.plainText);
-      }
+      buffer.write(selected.plainText);
       previous = i;
     }
     return previous == null
