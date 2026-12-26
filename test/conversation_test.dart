@@ -173,10 +173,60 @@ void main() {
     try {
       await File("${folder.path}/download").writeAsString("not a model");
       await expectLater(
-        unpackWhisper(folder.path, WhisperSize.tiny),
+        unpackSpeechModel(folder.path, SpeechModel.tiny),
         throwsFormatException,
       );
-      expect(hasWhisper(folder.path), isFalse);
+      expect(hasSpeechModel(folder.path, SpeechModel.tiny), isFalse);
+    } finally {
+      await folder.delete(recursive: true);
+    }
+  });
+
+  test("session keeps the latest 50 turns and clears its contents", () {
+    final history = ConversationHistory();
+    for (var i = 0; i < 53; i++) {
+      history.add((original: "$i", language: "fa", translation: "hello"));
+    }
+    expect(history.lines.length, 50);
+    expect(history.lines.first.original, "3");
+    expect(history.lines.last.original, "52");
+    expect(() => history.lines.clear(), throwsUnsupportedError);
+    history.clear();
+    expect(history.isEmpty, isTrue);
+  });
+
+  test(
+    "the Persian model uses its own files and cannot replace Whisper",
+    () async {
+      final folder = await Directory.systemTemp.createTemp("speech-check-");
+      try {
+        for (final name in ["tokens.txt", "model.int8.onnx"]) {
+          await File("${folder.path}/$name").writeAsString("data");
+        }
+        expect(hasSpeechModel(folder.path, SpeechModel.shenava), isTrue);
+        expect(hasSpeechModel(folder.path, SpeechModel.small), isFalse);
+        expect(
+          SpeechModel.shenava.archivePath("tokens.txt"),
+          endsWith("/tokens.txt"),
+        );
+        expect(
+          SpeechModel.tiny.archivePath("tokens.txt"),
+          endsWith("/tiny-tokens.txt"),
+        );
+      } finally {
+        await folder.delete(recursive: true);
+      }
+    },
+  );
+  test("reject a truncated Shenava archive before extraction", () async {
+    final folder = await Directory.systemTemp.createTemp("shenava-check-");
+    try {
+      await File("${folder.path}/download").writeAsString("BZ");
+      await expectLater(
+        unpackSpeechModel(folder.path, SpeechModel.shenava),
+        throwsFormatException,
+      );
+      expect(hasSpeechModel(folder.path, SpeechModel.shenava), isFalse);
     } finally {
       await folder.delete(recursive: true);
     }

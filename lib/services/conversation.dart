@@ -85,3 +85,21 @@ Future<void> alternateTurns(
     language = language == "en" ? "fa" : "en";
   }
 }
+
+typedef ConversationLine = ({
+  String language,
+  String original,
+  String translation,
+});
+
+class ConversationHistory {
+  final _lines = <ConversationLine>[];
+  List<ConversationLine> get lines => List.unmodifiable(_lines);
+  bool get isEmpty => _lines.isEmpty;
+  void add(ConversationLine line) {
+    if (_lines.length == 50) _lines.removeAt(0);
+    _lines.add(line);
+  }
+
+  void clear() => _lines.clear();
+}

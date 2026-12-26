@@ -6,7 +6,11 @@ import "package:archive/archive_io.dart";
 import "package:crypto/crypto.dart";
 import "package:sherpa_onnx/sherpa_onnx.dart" as sherpa;
 
-enum WhisperSize {
+enum SpeechModel {
+  shenava(
+    "Shenava Koochik · 95 MiB",
+    "45847bbd09aa895770e94a1eedb0866e357b60679155ffd05dc21e480d5c4d3b",
+  ),
   tiny(
     "Tiny · 111 MiB",
     "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
@@ -16,17 +20,23 @@ enum WhisperSize {
     "486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6",
   );
 
-  const WhisperSize(this.label, this.digest);
+  const SpeechModel(this.label, this.digest);
   final String label, digest;
-  String get model => "sherpa-onnx-whisper-$name";
+  String get model => this == shenava
+      ? "sherpa-onnx-nemo-ctc-fa-shenava-koochik-v1.0-non-streaming-int8-2026-06-26"
+      : "sherpa-onnx-whisper-$name";
+  List<String> get files =>
+      this == shenava ? const ["model.int8.onnx", "tokens.txt"] : _files;
+  String archivePath(String file) =>
+      "$model/${this == shenava ? "" : "$name-"}$file";
 }
 
 const _files = ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"];
 
-Future<void> unpackWhisper(String path, WhisperSize size) async {
+Future<void> unpackSpeechModel(String path, SpeechModel size) async {
   final file = File("$path/download");
   if ((await sha256.bind(file.openRead()).first).toString() != size.digest) {
-    throw const FormatException("Invalid Whisper archive");
+    throw const FormatException("Invalid speech archive");
   }
   final input = InputFileStream(file.path);
   try {
@@ -37,8 +47,8 @@ Future<void> unpackWhisper(String path, WhisperSize size) async {
       throwOnError: true,
       callback: (entry) {
         if (!entry.isFile || entry.isSymbolicLink) return;
-        for (final name in _files) {
-          if (entry.name != "${size.model}/${size.name}-$name") continue;
+        for (final name in size.files) {
+          if (entry.name != size.archivePath(name)) continue;
           final out = OutputFileStream("$path/$name");
           try {
             entry.writeContent(out);
@@ -51,20 +61,22 @@ Future<void> unpackWhisper(String path, WhisperSize size) async {
   } finally {
     input.closeSync();
   }
-  if (!hasWhisper(path)) throw const FormatException("Missing model files");
+  if (!hasSpeechModel(path, size)) {
+    throw const FormatException("Missing model files");
+  }
   await file.delete();
 }
 
-bool hasWhisper(String path) =>
-    _files.every((name) => File("$path/$name").existsSync());
+bool hasSpeechModel(String path, SpeechModel size) =>
+    size.files.every((name) => File("$path/$name").existsSync());
 
-Future<void> _extract(String path, WhisperSize size) =>
-    Isolate.run(() => unpackWhisper(path, size));
+Future<void> _extract(String path, SpeechModel size) =>
+    Isolate.run(() => unpackSpeechModel(path, size));
 
-Future<void> installWhisper(
+Future<void> installSpeechModel(
   String path,
   HttpClient client,
-  WhisperSize size,
+  SpeechModel size,
   bool Function() cancelled,
 ) async {
   final dir = Directory(path);
@@ -77,14 +89,14 @@ Future<void> installWhisper(
       ),
     )).close();
     if (response.statusCode != 200) {
-      throw const HttpException("Whisper download failed");
+      throw const HttpException("Speech model download failed");
     }
     var bytes = 0;
     await response
         .timeout(const Duration(seconds: 45))
         .map((chunk) {
           bytes += chunk.length;
-          if (bytes > (size == WhisperSize.tiny ? 120 : 620) * 1024 * 1024) {
+          if (bytes > (size == SpeechModel.small ? 620 : 120) * 1024 * 1024) {
             throw const FormatException("Oversized download");
           }
           return chunk;
@@ -92,33 +104,43 @@ Future<void> installWhisper(
         .pipe(File("${tmp.path}/download").openWrite());
     if (cancelled()) return;
     await _extract(tmp.path, size);
-    if (cancelled() || hasWhisper(path)) return;
+    if (cancelled() || hasSpeechModel(path, size)) return;
     await tmp.rename(path);
   } finally {
     if (await tmp.exists()) await tmp.delete(recursive: true);
   }
 }
 
-({String text, String language}) recognizeWhisper(
+({String text, String language}) recognizeSpeech(
   String dir,
   Int16List pcm,
-  String language,
-) {
+  String language, {
+  bool persian = false,
+}) {
   sherpa.initBindings();
   final model = sherpa.OfflineRecognizer(
     sherpa.OfflineRecognizerConfig(
-      model: sherpa.OfflineModelConfig(
-        debug: false,
-        modelType: "whisper",
-        numThreads: 2,
-        tokens: "$dir/tokens.txt",
-        whisper: sherpa.OfflineWhisperModelConfig(
-          encoder: "$dir/encoder.int8.onnx",
-          decoder: "$dir/decoder.int8.onnx",
-          task: "transcribe",
-          language: language,
-        ),
-      ),
+      model: persian
+          ? sherpa.OfflineModelConfig(
+              debug: false,
+              numThreads: 2,
+              tokens: "$dir/tokens.txt",
+              nemoCtc: sherpa.OfflineNemoEncDecCtcModelConfig(
+                model: "$dir/model.int8.onnx",
+              ),
+            )
+          : sherpa.OfflineModelConfig(
+              debug: false,
+              modelType: "whisper",
+              numThreads: 2,
+              tokens: "$dir/tokens.txt",
+              whisper: sherpa.OfflineWhisperModelConfig(
+                encoder: "$dir/encoder.int8.onnx",
+                decoder: "$dir/decoder.int8.onnx",
+                task: "transcribe",
+                language: language,
+              ),
+            ),
     ),
   );
   try {
@@ -131,7 +153,7 @@ Future<void> installWhisper(
       st.acceptWaveform(samples: samples, sampleRate: 16000);
       model.decode(st);
       final r = model.getResult(st);
-      return (text: r.text.trim(), language: r.lang);
+      return (text: r.text.trim(), language: persian ? "fa" : r.lang);
     } finally {
       st.free();
     }
@@ -143,5 +165,15 @@ Future<void> installWhisper(
 Future<({String text, String language})> decodeSpeech(
   String dir,
   Int16List pcm,
-  String language,
-) => Isolate.run(() => recognizeWhisper(dir, pcm, language));
+  String language, {
+  String? persianDir,
+}) => Isolate.run(() {
+  if (language == "fa" && persianDir != null) {
+    return recognizeSpeech(persianDir, pcm, "fa", persian: true);
+  }
+  final draft = recognizeSpeech(dir, pcm, language);
+  if (language.isEmpty && draft.language == "fa" && persianDir != null) {
+    return recognizeSpeech(persianDir, pcm, "fa", persian: true);
+  }
+  return draft;
+});

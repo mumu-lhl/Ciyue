@@ -7,6 +7,7 @@ import "package:ciyue/ui/core/word_display/buttons.dart"
 import "dart:io";
 
 import "package:path_provider/path_provider.dart";
+import "package:url_launcher/url_launcher.dart";
 import "package:ciyue/services/whisper.dart";
 import "package:ciyue/ui/pages/translate/conversation_peer.dart";
 
@@ -39,11 +40,23 @@ class _ConversationPageState extends State<ConversationPage>
   final peer = GlobalKey<PeerPanelState>();
   bool connected = false, detect = false;
   String? modelRoot;
-  WhisperSize? whisper;
+  SpeechModel? whisper;
+  bool persian = false;
+  final history = ConversationHistory();
+  bool canStart(String language) => allowMic || (language == "fa" && persian);
+  void select(SpeechModel size, bool enabled) {
+    if (size == SpeechModel.shenava) {
+      persian = enabled;
+    } else {
+      whisper = enabled ? size : null;
+    }
+    if (!allowMic) automatic = false;
+  }
+
   HttpClient? download;
   bool get allowMic =>
       whisper != null || (support?.canListen(local: local) ?? false);
-  String modelDir(WhisperSize size) => "$modelRoot/${size.model}";
+  String modelDir(SpeechModel size) => "$modelRoot/${size.model}";
 
   Future<void> loadModels() async {
     try {
@@ -57,26 +70,74 @@ class _ConversationPageState extends State<ConversationPage>
     }
   }
 
-  Future<void> manage(WhisperSize size) async {
+  Future<void> manage(SpeechModel size) async {
     if (busy) return;
-    final id = ++generation;
     final path = modelDir(size);
+    final installed = hasSpeechModel(path, size);
+    if (!installed && size == SpeechModel.shenava) {
+      final l = AppLocalizations.of(context)!;
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(size.label),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(l.conversationShenava),
+                TextButton(
+                  onPressed: () async {
+                    final url = Uri.https(
+                      "creativecommons.org",
+                      "/licenses/by-nc/4.0/",
+                    );
+                    try {
+                      if (await launchUrl(url)) return;
+                    } catch (_) {
+                      // The license URL is still useful without a browser.
+                    }
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(
+                        ctx,
+                      ).showSnackBar(SnackBar(content: Text(url.toString())));
+                    }
+                  },
+                  child: const Text("CC BY-NC 4.0"),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l.conversationInstall),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || accepted != true || busy) return;
+    }
+    final id = ++generation;
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20);
     download = client;
     setState(() => checking = true);
     try {
-      if (hasWhisper(path)) {
-        if (whisper == size) whisper = null;
+      if (installed) {
+        if (size == SpeechModel.shenava || whisper == size) select(size, false);
         await Directory(path).delete(recursive: true);
       } else {
-        await installWhisper(
+        await installSpeechModel(
           path,
           client,
           size,
           () => !mounted || generation != id,
         );
-        if (mounted && generation == id) whisper = size;
+        if (mounted && generation == id) select(size, true);
       }
     } catch (_) {
       if (mounted && id == generation) {
@@ -90,19 +151,27 @@ class _ConversationPageState extends State<ConversationPage>
   }
 
   Widget models(AppLocalizations l) => ExpansionTile(
-    title: Text(l.conversationWhisper),
-    subtitle: whisper == null ? null : Text(whisper!.label),
+    title: Text(l.conversationModels),
+    subtitle: !persian && whisper == null
+        ? null
+        : Text(
+            [
+              if (persian) SpeechModel.shenava.label,
+              if (whisper != null) "Whisper ${whisper!.label}",
+            ].join(" · "),
+          ),
     children: [
       Text(l.conversationWhisperHelp),
-      for (final size in WhisperSize.values)
-        if (hasWhisper(modelDir(size)))
+      for (final size in SpeechModel.values)
+        if (hasSpeechModel(modelDir(size), size))
           ListTile(
             title: Text(size.label),
+            subtitle: size == SpeechModel.shenava
+                ? Text(l.conversationShenava)
+                : null,
             leading: Switch(
-              value: whisper == size,
-              onChanged: busy
-                  ? null
-                  : (v) => setState(() => whisper = v ? size : null),
+              value: size == SpeechModel.shenava ? persian : whisper == size,
+              onChanged: busy ? null : (v) => setState(() => select(size, v)),
             ),
             trailing: IconButton(
               tooltip: l.delete,
@@ -329,7 +398,7 @@ class _ConversationPageState extends State<ConversationPage>
   }
 
   Future<void> start(String first) async {
-    if (busy || !allowMic) return;
+    if (busy || !canStart(first)) return;
     final id = ++generation;
     setState(() => looping = true);
     try {
@@ -370,7 +439,8 @@ class _ConversationPageState extends State<ConversationPage>
           partial = "";
         });
         final model = whisper;
-        if (model == null) return audio("listen", from);
+        final usePersian = persian && from == "fa";
+        if (model == null && !usePersian) return audio("listen", from);
         final data = await channel
             .invokeMethod<Uint8List>("capture")
             .timeout(
@@ -384,9 +454,10 @@ class _ConversationPageState extends State<ConversationPage>
         setState(() => partial = l.conversationProcessing);
         final pcm = Int16List.view(Uint8List.fromList(data).buffer);
         final result = await decodeSpeech(
-          modelDir(model),
+          modelDir(model ?? SpeechModel.shenava),
           pcm,
-          detect ? "" : from,
+          detect && model != null ? "" : from,
+          persianDir: persian ? modelDir(SpeechModel.shenava) : null,
         );
         if (detect) source = result.language;
         return result.text;
@@ -396,7 +467,14 @@ class _ConversationPageState extends State<ConversationPage>
         fields[source]!.text = text;
         translations.remove(source);
       }),
-      onOutput: (output) => setState(() => translations[source] = output),
+      onOutput: (output) => setState(() {
+        translations[source] = output;
+        history.add((
+          language: source,
+          original: fields[source]!.text,
+          translation: output,
+        ));
+      }),
       speak: speak,
       inputError: l.conversationMicError,
       translationError: local ? l.conversationTestFail : l.translationFailed,
@@ -462,6 +540,66 @@ class _ConversationPageState extends State<ConversationPage>
     );
   }
 
+  Future<void> showHistory() async {
+    final l = AppLocalizations.of(context)!;
+    final lines = history.lines.reversed.toList();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          children: [
+            ListTile(
+              title: Text(l.conversationSession),
+              subtitle: Text(l.conversationSessionInfo),
+              trailing: IconButton(
+                tooltip: l.conversationClearSession,
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () {
+                  setState(() {
+                    history.clear();
+                    translations.clear();
+                    for (final field in fields.values) {
+                      field.clear();
+                    }
+                  });
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: lines.length,
+                itemBuilder: (context, index) {
+                  final line = lines[index];
+                  final fa = line.language == "fa";
+                  return ListTile(
+                    title: SelectableText(
+                      line.original,
+                      textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+                    ),
+                    subtitle: SelectableText(
+                      line.translation,
+                      textDirection: fa ? TextDirection.ltr : TextDirection.rtl,
+                    ),
+                    trailing: IconButton(
+                      tooltip: l.conversationReplay,
+                      icon: const Icon(Icons.volume_up),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        unawaited(replay(line.translation, fa ? "en" : "fa"));
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget side(String from) {
     final l = AppLocalizations.of(context)!;
     final fa = from == "fa";
@@ -491,6 +629,7 @@ class _ConversationPageState extends State<ConversationPage>
                   textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
                 ),
               if (local &&
+                  !(fa && persian) &&
                   whisper == null &&
                   support?.packs == true &&
                   packs.containsKey(from)) ...[
@@ -511,7 +650,9 @@ class _ConversationPageState extends State<ConversationPage>
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   FilledButton.icon(
-                    onPressed: busy || !allowMic ? null : () => start(from),
+                    onPressed: busy || !canStart(from)
+                        ? null
+                        : () => start(from),
                     icon: const Icon(Icons.mic),
                     label: Text(
                       listening == from
@@ -608,6 +749,12 @@ class _ConversationPageState extends State<ConversationPage>
       appBar: AppBar(
         title: Text(l.conversationTitle),
         actions: [
+          if (!history.isEmpty)
+            IconButton(
+              tooltip: l.conversationSession,
+              onPressed: busy ? null : showHistory,
+              icon: const Icon(Icons.history),
+            ),
           if (busy)
             IconButton(
               tooltip: l.cancel,
@@ -633,7 +780,7 @@ class _ConversationPageState extends State<ConversationPage>
           children: [
             if (local && support?.legacy == true)
               Text(l.conversationLegacy)
-            else if (local && support != null && !allowMic)
+            else if (local && support != null && !allowMic && !persian)
               Text(l.conversationUnavailable),
             PeerPanel(
               key: peer,
