@@ -51,8 +51,9 @@ class _ConversationPageState extends State<ConversationPage>
       if (!mounted) return;
       setState(() => modelRoot = path);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         report(AppLocalizations.of(context)!.conversationInstallError);
+      }
     }
   }
 
