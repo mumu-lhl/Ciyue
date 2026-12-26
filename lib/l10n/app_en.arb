@@ -362,6 +362,10 @@
   "@richOutput": {},
   "simpleOutput": "Simple Output",
   "@simpleOutput": {},
+  "offlineNotice": "Install Offline Translator (dev.davidv.translator) and its language packs. Only tap Translate to send text to that app on this device.",
+  "@offlineNotice": {},
+  "offlineModels": "Open Offline Translator",
+  "@offlineModels": {},
   "enterTextToTranslate": "Enter text to translate",
   "@enterTextToTranslate": {},
   "translation": "Translation",
@@ -1076,6 +1080,10 @@
       }
     }
   },
+  "offlineTranslate": "Offline translation",
+  "@offlineTranslate": {},
+  "viaEnglish": "Translate through English",
+  "@viaEnglish": {},
   "translationHistory": "Translation History",
   "@translationHistory": {},
   "enableTranslationHistory": "Enable Translation History",

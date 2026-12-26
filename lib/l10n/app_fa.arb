@@ -196,6 +196,10 @@
   "@richOutput": {},
   "simpleOutput": "خروجی ساده",
   "@simpleOutput": {},
+  "offlineNotice": "برنامهٔ Offline Translator و بسته‌های زبان را نصب کنید. با زدن ترجمه، متن به همان برنامه روی این دستگاه ارسال می‌شود.",
+  "@offlineNotice": {},
+  "offlineModels": "باز کردن مترجم آفلاین",
+  "@offlineModels": {},
   "enterTextToTranslate": "متن برای ترجمه را وارد کنید",
   "@enterTextToTranslate": {},
   "translate": "ترجمه",
@@ -358,6 +362,10 @@
       }
     }
   },
+  "offlineTranslate": "ترجمهٔ آفلاین",
+  "@offlineTranslate": {},
+  "viaEnglish": "ترجمه با واسطهٔ انگلیسی",
+  "@viaEnglish": {},
   "translationHistory": "تاریخچه ترجمه",
   "@translationHistory": {},
   "enableTranslationHistory": "فعال کردن تاریخچه ترجمه",

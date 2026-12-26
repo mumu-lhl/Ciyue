@@ -256,6 +256,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ciyue/offline").setMethodCallHandler(OfflineTranslator(applicationContext))
         ensureConfigurator()
         configurator.configure(flutterEngine)
     }
