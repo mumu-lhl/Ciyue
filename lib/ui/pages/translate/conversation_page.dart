@@ -207,6 +207,10 @@ class _ConversationPageState extends State<ConversationPage>
 
   static const lectureChannel = MethodChannel("ciyue/lecture");
   LectureQueue? lecture;
+  LectureDecoder? decoder;
+  bool noAudio = false;
+  String draftCaption = "";
+  int draftEnd = 0;
   bool floating = false, skipped = false, playback = false;
   final subtitles = LectureSubtitles();
   int? subtitleSession;
@@ -254,6 +258,15 @@ class _ConversationPageState extends State<ConversationPage>
         return;
       }
       setState(() {
+        final model = from == "fa" && persian ? SpeechModel.shenava : whisper!;
+        decoder = LectureDecoder(
+          modelDir(model),
+          from,
+          model == SpeechModel.shenava,
+        );
+        noAudio = false;
+        draftCaption = "";
+        draftEnd = 0;
         lecture = LectureQueue(from);
         captions.clear();
         skipped = false;
@@ -282,7 +295,15 @@ class _ConversationPageState extends State<ConversationPage>
     final l = AppLocalizations.of(context)!;
     if (call.method != "chunk") {
       if (call.arguments != id) return;
-      if (call.method == "skipped") {
+      if (call.method == "silent" || call.method == "audible") {
+        setState(() => noAudio = call.method == "silent");
+        if (floating) {
+          await displayCaption(
+            id,
+            noAudio ? l.lectureSilent : l.conversationListening,
+          );
+        }
+      } else if (call.method == "skipped") {
         setState(() => skipped = true);
         if (floating) await displayCaption(id, l.conversationLectureSkipped);
       } else if (call.method == "ended" || call.method == "failed") {
@@ -294,22 +315,26 @@ class _ConversationPageState extends State<ConversationPage>
     final args = call.arguments as Map;
     if (args["id"] != id) return;
     final bytes = args["pcm"] as Uint8List;
-    final from = queue.from;
-    final model = from == "fa" && persian ? SpeechModel.shenava : whisper!;
-    final dir = modelDir(model);
+    final worker = decoder!;
+    final end = args["endMs"] as int;
     await queue.enqueue(
       recognize: () async {
-        final result = await decodeSpeech(
-          dir,
+        final text = await worker.decode(
           Int16List.view(Uint8List.fromList(bytes).buffer),
-          from,
-          persianDir: model == SpeechModel.shenava ? dir : null,
         );
-        return result.text;
+        if (mounted && id == generation && end >= draftEnd) {
+          setState(() {
+            draftEnd = end;
+            draftCaption = text;
+          });
+        }
+        return text;
       },
+      interim: args["preview"] == true,
       translate: local ? session.offline : session.online,
       publish: (line) {
         setState(() {
+          if (draftEnd <= end) draftCaption = "";
           if (captions.length == 4) captions.removeAt(0);
           if (subtitleSession != id) {
             subtitles.clear();
@@ -324,7 +349,9 @@ class _ConversationPageState extends State<ConversationPage>
           history.add(line);
           if (sentToAI) translation.remember(line);
         });
-        if (floating) unawaited(displayCaption(id, line.translation));
+        if (floating && !noAudio) {
+          unawaited(displayCaption(id, line.translation));
+        }
       },
       failed: () {
         stop();
@@ -355,7 +382,23 @@ class _ConversationPageState extends State<ConversationPage>
             icon: const Icon(Icons.stop),
             label: Text(l.conversationLectureStop),
           ),
-          Text(l.conversationListening),
+          Text(noAudio ? l.lectureSilent : l.conversationListening),
+          if (noAudio)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.mic),
+              label: Text(l.lectureUseMic),
+              onPressed: () {
+                stop();
+                setState(() => playback = false);
+              },
+            ),
+          if (draftCaption.isNotEmpty && !noAudio)
+            Text(
+              "$draftCaption…",
+              textDirection: queue.from == "fa"
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+            ),
           if (skipped) Text(l.conversationLectureSkipped),
           for (final line in captions.reversed)
             Card(
@@ -690,6 +733,9 @@ class _ConversationPageState extends State<ConversationPage>
     generation++;
     if (lecture != null) {
       lecture!.close();
+      decoder?.close();
+      decoder = null;
+      draftCaption = "";
       lecture = null;
       captions.clear();
       unawaited(lectureChannel.invokeMethod<void>("stop"));
@@ -741,8 +787,9 @@ class _ConversationPageState extends State<ConversationPage>
 
   void report(String? message) {
     if (message != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 

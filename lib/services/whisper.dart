@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 import "dart:isolate";
 import "dart:typed_data";
@@ -117,8 +118,17 @@ Future<void> installSpeechModel(
   String language, {
   bool persian = false,
 }) {
+  final model = _openModel(dir, language, persian);
+  try {
+    return _recognize(model, pcm, persian);
+  } finally {
+    model.free();
+  }
+}
+
+sherpa.OfflineRecognizer _openModel(String dir, String language, bool persian) {
   sherpa.initBindings();
-  final model = sherpa.OfflineRecognizer(
+  return sherpa.OfflineRecognizer(
     sherpa.OfflineRecognizerConfig(
       model: persian
           ? sherpa.OfflineModelConfig(
@@ -143,22 +153,91 @@ Future<void> installSpeechModel(
             ),
     ),
   );
+}
+
+({String text, String language}) _recognize(
+  sherpa.OfflineRecognizer model,
+  Int16List pcm,
+  bool persian,
+) {
+  final st = model.createStream();
   try {
-    final st = model.createStream();
-    try {
-      final samples = Float32List(pcm.length);
-      for (var i = 0; i < pcm.length; i++) {
-        samples[i] = pcm[i] / 32768;
-      }
-      st.acceptWaveform(samples: samples, sampleRate: 16000);
-      model.decode(st);
-      final r = model.getResult(st);
-      return (text: r.text.trim(), language: persian ? "fa" : r.lang);
-    } finally {
-      st.free();
+    final samples = Float32List(pcm.length);
+    for (var i = 0; i < pcm.length; i++) {
+      samples[i] = pcm[i] / 32768;
     }
+    st.acceptWaveform(samples: samples, sampleRate: 16000);
+    model.decode(st);
+    final r = model.getResult(st);
+    return (text: r.text.trim(), language: persian ? "fa" : r.lang);
   } finally {
-    model.free();
+    st.free();
+  }
+}
+
+class LectureDecoder {
+  LectureDecoder(this.dir, this.language, this.persian);
+  final String dir, language;
+  final bool persian;
+  late final _responses = ReceivePort();
+  late final _messages = StreamIterator<dynamic>(_responses);
+  SendPort? _input;
+  bool _closed = false;
+
+  // LectureQueue serializes calls. Only PCM and text cross the isolate boundary.
+  Future<String> decode(Int16List samples) async {
+    if (_closed) return "";
+    if (_input == null) {
+      final reply = _responses.sendPort;
+      try {
+        await Isolate.spawn(
+          _serve,
+          (reply, dir, language, persian),
+          onExit: reply,
+          onError: reply,
+        );
+      } catch (_) {
+        _responses.close();
+        rethrow;
+      }
+      if (!await _messages.moveNext() || _messages.current is! SendPort) {
+        _responses.close();
+        throw StateError("Speech worker unavailable");
+      }
+      _input = _messages.current as SendPort;
+      if (_closed) {
+        _input!.send(null);
+        _responses.close();
+        return "";
+      }
+    }
+    _input!.send(samples);
+    if (!await _messages.moveNext() || _messages.current is! String) {
+      throw StateError("Speech decoding failed");
+    }
+    return _messages.current as String;
+  }
+
+  void close() {
+    _closed = true;
+    _input?.send(null);
+    if (_input != null) _responses.close();
+  }
+
+  static Future<void> _serve((SendPort, String, String, bool) args) async {
+    final (reply, dir, language, persian) = args;
+    final model = _openModel(dir, language, persian);
+    final input = ReceivePort();
+    try {
+      reply.send(input.sendPort);
+      await for (final samples in input) {
+        if (samples == null) break;
+        reply.send(_recognize(model, samples as Int16List, persian).text);
+      }
+    } finally {
+      input.close();
+      model.free();
+    }
   }
 }
 

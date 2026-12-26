@@ -8,6 +8,25 @@ class ConversationSegmenterTest {
     private val voice = ShortArray(320) { if (it % 2 == 0) 4000 else -4000 }
     private val segmenter = ConversationSegmenter()
 
+    @Test fun silenceWarningClearsWhenAudioResumes() {
+        repeat(299) { segmenter.push(quiet) }
+        assertFalse(segmenter.silent)
+        segmenter.push(quiet)
+        assertTrue(segmenter.silent)
+        segmenter.push(voice)
+        assertFalse(segmenter.silent)
+    }
+
+    @Test fun previewsDoNotConsumeFinalSamples() {
+        repeat(150) { index ->
+            val final = segmenter.push(voice)
+            val snapshot = segmenter.preview()
+            if (index == 49 || index == 99) assertEquals((index + 1) * 320, snapshot!!.size)
+            else assertNull(snapshot)
+            if (index == 149) assertEquals(48000, final!!.size)
+        }
+    }
+
     @Test fun ignoresSilenceAndClicks() {
         repeat(1500) { assertNull(segmenter.push(quiet)) }
         repeat(3) { assertNull(segmenter.push(voice)) }

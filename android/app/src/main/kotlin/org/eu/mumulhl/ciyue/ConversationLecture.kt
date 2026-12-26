@@ -128,6 +128,9 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                     val frames = ConversationSegmenter()
                     val frame = ShortArray(320)
                     var elapsed = 0L
+                    var silent = false
+                    val previewBusy = AtomicInteger()
+                    val previewEnabled = java.util.concurrent.atomic.AtomicBoolean(true)
                     while (session == id) {
                         var offset = 0
                         while (offset < frame.size && session == id) {
@@ -137,7 +140,17 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                         }
                         if (session != id) break
                         elapsed += 20
-                        val samples = frames.push(frame) ?: continue
+                        val complete = frames.push(frame)
+                        if (media != null && silent != frames.silent) {
+                            silent = frames.silent
+                            val event = if (silent) "silent" else "audible"
+                            activity.runOnUiThread {
+                                if (session == id) channel.invokeMethod(event, id)
+                            }
+                        }
+                        val preview = complete == null
+                        val samples = complete ?: if (previewEnabled.get() && previewBusy.get() == 0 &&
+                            inFlight.get() == 0) frames.preview() ?: continue else continue
                         val end = elapsed
                         val start = end - samples.size / 16
                         if (inFlight.get() >= 3) {
@@ -147,15 +160,22 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                             dropped = true
                             continue
                         }
-                        dropped = false
+                        if (!preview) dropped = false
                         val bytes = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
                         bytes.asShortBuffer().put(samples)
-                        inFlight.incrementAndGet()
+                        val counter = if (preview) previewBusy else inFlight
+                        counter.incrementAndGet()
+                        val sent = android.os.SystemClock.elapsedRealtime()
                         activity.runOnUiThread {
-                            if (session == id) channel.invokeMethod("chunk", mapOf("id" to id, "pcm" to bytes.array(),
+                            if (session == id) channel.invokeMethod("chunk", mapOf("id" to id, "pcm" to bytes.array(), "preview" to preview,
                                 "startMs" to start, "endMs" to end),
                                 object : MethodChannel.Result {
-                                    override fun success(result: Any?) { inFlight.decrementAndGet() }
+                                    override fun success(result: Any?) {
+                                        if (preview && android.os.SystemClock.elapsedRealtime() - sent >= 800) {
+                                            previewEnabled.set(false)
+                                        }
+                                        counter.decrementAndGet()
+                                    }
                                     override fun error(code: String, message: String?, details: Any?) = notImplemented()
                                     override fun notImplemented() {
                                         if (session == id) finish(true)

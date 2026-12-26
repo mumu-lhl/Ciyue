@@ -35,17 +35,28 @@ void main() {
     final first = send("one", translation: gate.future);
     final second = send("two");
     await Future<void>.delayed(Duration.zero);
-    expect(events, ["listen one", "fa en one"]);
+    expect(events, containsAll(["listen one", "fa en one", "listen two"]));
     gate.complete();
     await Future.wait([first, second]);
-    expect(events, [
-      "listen one",
+    expect(events.where((e) => !e.startsWith("listen")), [
       "fa en one",
       "output one",
-      "listen two",
       "fa en two",
       "output two",
     ]);
+  });
+  test("interim text stays local and out of the translation history", () async {
+    await queue.enqueue(
+      recognize: () async {
+        events.add("draft");
+        return "draft";
+      },
+      interim: true,
+      translate: (_, _, _) async => throw StateError("unexpected translation"),
+      publish: (_) => events.add("published"),
+      failed: () => events.add("failed"),
+    );
+    expect(events, ["draft"]);
   });
   test(
     "stop during speech recognition discards pending and queued audio",
@@ -71,7 +82,7 @@ void main() {
   });
   test("translation failure stops the queue once", () async {
     await Future.wait([send("a", fail: true), send("b")]);
-    expect(events, ["listen a", "fa en a", "failed"]);
+    expect(events.where((e) => !e.startsWith("listen")), ["fa en a", "failed"]);
   });
   test("blank transcript is ignored and English continues", () async {
     queue = LectureQueue("en");

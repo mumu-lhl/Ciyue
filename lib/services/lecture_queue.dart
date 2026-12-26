@@ -5,6 +5,7 @@ class LectureQueue {
   LectureQueue(this.from);
   final String from;
   bool _closed = false;
+  Future<void> _recognition = Future.value();
   Future<void> _tail = Future.value();
 
   void close() => _closed = true;
@@ -12,13 +13,30 @@ class LectureQueue {
   Future<void> enqueue({
     required Future<String> Function() recognize,
     required TranslateTurn translate,
+    bool interim = false,
     required void Function(ConversationLine) publish,
     required void Function() failed,
   }) {
+    String original = "";
+    void fail() {
+      if (_closed) return;
+      close();
+      failed();
+    }
+
+    final ready = _recognition = _recognition.then((_) async {
+      if (_closed) return;
+      try {
+        original = (await recognize()).trim();
+      } catch (_) {
+        fail();
+      }
+    });
+    if (interim) return ready;
     return _tail = _tail.then((_) async {
       if (_closed) return;
       try {
-        final original = (await recognize()).trim();
+        await ready;
         if (_closed || original.isEmpty) return;
         final output = (await translate(
           original,
@@ -29,10 +47,7 @@ class LectureQueue {
         if (output.isEmpty) throw StateError("Empty caption");
         publish((language: from, original: original, translation: output));
       } catch (_) {
-        if (!_closed) {
-          close();
-          failed();
-        }
+        fail();
       }
     });
   }
