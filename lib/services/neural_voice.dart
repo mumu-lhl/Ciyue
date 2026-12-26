@@ -1,4 +1,3 @@
-import "dart:collection";
 import "dart:io";
 import "dart:isolate";
 import "dart:typed_data";
@@ -41,7 +40,7 @@ Future<void> installVoice(String name) async {
 
 // Keep spoken text and samples in memory only. Bound both short lookups
 // and long utterances and never mix different voices or speeds.
-final _samples = LinkedHashMap<(String, double, String), Uint8List>();
+final _samples = <(String, double, String), Uint8List>{};
 int _bytes = 0;
 Future<void> _pending = Future<void>.value();
 
