@@ -72,32 +72,32 @@ internal class ConversationExport(private val activity: Activity, messenger: Bin
         pending?.reply?.success(false)
         pending = null
     }
+}
 
-    private fun writePdf(text: String, out: OutputStream) {
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 13f }
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, 515)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(4f, 1f).build()
-        val document = PdfDocument()
-        try {
-            var first = 0
-            var pageNumber = 1
-            while (first < layout.lineCount) {
-                val top = layout.getLineTop(first)
-                var end = first + 1
-                while (end < layout.lineCount && layout.getLineBottom(end) - top <= 762) end++
-                val page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber++).create())
-                try {
-                    page.canvas.translate(40f, 40f - top)
-                    page.canvas.clipRect(0, top, 515, layout.getLineBottom(end - 1))
-                    layout.draw(page.canvas)
-                } finally {
-                    document.finishPage(page)
-                }
-                first = end
+internal fun writePdf(text: String, out: OutputStream) {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 13f }
+    val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, 515)
+        .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(4f, 1f).build()
+    val document = PdfDocument()
+    try {
+        var first = 0
+        var pageNumber = 1
+        while (first < layout.lineCount) {
+            val top = layout.getLineTop(first)
+            var end = first + 1
+            while (end < layout.lineCount && layout.getLineBottom(end) - top <= 762) end++
+            val page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber++).create())
+            try {
+                page.canvas.translate(40f, 40f - top)
+                page.canvas.clipRect(0, top, 515, layout.getLineBottom(end - 1))
+                layout.draw(page.canvas)
+            } finally {
+                document.finishPage(page)
             }
-            document.writeTo(out)
-        } finally {
-            document.close()
+            first = end
         }
+        document.writeTo(out)
+    } finally {
+        document.close()
     }
 }

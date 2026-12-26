@@ -61,10 +61,18 @@ class Conversation {
   }
 }
 
-String lookupToken(String token) => token.replaceAll(
-  RegExp(r"^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$", unicode: true),
-  "",
-);
+final _wordCharacter = RegExp(r"[\p{L}\p{N}]", unicode: true);
+
+String lookupToken(String token) {
+  final matches = _wordCharacter.allMatches(token).iterator;
+  if (!matches.moveNext()) return "";
+  final start = matches.current.start;
+  var end = matches.current.end;
+  while (matches.moveNext()) {
+    end = matches.current.end;
+  }
+  return token.substring(start, end);
+}
 
 class SpeechSupport {
   const SpeechSupport(this.sdk, this.recognition);

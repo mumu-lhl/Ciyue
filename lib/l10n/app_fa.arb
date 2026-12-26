@@ -252,6 +252,8 @@
   "@conversationWaiting": {},
   "conversationConnected": "متصل",
   "@conversationConnected": {},
+  "conversationPeerLength": "ترجمه برای ارسال بیش از حد طولانی است. حداکثر ۸۰۰۰ واحد UTF-16 مجاز است.",
+  "@conversationPeerLength": {},
   "conversationPeerError": "اتصال برقرار نیست. بلوتوث، جفت‌سازی و مجوز را بررسی کنید.",
   "@conversationPeerError": {},
   "conversationSend": "ارسال ترجمه به گوشی جفت‌شده",
@@ -550,6 +552,8 @@
       }
     }
   },
+  "offlineTextTooLong": "متن باید حداکثر ۳۲۰۰۰ واحد UTF-16 باشد.",
+  "@offlineTextTooLong": {},
   "offlineTranslate": "ترجمهٔ آفلاین",
   "@offlineTranslate": {},
   "viaEnglish": "ترجمه با واسطهٔ انگلیسی",

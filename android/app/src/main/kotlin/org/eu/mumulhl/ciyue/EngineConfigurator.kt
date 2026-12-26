@@ -240,6 +240,9 @@ class EngineConfigurator(context: Context) {
             }
         }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ciyue/offline")
+            .setMethodCallHandler(OfflineTranslator(context))
+
         // The volume and page keys are dispatched by the activity before the
         // engine sees them, so the e-ink paging cannot go through Flutter's
         // keyboard handling; this channel carries the state and the pages.

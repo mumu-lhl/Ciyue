@@ -10,6 +10,8 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 @SuppressLint("MissingPermission")
@@ -18,10 +20,13 @@ internal class ConversationPeer(private val activity: Activity, private val chan
     private val adapter get() = activity.getSystemService(BluetoothManager::class.java)?.adapter
     @Volatile private var epoch = 0
     private var server: BluetoothServerSocket? = null
+    private var writer: ExecutorService? = null
     private var socket: BluetoothSocket? = null
 
     @Synchronized fun close() {
         epoch++
+        writer?.shutdown()
+        writer = null
         runCatching { server?.close() }
         runCatching { socket?.close() }
         server = null
@@ -63,6 +68,7 @@ internal class ConversationPeer(private val activity: Activity, private val chan
                                 synchronized(this) {
                                     if (id != epoch) return@thread
                                     socket = peer
+                                    writer = Executors.newSingleThreadExecutor()
                                 }
                                 notifyPeer(id, "connected")
                                 val input = DataInputStream(peer.inputStream)
@@ -82,11 +88,10 @@ internal class ConversationPeer(private val activity: Activity, private val chan
                     require(data.length in 4..8003)
                     val peer = requireNotNull(socket)
                     val id = epoch
-                    thread {
+                    requireNotNull(writer).execute {
                         val ok = runCatching {
-                            synchronized(peer) {
-                                DataOutputStream(peer.outputStream).apply { writeUTF(data); flush() }
-                            }
+                            check(epoch == id)
+                            DataOutputStream(peer.outputStream).apply { writeUTF(data); flush() }
                         }.isSuccess
                         activity.runOnUiThread {
                             if (ok && epoch == id) result.success(null)

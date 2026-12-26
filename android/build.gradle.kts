@@ -24,7 +24,15 @@ subprojects {
         if (project.name.startsWith("sherpa_onnx_android_")) {
             val abiModule = project.name
             val manifest = rootProject.file("sherpa-runtime.xml")
+            // Sherpa 1.12.40 bundles ORT 1.24.3. Keep the matching Microsoft
+            // AAR as the sole runtime for both OCR and speech across all ABIs.
+            val speechJni = tasks.register<Sync>("stageSherpaJni") {
+                from("src/main/jniLibs") { exclude("**/libonnxruntime.so") }
+                into(layout.buildDirectory.dir("generated/sherpaJni"))
+            }
+            tasks.named("preBuild").configure { dependsOn(speechJni) }
             extensions.getByType<LibraryAndroidComponentsExtension>().finalizeDsl { android ->
+                android.sourceSets.getByName("main").jniLibs.setSrcDirs(listOf(speechJni))
                 android.namespace = "com.k2fsa.sherpa.onnx.$abiModule"
                 android.sourceSets.getByName("main").manifest.srcFile(manifest)
             }
