@@ -523,7 +523,13 @@ class Settings extends ChangeNotifier {
   }
 
   Map<String, dynamic> getAiProviderConfig(String provider) {
-    return aiProviderConfigs[provider] ?? {"model": "", "apiKey": ""};
+    return aiProviderConfigs[provider] ??
+        {
+          "model": provider == "gmicloud"
+              ? gmiCloudDefaultModel.originName
+              : "",
+          "apiKey": "",
+        };
   }
 
   Future<void> saveAiProviderConfig(
