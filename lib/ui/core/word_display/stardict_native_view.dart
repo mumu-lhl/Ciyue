@@ -7,6 +7,7 @@ import "package:ciyue/repositories/stardict.dart";
 import "package:ciyue/services/stardict_html.dart";
 import "package:ciyue/ui/core/word_display/webview_helpers.dart";
 import "package:dict_reader/dict_reader.dart";
+import "package:flutter/rendering.dart" show SelectedContent;
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart" as p;
 import "package:xml/xml.dart";
@@ -302,18 +303,15 @@ class _Renderer {
   }
 
   Widget _selectableLines(List<List<InlineSpan>> lines) => SelectionArea(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < lines.length; i++)
-          _richLine([
-            ...lines[i],
-            // SelectionArea concatenates fragments without separators.
-            if (i + 1 < lines.length)
-              const TextSpan(text: "\n", style: TextStyle(height: 0)),
-          ]),
-      ],
+    child: _SelectionGroup(
+      separateLines: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final line in lines) _SelectionGroup(child: _richLine(line)),
+        ],
+      ),
     ),
   );
 
@@ -627,6 +625,52 @@ class _Renderer {
       "brown" => const Color(0xFF795548),
       _ => null,
     };
+  }
+}
+
+// Group inline fragments before joining logical lines. Soft wraps and links
+// within a line must not introduce extra separators in the clipboard.
+class _SelectionGroup extends StatefulWidget {
+  const _SelectionGroup({required this.child, this.separateLines = false});
+
+  final Widget child;
+  final bool separateLines;
+
+  @override
+  State<_SelectionGroup> createState() => _SelectionGroupState();
+}
+
+class _SelectionGroupState extends State<_SelectionGroup> {
+  late final StaticSelectionContainerDelegate delegate = widget.separateLines
+      ? _DefinitionSelectionDelegate()
+      : StaticSelectionContainerDelegate();
+
+  @override
+  Widget build(BuildContext context) =>
+      SelectionContainer(delegate: delegate, child: widget.child);
+
+  @override
+  void dispose() {
+    delegate.dispose();
+    super.dispose();
+  }
+}
+
+class _DefinitionSelectionDelegate extends StaticSelectionContainerDelegate {
+  @override
+  SelectedContent? getSelectedContent() {
+    final buffer = StringBuffer();
+    int? previous;
+    for (var i = 0; i < selectables.length; i++) {
+      final selected = selectables[i].getSelectedContent();
+      if (selected == null) continue;
+      if (previous != null) buffer.write("\n" * (i - previous));
+      buffer.write(selected.plainText);
+      previous = i;
+    }
+    return previous == null
+        ? null
+        : SelectedContent(plainText: buffer.toString());
   }
 }
 

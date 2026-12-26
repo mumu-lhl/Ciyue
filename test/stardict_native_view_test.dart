@@ -106,6 +106,10 @@ void main() {
         fields: [StarDictField("m", text: "first\nsecond")],
       ),
     ]);
+    final first = find.text("first");
+    final second = find.text("second");
+    expect(tester.getSize(first).height, tester.getSize(second).height);
+    expect(tester.getBottomLeft(first).dy, tester.getTopLeft(second).dy);
     String? copied;
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
