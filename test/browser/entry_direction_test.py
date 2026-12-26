@@ -38,6 +38,42 @@ class EntryDirectionTest(unittest.TestCase):
             self.assertEqual(gloss.evaluate("e => e.style.unicodeBidi"), "plaintext")
             browser.close()
 
+    def test_nested_english_gloss(self):
+        source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            page.set_content("""
+                <div><p>An <strong>omnibus</strong>. [<a href="#note"><em>Colloq.</em></a>]</p></div>
+                <p>English <code>[literal]</code></p>
+                <p>English <b>[فارسی]</b></p>
+                <p>English <bdi>[Latin]</bdi></p>
+            """)
+            page.evaluate(source.replace('${jsonEncode(mode)}', '"rtl"'))
+            gloss = page.locator("p").first
+            self.assertEqual(gloss.evaluate("e => e.style.unicodeBidi"), "plaintext")
+            self.assertEqual(gloss.inner_text(), "An omnibus. [Colloq.]")
+            self.assertEqual(gloss.locator("a").get_attribute("href"), "#note")
+            self.assertEqual(page.locator("div, p:not(:first-child)").evaluate_all(
+                "nodes => nodes.map(n => n.style.unicodeBidi)"), [""] * 4)
+            edges = gloss.evaluate("""e => {
+                const r = new Range();
+                r.selectNodeContents(e.querySelector('em'));
+                const end = r.getBoundingClientRect().right;
+                r.selectNodeContents(e.lastChild);
+                return [end, r.getBoundingClientRect().left];
+            }""")
+            self.assertLessEqual(edges[0], edges[1] + 1)
+            gloss.locator("em").evaluate("e => e.firstChild.data = 'فارسی'")
+            self.assertEqual(gloss.evaluate("e => e.style.unicodeBidi"), "")
+            gloss.locator("a").evaluate("e => e.innerHTML = '<i>Informal.</i>'")
+            self.assertEqual(gloss.evaluate("e => e.style.unicodeBidi"), "plaintext")
+            page.evaluate("""document.body.insertAdjacentHTML('beforeend',
+                '<p>Bus (<span><b>noun</b></span>)</p>')""")
+            self.assertEqual(page.locator("p").last.evaluate(
+                "e => e.style.unicodeBidi"), "plaintext")
+            browser.close()
+
     def test_initial_and_inserted_content(self):
         source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
         with sync_playwright() as playwright:

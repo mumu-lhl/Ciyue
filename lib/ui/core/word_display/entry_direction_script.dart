@@ -12,11 +12,16 @@ String entryDirectionScript(String mode) =>
   // Older Android WebViews can move the closing bracket of an English
   // gloss to the left of the whole line in an RTL paragraph. Keep the
   // alignment but resolve the bracket pair in the text's own direction.
+  // Only combine ordinary inline formatting. Separate paragraphs, controls
+  // and bidi boundaries must retain their own direction and selection.
+  const inline = 'a,b,strong,i,em,span,u,s,del,ins,small,sub,sup,abbr,mark,font';
+  const boundary = excluded + ',[dir],' +
+      inline.split(',').map(tag => ':not(' + tag + ')').join('');
   const adjusted = new WeakMap();
   function updateBrackets(el) {
     if (!el || el.dir !== 'rtl' || !el.matches(blocks) ||
         el.closest(excluded)) return;
-    const text = el.childElementCount ? '' : el.textContent.trim();
+    const text = el.querySelector(boundary) ? '' : el.textContent.trim();
     const english = /^[A-Za-z]/.test(text) && !/[^ -~]/.test(text);
     if (english && ((text.endsWith(']') && text.includes('[')) ||
                     (text.endsWith(')') && text.includes('(')))) {
@@ -56,7 +61,8 @@ String entryDirectionScript(String mode) =>
       record.addedNodes.forEach(scan);
       if (mode === 'rtl') {
         const target = record.target;
-        updateBrackets(target.nodeType === 1 ? target : target.parentElement);
+        const parent = target.nodeType === 1 ? target : target.parentElement;
+        if (parent) updateBrackets(parent.closest(blocks));
       }
     }
   }).observe(document.body, {childList: true, subtree: true, characterData: mode === 'rtl'});
