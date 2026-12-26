@@ -3,6 +3,12 @@ package org.eu.mumulhl.ciyue
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Handler
+import android.os.Looper
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -20,6 +26,17 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
     @Volatile private var session: Int? = null
     private var overlay: CaptionOverlay? = null
 
+    companion object { const val REQUEST = 4720 }
+    private var pending: ((Intent) -> Unit)? = null
+    private var projection: MediaProjection? = null
+
+    fun complete(code: Int, data: Intent?) {
+        val accept = pending ?: return
+        pending = null
+        if (code != Activity.RESULT_OK || data == null) finish(false)
+        else try { accept(data) } catch (_: Exception) { finish(true) }
+    }
+
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -29,22 +46,44 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                         return@setMethodCallHandler result.error("busy", null, null)
                     }
                     session = id
-                    if (call.argument<Boolean>("overlay") == true) {
-                        try {
-                            check(Settings.canDrawOverlays(activity))
-                            check(ConversationCaptionService.owner == null)
-                            val link = CaptionOverlay({ if (session == id) capture(id) },
-                                { failed -> if (session == id) finish(failed) })
-                            overlay = link
-                            ConversationCaptionService.owner = link
-                            activity.startForegroundService(Intent(activity, ConversationCaptionService::class.java)
-                                .putExtra("title", call.argument<String>("title"))
-                                .putExtra("stop", call.argument<String>("stop")))
-                        } catch (_: Exception) {
-                            stop()
-                            return@setMethodCallHandler result.error("overlay", null, null)
-                        }
-                    } else capture(id)
+                    val floating = call.argument<Boolean>("overlay") == true
+                    val playback = call.argument<Boolean>("playback") == true
+                    fun launch(token: Intent?) {
+                        if (session != id) return
+                        if (floating) check(Settings.canDrawOverlays(activity))
+                        check(ConversationCaptionService.owner == null)
+                        val link = CaptionOverlay(playback, floating, {
+                            if (session == id) {
+                                if (playback) {
+                                    val manager = activity.getSystemService(MediaProjectionManager::class.java)
+                                    val active = requireNotNull(manager.getMediaProjection(Activity.RESULT_OK, requireNotNull(token)))
+                                    projection = active
+                                    active.registerCallback(object : MediaProjection.Callback() {
+                                        override fun onStop() {
+                                            if (session == id) finish(false)
+                                        }
+                                    }, Handler(Looper.getMainLooper()))
+                                    capture(id, active)
+                                } else capture(id)
+                            }
+                        }, { failed -> if (session == id) finish(failed) })
+                        overlay = link
+                        ConversationCaptionService.owner = link
+                        activity.startForegroundService(Intent(activity, ConversationCaptionService::class.java)
+                            .putExtra("title", call.argument<String>("title"))
+                            .putExtra("stop", call.argument<String>("stop")))
+                    }
+                    try {
+                        if (playback) {
+                            val manager = activity.getSystemService(MediaProjectionManager::class.java)
+                            pending = { launch(it) }
+                            activity.startActivityForResult(manager.createScreenCaptureIntent(), REQUEST)
+                        } else if (floating) launch(null)
+                        else capture(id)
+                    } catch (_: Exception) {
+                        stop()
+                        return@setMethodCallHandler result.error("capture", null, null)
+                    }
                     result.success(null)
                 }
                 "stop" -> {
@@ -61,8 +100,8 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
     }
 
     @SuppressLint("MissingPermission")
-    private fun capture(id: Int) {
-        thread(name = "Ciyue lecture microphone") {
+    private fun capture(id: Int, media: MediaProjection? = null) {
+        thread(name = "Ciyue lecture audio") {
             val inFlight = AtomicInteger()
             var dropped = false
             try {
@@ -70,7 +109,17 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                 val pcm = AudioFormat.ENCODING_PCM_16BIT
                 val min = AudioRecord.getMinBufferSize(16000, mono, pcm)
                 check(min > 0)
-                val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                val recorder = if (media != null) {
+                    val config = AudioPlaybackCaptureConfiguration.Builder(media)
+                        .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                        .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                        .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                        .excludeUid(android.os.Process.myUid()).build()
+                    AudioRecord.Builder().setAudioPlaybackCaptureConfig(config)
+                        .setAudioFormat(AudioFormat.Builder().setEncoding(pcm)
+                            .setSampleRate(16000).setChannelMask(mono).build())
+                        .setBufferSizeInBytes(maxOf(6400, min)).build()
+                } else AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
                     16000, mono, pcm, maxOf(6400, min))
                 try {
                     if (session != id) return@thread
@@ -78,6 +127,7 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                     check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                     val frames = ConversationSegmenter()
                     val frame = ShortArray(320)
+                    var elapsed = 0L
                     while (session == id) {
                         var offset = 0
                         while (offset < frame.size && session == id) {
@@ -86,7 +136,10 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                             offset += count
                         }
                         if (session != id) break
+                        elapsed += 20
                         val samples = frames.push(frame) ?: continue
+                        val end = elapsed
+                        val start = end - samples.size / 16
                         if (inFlight.get() >= 3) {
                             if (!dropped) activity.runOnUiThread {
                                 if (session == id) channel.invokeMethod("skipped", id)
@@ -99,7 +152,8 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                         bytes.asShortBuffer().put(samples)
                         inFlight.incrementAndGet()
                         activity.runOnUiThread {
-                            if (session == id) channel.invokeMethod("chunk", mapOf("id" to id, "pcm" to bytes.array()),
+                            if (session == id) channel.invokeMethod("chunk", mapOf("id" to id, "pcm" to bytes.array(),
+                                "startMs" to start, "endMs" to end),
                                 object : MethodChannel.Result {
                                     override fun success(result: Any?) { inFlight.decrementAndGet() }
                                     override fun error(code: String, message: String?, details: Any?) = notImplemented()
@@ -126,6 +180,9 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
 
     private fun stop() {
         session = null
+        pending = null
+        projection?.stop()
+        projection = null
         if (overlay != null && ConversationCaptionService.owner === overlay) {
             ConversationCaptionService.owner = null
             activity.stopService(Intent(activity, ConversationCaptionService::class.java))

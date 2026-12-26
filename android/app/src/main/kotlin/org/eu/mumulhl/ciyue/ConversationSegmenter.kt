@@ -3,7 +3,7 @@ package org.eu.mumulhl.ciyue
 // 16 kHz mono, 20 ms frames. Keep 200 ms before the onset so quiet
 // consonants preceding the first voiced frame are not lost.
 internal class ConversationSegmenter {
-    private val buffer = ShortArray(16000 * 8)
+    private val buffer = ShortArray(16000 * 3)
     private var used = 0
     private var voiced = 0
     private var quiet = 0
@@ -26,7 +26,9 @@ internal class ConversationSegmenter {
         }
         frame.copyInto(buffer, used)
         used += frame.size
-        if (quiet < 30 && used < buffer.size) return null
+        // Prefer a word boundary after 1.6 s. Earlier pauses need 240 ms.
+        val pauseFrames = if (used >= 25600) 4 else 12
+        if (quiet < pauseFrames && used < buffer.size) return null
         val chunk = if (voiced >= 5) buffer.copyOf(used) else null
         used = 0
         voiced = 0

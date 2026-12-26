@@ -21,7 +21,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
-internal class CaptionOverlay(val start: () -> Unit, val end: (Boolean) -> Unit) {
+internal class CaptionOverlay(val playback: Boolean, val floating: Boolean, val start: () -> Unit, val end: (Boolean) -> Unit) {
     var display: ((String) -> Unit)? = null
 }
 
@@ -67,14 +67,16 @@ class ConversationCaptionService : Service() {
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle(title).setOngoing(true)
                 .addAction(Notification.Action.Builder(null, stop, action).build()).build()
-            startForeground(4791, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            startForeground(4791, notification, if (link.playback)
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             check(getSystemService(PowerManager::class.java).isInteractive)
             if (window == null) {
                 registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
             } else {
                 getSystemService(WindowManager::class.java).removeViewImmediate(window)
             }
-            attach(title, stop)
+            if (link.floating) attach(title, stop)
             link.start()
         } catch (_: Exception) {
             link.end(true)

@@ -18,7 +18,7 @@ import java.util.Locale
 class ConversationAudio(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "ciyue/conversation")
     private val peer = ConversationPeer(activity, channel)
-    private val lecture = ConversationLecture(activity, messenger)
+    internal val lecture = ConversationLecture(activity, messenger)
     private var capture: ConversationCapture? = null
     private var recognizer: SpeechRecognizer? = null
     private var speech: TextToSpeech? = null

@@ -132,6 +132,10 @@ class MainActivity : FlutterActivity() {
         requestCode: Int, resultCode: Int, data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ConversationLecture.REQUEST) {
+            conversation?.lecture?.complete(resultCode, data)
+            return
+        }
         if (requestCode == ConversationExport.REQUEST) {
             conversationExport?.complete(resultCode, data)
             return

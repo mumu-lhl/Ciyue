@@ -26,6 +26,7 @@ internal class ConversationExport(private val activity: Activity, messenger: Bin
             val mime = when (call.method) {
                 "txt" -> "text/plain"
                 "srt" -> "application/x-subrip"
+                "vtt" -> "text/vtt"
                 "pdf" -> "application/pdf"
                 else -> return@setMethodCallHandler result.notImplemented()
             }

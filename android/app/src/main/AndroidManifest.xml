@@ -31,7 +31,7 @@
         android:usesCleartextTraffic="true"
         tools:targetApi="33">
         <service android:name=".ConversationCaptionService" android:exported="false"
-            android:stopWithTask="true" android:foregroundServiceType="microphone" />
+            android:stopWithTask="true" android:foregroundServiceType="microphone|mediaProjection" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

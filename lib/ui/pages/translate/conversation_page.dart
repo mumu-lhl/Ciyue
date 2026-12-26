@@ -13,6 +13,7 @@ import "package:ciyue/ui/pages/translate/conversation_peer.dart";
 
 import "package:ciyue/services/conversation.dart";
 import "package:ciyue/services/lecture_queue.dart";
+import "package:ciyue/services/lecture_subtitles.dart";
 import "package:ciyue/core/app_globals.dart"
     show mainDatabase, dictionaryListDao;
 import "package:ciyue/database/app/daos.dart" show PersonalDictionaryDao;
@@ -206,7 +207,24 @@ class _ConversationPageState extends State<ConversationPage>
 
   static const lectureChannel = MethodChannel("ciyue/lecture");
   LectureQueue? lecture;
-  bool floating = false, skipped = false;
+  bool floating = false, skipped = false, playback = false;
+  final subtitles = LectureSubtitles();
+  int? subtitleSession;
+
+  Future<void> saveCaptions(String format) async {
+    final l = AppLocalizations.of(context)!;
+    try {
+      const exporter = MethodChannel("ciyue/conversationExport");
+      final saved = await exporter.invokeMethod<bool>(
+        format,
+        subtitles.render(vtt: format == "vtt"),
+      );
+      if (mounted && saved == true) report(l.conversationSaved);
+    } catch (_) {
+      if (mounted) report(l.conversationFailed);
+    }
+  }
+
   final captions = <ConversationLine>[];
 
   Future<void> beginLecture(String from) async {
@@ -228,7 +246,7 @@ class _ConversationPageState extends State<ConversationPage>
         report(l.conversationMicError);
         return;
       }
-      if (floating && (support?.sdk ?? 0) >= 33) {
+      if ((floating || playback) && (support?.sdk ?? 0) >= 33) {
         await Permission.notification.request();
         if (!mounted || id != generation) return;
       }
@@ -243,7 +261,8 @@ class _ConversationPageState extends State<ConversationPage>
       await lectureChannel.invokeMethod<void>("start", {
         "id": id,
         "overlay": floating,
-        "title": l.conversationLecture,
+        "playback": playback,
+        "title": playback ? l.lecturePlayback : l.conversationLecture,
         "stop": l.conversationLectureStop,
       });
     } catch (_) {
@@ -292,6 +311,15 @@ class _ConversationPageState extends State<ConversationPage>
       publish: (line) {
         setState(() {
           if (captions.length == 4) captions.removeAt(0);
+          if (subtitleSession != id) {
+            subtitles.clear();
+            subtitleSession = id;
+          }
+          subtitles.add(
+            args["startMs"] as int,
+            args["endMs"] as int,
+            line.translation,
+          );
           captions.add(line);
           history.add(line);
           if (sentToAI) translation.remember(line);
@@ -360,7 +388,27 @@ class _ConversationPageState extends State<ConversationPage>
       title: Text(l.conversationLecture),
       leading: const Icon(Icons.closed_caption_outlined),
       children: [
-        Text(l.conversationLectureHelp),
+        if (!subtitles.isEmpty) ...[
+          Text(l.lectureSave),
+          Wrap(
+            children: [
+              for (final format in ["srt", "vtt"])
+                TextButton.icon(
+                  onPressed: busy ? null : () => saveCaptions(format),
+                  icon: const Icon(Icons.save_alt),
+                  label: Text(format.toUpperCase()),
+                ),
+            ],
+          ),
+        ],
+        SwitchListTile(
+          title: Text(l.lecturePlayback),
+          subtitle: Text(
+            playback ? l.lecturePlaybackHelp : l.conversationLectureHelp,
+          ),
+          value: playback,
+          onChanged: busy ? null : (v) => setState(() => playback = v),
+        ),
         Text(
           local
               ? l.conversationLocal
@@ -371,7 +419,7 @@ class _ConversationPageState extends State<ConversationPage>
         Text(l.conversationLectureModel),
         SwitchListTile(
           title: Text(l.conversationOverlay),
-          subtitle: Text(l.conversationOverlayHelp),
+          subtitle: playback ? null : Text(l.conversationOverlayHelp),
           value: floating,
           onChanged: busy ? null : (v) => setState(() => floating = v),
         ),
@@ -384,7 +432,7 @@ class _ConversationPageState extends State<ConversationPage>
                     busy || (whisper == null && !(lang == "fa" && persian))
                     ? null
                     : () => beginLecture(lang),
-                icon: const Icon(Icons.mic),
+                icon: Icon(playback ? Icons.volume_up : Icons.mic),
                 label: Text(lang == "fa" ? l.languageNameFa : l.languageNameEn),
               ),
           ],
@@ -627,7 +675,7 @@ class _ConversationPageState extends State<ConversationPage>
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.hidden) &&
         busy &&
-        !(lecture != null && floating)) {
+        !(lecture != null && (floating || playback))) {
       stop();
     }
     if (state == AppLifecycleState.resumed &&
@@ -1060,6 +1108,7 @@ class _ConversationPageState extends State<ConversationPage>
                                   }
                                   setState(() {
                                     history.clear();
+                                    subtitles.clear();
                                     translation.clear();
                                     translations.clear();
                                     for (final field in fields.values) {
