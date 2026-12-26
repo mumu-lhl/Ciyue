@@ -670,8 +670,9 @@ class _DefinitionSelectionDelegate extends StaticSelectionContainerDelegate {
       final selected = selectables[i].getSelectedContent();
       if (selected == null) continue;
       if (previous != null) buffer.write("\n" * (i - previous));
-      if (selected.plainText != _emptyLineMarker)
+      if (selected.plainText != _emptyLineMarker) {
         buffer.write(selected.plainText);
+      }
       previous = i;
     }
     return previous == null
