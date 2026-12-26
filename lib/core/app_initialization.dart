@@ -677,6 +677,7 @@ const preferencesAllowList = <String>{
   "enableHistory",
   "versionCode",
   "dictionarySwitchStyle",
+  "entryDirection",
   "panelHeaderStyle",
   "panelHeaderAlignment",
   "mobileToolbarPreset",

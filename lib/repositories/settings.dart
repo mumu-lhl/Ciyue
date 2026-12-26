@@ -10,6 +10,8 @@ import "package:material_ui/material_ui.dart";
 
 final settings = Settings();
 
+enum EntryDirection { auto, rtl, ltr }
+
 enum TabBarPosition { top, bottom }
 
 enum DictionarySwitchStyle { expansion, tag }
@@ -191,6 +193,7 @@ class Settings extends ChangeNotifier {
 
   /// Zoom applied to the dictionary entry content only. The rest of the app
   /// keeps its normal size.
+  EntryDirection entryDirection = EntryDirection.auto;
   late double contentScale;
 
   late String translationProvider;
@@ -441,6 +444,10 @@ class Settings extends ChangeNotifier {
     // applying the defaults does not change existing users' speech.
     ttsSpeechRate = prefs.getDouble("ttsSpeechRate") ?? 0.5;
     ttsPitch = prefs.getDouble("ttsPitch") ?? 1.0;
+    entryDirection = EntryDirection.values.firstWhere(
+      (mode) => mode.name == prefs.getString("entryDirection"),
+      orElse: () => EntryDirection.auto,
+    );
     contentScale = clampContentScale(prefs.getDouble("contentScale") ?? 1.0);
     pronunciationMode = PronunciationMode.values.firstWhere(
       (mode) => mode.name == prefs.getString("pronunciationMode"),
@@ -781,6 +788,12 @@ class Settings extends ChangeNotifier {
     ttsSpeechRate = rate;
     await prefs.setDouble("ttsSpeechRate", rate);
     notifyListeners();
+  }
+
+  Future<void> setEntryDirection(EntryDirection mode) async {
+    entryDirection = mode;
+    notifyListeners();
+    await prefs.setString("entryDirection", mode.name);
   }
 
   Future<void> setContentScale(double scale) async {

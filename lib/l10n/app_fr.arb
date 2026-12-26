@@ -456,5 +456,9 @@
   "writingCheck": "Correction d'écriture",
   "writingCheckHistory": "Historique des corrections d'écriture",
   "writingCheckPromptHelper": "Vous pouvez utiliser $text et $targetLanguage dans votre prompt.",
-  "writingCheckPromptTitle": "Prompt de correction d'écriture"
+  "writingCheckPromptTitle": "Prompt de correction d'écriture",
+  "entryDirectionMenu": "Sens du texte",
+  "entryDirectionAuto": "Automatique",
+  "entryDirectionRtl": "De droite à gauche",
+  "entryDirectionLtr": "De gauche à droite"
 }

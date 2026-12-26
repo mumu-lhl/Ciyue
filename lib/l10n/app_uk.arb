@@ -435,5 +435,9 @@
   "writingCheck": "Перевірка письма",
   "writingCheckHistory": "Історія перевірок письма",
   "writingCheckPromptHelper": "Ви можете використовувати $text і $targetLanguage у своєму промпті.",
-  "writingCheckPromptTitle": "Промпт перевірки письма"
+  "writingCheckPromptTitle": "Промпт перевірки письма",
+  "entryDirectionMenu": "Напрямок тексту",
+  "entryDirectionAuto": "Автоматично",
+  "entryDirectionRtl": "Справа наліво",
+  "entryDirectionLtr": "Зліва направо"
 }

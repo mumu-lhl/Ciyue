@@ -1934,5 +1934,9 @@
   "storeSourceUrlDuplicate": "Diese Katalog-URL existiert bereits.",
   "storeNoEnabledSources": "Es sind keine Katalogquellen aktiviert. Aktiviere mindestens eine Quelle in den Speichereinstellungen.",
   "storePartialLoadFailed": "Beim Laden einiger Katalogquellen ist ein Fehler aufgetreten: {sources}",
-  "storeEntryDescription": "Autorisierte Wörterbücher, Hunspell und Audio-Pakete herunterladen und verwalten"
+  "storeEntryDescription": "Autorisierte Wörterbücher, Hunspell und Audio-Pakete herunterladen und verwalten",
+  "entryDirectionMenu": "Textrichtung",
+  "entryDirectionAuto": "Automatisch",
+  "entryDirectionRtl": "Von rechts nach links",
+  "entryDirectionLtr": "Von links nach rechts"
 }

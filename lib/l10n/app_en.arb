@@ -2223,5 +2223,13 @@
   "storePartialLoadFailed": "Some catalog sources failed to load: {sources}",
   "@storePartialLoadFailed": {"placeholders": {"sources": {"type": "String"}}},
   "storeEntryDescription": "Download and manage authorized dictionaries, Hunspell, and audio packs",
-  "@storeEntryDescription": {}
+  "@storeEntryDescription": {},
+  "entryDirectionMenu": "Text direction",
+  "@entryDirectionMenu": {},
+  "entryDirectionAuto": "Automatic",
+  "@entryDirectionAuto": {},
+  "entryDirectionRtl": "Right to left",
+  "@entryDirectionRtl": {},
+  "entryDirectionLtr": "Left to right",
+  "@entryDirectionLtr": {}
 }
