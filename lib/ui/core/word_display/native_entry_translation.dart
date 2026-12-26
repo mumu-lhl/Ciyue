@@ -1,0 +1,100 @@
+import "package:ciyue/services/entry_translation_cache.dart";
+import "package:ciyue/services/offline_translator.dart";
+import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:material_ui/material_ui.dart";
+import "package:xml/xml.dart";
+
+String entryPlainText(String type, String? text) {
+  if (text == null || type == "t") return "";
+  if (type != "g" && type != "x") return text.trim();
+  try {
+    final root = XmlDocument.parse("<root>$text</root>").rootElement;
+    for (final node in root.descendants.whereType<XmlElement>().toList()) {
+      if (const {
+            "k",
+            "tr",
+            "audio",
+            "rref",
+            "script",
+            "style",
+          }.contains(node.name.local) ||
+          node.getAttribute("translate") == "no" ||
+          node.getAttribute("class")?.split(" ").contains("notranslate") ==
+              true) {
+        node.parent?.children.remove(node);
+      }
+    }
+    return root.innerText.trim();
+  } on XmlException {
+    return "";
+  }
+}
+
+class NativeEntryTranslation extends StatefulWidget {
+  const NativeEntryTranslation(this.text, {super.key});
+  final String text;
+  @override
+  State<NativeEntryTranslation> createState() => _NativeEntryTranslationState();
+}
+
+class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
+  String? target;
+  bool busy = false, failed = false;
+  String output = "";
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final language =
+        target ??
+        (Localizations.localeOf(context).languageCode == "fa" ? "fa" : "en");
+    return ExpansionTile(
+      title: Text(l.translateEntry),
+      children: [
+        const OfflineSetup(),
+        if (busy)
+          const LinearProgressIndicator()
+        else
+          Wrap(
+            children: [
+              OfflineLanguage(
+                language,
+                (v) => setState(() {
+                  target = v;
+                  output = "";
+                  failed = false;
+                }),
+              ),
+              TextButton(
+                onPressed: () async {
+                  setState(() {
+                    busy = true;
+                    failed = false;
+                  });
+                  try {
+                    final result = await entryTranslations.translate(
+                      widget.text,
+                      language,
+                    );
+                    if (mounted) setState(() => output = result);
+                  } catch (_) {
+                    if (mounted) setState(() => failed = true);
+                  } finally {
+                    if (mounted) setState(() => busy = false);
+                  }
+                },
+                child: Text(l.translate),
+              ),
+            ],
+          ),
+        if (failed) Text(l.translationFailed),
+        if (output.isNotEmpty)
+          SelectableText(
+            output,
+            textDirection: language == "fa"
+                ? TextDirection.rtl
+                : TextDirection.ltr,
+          ),
+      ],
+    );
+  }
+}

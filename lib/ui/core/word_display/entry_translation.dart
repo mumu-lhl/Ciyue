@@ -1,5 +1,7 @@
 import "dart:convert";
 
+import "package:ciyue/services/entry_translation_cache.dart";
+
 import "package:ciyue/services/offline_translator.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
@@ -15,7 +17,7 @@ const collectEntryText = r"""
   let total = 0;
   while (walker.nextNode()) {
     const n = walker.currentNode, el = n.parentElement;
-    if (!el || el.closest('script,style,noscript,template,button,textarea,select,code,pre,audio,video,svg,rt,[contenteditable],[hidden],[aria-hidden="true"],[translate="no" i],.notranslate,.ipa,.phonetic,.pronunciation,[data-ciyue-translation]')) continue;
+    if (!el || el.isContentEditable || el.closest('script,style,noscript,template,button,textarea,select,code,pre,audio,video,svg,rt,[contenteditable],[hidden],[aria-hidden="true"],[translate="no" i],.notranslate,.ipa,.phonetic,.pronunciation,[data-ciyue-translation]')) continue;
     if (!el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') continue;
     if (range && !range.intersectsNode(n)) continue;
     const value = n.data.slice(range && range.startContainer === n ? range.startOffset : 0,
@@ -25,9 +27,11 @@ const collectEntryText = r"""
     if (nodes.length >= 200 || total > 32000) return null;
     nodes.push({n, value, original:n.data});
   }
+  const documentEntry = document.body;
   window.__ciyueApplyTranslations = values => {
+    if (documentEntry !== document.body || !Array.isArray(values)) return false;
     if (nodes.length !== values.length || nodes.some(x => !x.n.isConnected || x.n.data !== x.original)) return false;
-    document.querySelectorAll('[data-ciyue-translation]').forEach(s => s.remove());
+    document.querySelectorAll('bdi[data-ciyue-translation="1"]').forEach(s => s.remove());
     nodes.forEach(({n},i) => {
       const s = document.createElement('bdi');
       s.dataset.ciyueTranslation = '1';
@@ -35,6 +39,7 @@ const collectEntryText = r"""
       s.textContent = ' (' + values[i] + ')';
       n.after(s);
     });
+    delete window.__ciyueApplyTranslations;
     return true;
   };
   return nodes.map(x => x.value);
@@ -44,7 +49,7 @@ const collectEntryText = r"""
 const restoreEntryText = r"""
 (() => {
   delete window.__ciyueApplyTranslations;
-  document.querySelectorAll('[data-ciyue-translation]').forEach(s => s.remove());
+  document.querySelectorAll('bdi[data-ciyue-translation="1"]').forEach(s => s.remove());
 })()
 """;
 
@@ -56,14 +61,11 @@ class EntryTranslation extends StatefulWidget {
 }
 
 class _EntryTranslationState extends State<EntryTranslation> {
-  String language = "en";
+  String? chosenLanguage;
+  String get language =>
+      chosenLanguage ??
+      (Localizations.localeOf(context).languageCode == "fa" ? "fa" : "en");
   bool selected = false, busy = false, failed = false;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (Localizations.localeOf(context).languageCode == "fa") language = "fa";
-  }
-
   Future<void> apply(bool restore) async {
     setState(() {
       busy = true;
@@ -80,18 +82,19 @@ class _EntryTranslationState extends State<EntryTranslation> {
         if (texts is! List || texts.isEmpty || texts.length > 200) {
           throw StateError("No entry text");
         }
-        final cache = <String, String>{};
+        final target = language;
         final values = <String>[];
         var remaining = 32000;
         for (final text in texts.cast<String>()) {
           remaining -= text.length;
           if (!mounted) return;
           if (remaining < 0) throw StateError("Entry too long");
-          values.add(cache[text] ??= await offlineText(text, "auto", language));
+          values.add(await entryTranslations.translate(text, target));
         }
         if (!mounted) return;
         final ok = await web.evaluateJavascript(
-          source: "window.__ciyueApplyTranslations?.(${jsonEncode(values)})",
+          source:
+              "window.__ciyueApplyTranslations && window.__ciyueApplyTranslations(${jsonEncode(values)})",
         );
         if (ok != true) throw StateError("Entry changed");
       }
@@ -119,7 +122,10 @@ class _EntryTranslationState extends State<EntryTranslation> {
             if (busy)
               const LinearProgressIndicator()
             else ...[
-              OfflineLanguage(language, (v) => setState(() => language = v)),
+              OfflineLanguage(
+                language,
+                (v) => setState(() => chosenLanguage = v),
+              ),
               CheckboxListTile(
                 value: selected,
                 onChanged: (v) => setState(() => selected = v ?? false),
