@@ -1,5 +1,4 @@
 import "dart:convert";
-import "dart:typed_data";
 
 import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/ui/core/word_display/stardict_native_view.dart";
