@@ -323,7 +323,10 @@ class _Renderer {
     return Directionality(
       textDirection: direction,
       child: Text.rich(
-        TextSpan(children: spans),
+        // Empty paragraphs need a selectable fragment to retain their place.
+        visible.isEmpty && spans.every((s) => s is TextSpan)
+            ? const TextSpan(text: _emptyLineMarker)
+            : TextSpan(children: spans),
         style: _body,
         textDirection: direction,
       ),
@@ -656,6 +659,8 @@ class _SelectionGroupState extends State<_SelectionGroup> {
   }
 }
 
+const _emptyLineMarker = "\u200B";
+
 class _DefinitionSelectionDelegate extends StaticSelectionContainerDelegate {
   @override
   SelectedContent? getSelectedContent() {
@@ -665,7 +670,8 @@ class _DefinitionSelectionDelegate extends StaticSelectionContainerDelegate {
       final selected = selectables[i].getSelectedContent();
       if (selected == null) continue;
       if (previous != null) buffer.write("\n" * (i - previous));
-      buffer.write(selected.plainText);
+      if (selected.plainText != _emptyLineMarker)
+        buffer.write(selected.plainText);
       previous = i;
     }
     return previous == null

@@ -99,39 +99,48 @@ void main() {
     );
   });
 
-  testWidgets("copy preserves line breaks across a definition", (tester) async {
-    await pumpEntries(tester, [
-      StardictNativeEntry(
-        headword: "example",
-        fields: [StarDictField("m", text: "first\nsecond")],
-      ),
-    ]);
-    final first = find.text("first");
-    final second = find.text("second");
-    expect(tester.getSize(first).height, tester.getSize(second).height);
-    expect(tester.getBottomLeft(first).dy, tester.getTopLeft(second).dy);
-    String? copied;
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == "Clipboard.setData") {
-        copied = (call.arguments as Map)["text"] as String;
-      }
-      return null;
+  for (final separator in ["\n", "\n\n"]) {
+    testWidgets("copy preserves ${separator.length} line breaks", (
+      tester,
+    ) async {
+      final definition = "first${separator}second";
+      await pumpEntries(tester, [
+        StardictNativeEntry(
+          headword: "example",
+          fields: [StarDictField("m", text: definition)],
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      final first = find.text("first");
+      final second = find.text("second");
+      expect(tester.getSize(first).height, tester.getSize(second).height);
+      expect(
+        tester.getTopLeft(second).dy - tester.getTopLeft(first).dy,
+        tester.getSize(first).height * separator.length,
+      );
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == "Clipboard.setData") {
+          copied = (call.arguments as Map)["text"] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final region = tester.state<SelectableRegionState>(
+        find.byType(SelectableRegion),
+      );
+      region.selectAll();
+      await tester.pump();
+      region.contextMenuButtonItems
+          .firstWhere((item) => item.type == ContextMenuButtonType.copy)
+          .onPressed!();
+      await tester.pump();
+      expect(copied, definition);
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
-    final region = tester.state<SelectableRegionState>(
-      find.byType(SelectableRegion),
-    );
-    region.selectAll();
-    await tester.pump();
-    region.contextMenuButtonItems
-        .firstWhere((item) => item.type == ContextMenuButtonType.copy)
-        .onPressed!();
-    await tester.pump();
-    expect(copied, "first\nsecond");
-  });
+  }
 
   testWidgets("renders an XDXF article natively", (tester) async {
     await pumpEntries(tester, [
