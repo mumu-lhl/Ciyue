@@ -49,6 +49,11 @@ String entryDirectionScript(String mode) =>
   const boundary = excluded + ',[dir],' +
       inline.split(',').map(tag => ':not(' + tag + ')').join('');
   const adjusted = new WeakMap();
+  function restore(el) {
+    if (!el || !adjusted.has(el)) return;
+    [el.style.unicodeBidi, el.style.textAlign] = adjusted.get(el);
+    adjusted.delete(el);
+  }
   function updateBrackets(el) {
     if (!legacyBrackets || !el || el.closest(protectedContent)) return;
     const code = el.matches('pre,code');
@@ -58,8 +63,14 @@ String entryDirectionScript(String mode) =>
       while (node && !node.style.direction && !node.hasAttribute('dir')) {
         node = node.parentElement;
       }
-      if (!node || (node.style.direction || node.dir) !== 'rtl') return;
-    } else if (!code && el.dir !== 'rtl') return;
+      if (!node || (node.style.direction || node.dir) !== 'rtl') {
+        restore(el);
+        return;
+      }
+    } else if (!code && el.dir !== 'rtl') {
+      restore(el);
+      return;
+    }
     const text = el.querySelector(boundary) ? '' : el.textContent.trim();
     const english = code
         ? /[A-Za-z]/.test(text) && Array.from(text).every(c => c <= '~')
@@ -70,11 +81,13 @@ String entryDirectionScript(String mode) =>
       if (!adjusted.has(el)) {
         adjusted.set(el, [el.style.unicodeBidi, el.style.textAlign]);
       }
+      const alignment = getComputedStyle(el).textAlign;
       el.style.unicodeBidi = 'plaintext';
-      if (mode === 'rtl' && el.matches(blocks + ',pre')) el.style.textAlign = 'right';
-    } else if (adjusted.has(el)) {
-      [el.style.unicodeBidi, el.style.textAlign] = adjusted.get(el);
-      adjusted.delete(el);
+      if (mode === 'rtl' && el.matches(blocks + ',pre') && alignment === 'start') {
+        el.style.textAlign = 'right';
+      }
+    } else {
+      restore(el);
     }
   }
   // Keep paired punctuation with its own script on WebViews that resolve
@@ -144,7 +157,6 @@ String entryDirectionScript(String mode) =>
     } else {
       if (!el.matches(blocks + ',[dir],bdi,bdo') && !el.style.direction) return;
       el.style.direction = mode;
-      el.style.textAlign = 'start';
     }
     el.dir = mode;
     if (mode === 'rtl') updateBrackets(el);

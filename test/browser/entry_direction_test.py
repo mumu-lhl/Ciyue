@@ -224,6 +224,74 @@ class EntryDirectionTest(unittest.TestCase):
                     page.close()
             browser.close()
 
+    def test_manual_modes_preserve_authored_alignment(self):
+        source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            for mode in ("ltr", "rtl"):
+                with self.subTest(mode=mode):
+                    page = browser.new_page()
+                    page.set_content("""
+                        <style>.center { text-align: center; }</style>
+                        <p class="center">word</p>
+                        <h1 style="text-align: center">Title</h1>
+                        <p>plain</p>
+                    """)
+                    page.evaluate(source.replace('${jsonEncode(mode)}', json.dumps(mode)))
+                    for sel in ("p.center", "h1"):
+                        self.assertEqual(
+                            page.locator(sel).evaluate("e => getComputedStyle(e).textAlign"),
+                            "center")
+                    self.assertEqual(
+                        page.locator("p.center").evaluate("e => e.style.textAlign"), "")
+                    self.assertEqual(
+                        page.locator("h1").evaluate("e => e.style.textAlign"), "center")
+                    plain = page.locator("p").last
+                    self.assertEqual(
+                        plain.evaluate("e => [e.dir, getComputedStyle(e).direction]"),
+                        [mode, mode])
+                    page.close()
+            browser.close()
+
+    def test_legacy_bracket_adjustment_preserves_centered_alignment(self):
+        source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            page.set_content(
+                '<style>p.center { text-align: center; }</style>'
+                '<p class="center">An omnibus. [Colloq.]</p>')
+            run_legacy(page, source.replace('${jsonEncode(mode)}', '"rtl"'))
+            gloss = page.locator("p.center")
+            self.assertEqual(gloss.evaluate("e => e.style.unicodeBidi"), "plaintext")
+            self.assertEqual(
+                gloss.evaluate("e => getComputedStyle(e).textAlign"), "center")
+            self.assertEqual(gloss.evaluate("e => e.style.textAlign"), "")
+            browser.close()
+
+    def test_ineligible_bracket_block_restores_styles(self):
+        source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            for mode in ("auto", "rtl"):
+                with self.subTest(mode=mode):
+                    page = browser.new_page()
+                    page.set_content('<section dir="rtl"><p id="p">Bus [Colloq.]</p></section>')
+                    run_legacy(page, source.replace('${jsonEncode(mode)}', json.dumps(mode)))
+                    block = page.locator("#p")
+                    self.assertEqual(
+                        block.evaluate("e => e.style.unicodeBidi"), "plaintext")
+                    if mode == "auto":
+                        page.evaluate(
+                            "document.querySelector('section').setAttribute('dir', 'ltr')")
+                    else:
+                        block.evaluate("e => e.setAttribute('dir', 'ltr')")
+                    block.evaluate("e => { e.firstChild.data = 'Bus [Colloq.] '; }")
+                    self.assertEqual(block.evaluate("e => e.style.unicodeBidi"), "")
+                    self.assertEqual(block.evaluate("e => e.style.textAlign"), "")
+                    page.close()
+            browser.close()
+
     def test_initial_and_inserted_content(self):
         source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
         with sync_playwright() as playwright:
