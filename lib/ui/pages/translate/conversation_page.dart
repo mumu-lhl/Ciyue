@@ -12,6 +12,7 @@ import "package:ciyue/services/whisper.dart";
 import "package:ciyue/ui/pages/translate/conversation_peer.dart";
 
 import "package:ciyue/services/conversation.dart";
+import "package:ciyue/ui/core/custom_context_menu.dart" show LookupMenuItem;
 import "package:ciyue/services/offline_translator.dart";
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -540,61 +541,169 @@ class _ConversationPageState extends State<ConversationPage>
     );
   }
 
+  Future<void> exportHistory(BuildContext sheet) async {
+    final l = AppLocalizations.of(context)!;
+    final format = await showDialog<String>(
+      context: sheet,
+      builder: (ctx) => SimpleDialog(
+        title: Text(l.export),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(l.conversationExport),
+          ),
+          for (final type in ["txt", "pdf", "srt"])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, type),
+              child: Text(type.toUpperCase()),
+            ),
+        ],
+      ),
+    );
+    if (!sheet.mounted || format == null || history.isEmpty) return;
+    const channel = MethodChannel("ciyue/conversationExport");
+    try {
+      final saved = await channel.invokeMethod<bool>(
+        format,
+        format == "srt" ? history.subtitles() : history.transcript(),
+      );
+      if (mounted && saved == true) report(l.conversationSaved);
+    } catch (_) {
+      if (mounted) report(l.conversationFailed);
+    }
+  }
+
+  Widget historyText(String text, bool rtl) => SelectableText(
+    text,
+    textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+    contextMenuBuilder: (ctx, state) {
+      final value = state.textEditingValue;
+      final selection = value.selection;
+      final phrase = selection.isValid
+          ? selection.textInside(value.text).trim()
+          : "";
+      return AdaptiveTextSelectionToolbar.buttonItems(
+        anchors: state.contextMenuAnchors,
+        buttonItems: [
+          if (phrase.isNotEmpty)
+            LookupMenuItem(context: ctx, textToLookup: phrase),
+          ...state.contextMenuButtonItems,
+        ],
+      );
+    },
+  );
+
   Future<void> showHistory() async {
     final l = AppLocalizations.of(context)!;
-    final lines = history.lines.reversed.toList();
+    var lines = history.search("");
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          children: [
-            ListTile(
-              title: Text(l.conversationSession),
-              subtitle: Text(l.conversationSessionInfo),
-              trailing: IconButton(
-                tooltip: l.conversationClearSession,
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () {
-                  setState(() {
-                    history.clear();
-                    translations.clear();
-                    for (final field in fields.values) {
-                      field.clear();
-                    }
-                  });
-                  Navigator.pop(ctx);
-                },
-              ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                itemCount: lines.length,
-                itemBuilder: (context, index) {
-                  final line = lines[index];
-                  final fa = line.language == "fa";
-                  return ListTile(
-                    title: SelectableText(
-                      line.original,
-                      textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+        child: FractionallySizedBox(
+          heightFactor: 0.88,
+          child: SafeArea(
+            child: StatefulBuilder(
+              builder: (sheet, update) {
+                return CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        children: [
+                          ListTile(
+                            title: Text(l.conversationSession),
+                            subtitle: Text(l.conversationSessionInfo),
+                          ),
+                          Wrap(
+                            children: [
+                              TextButton.icon(
+                                icon: const Icon(Icons.file_download_outlined),
+                                label: Text(l.export),
+                                onPressed: () => exportHistory(ctx),
+                              ),
+                              TextButton.icon(
+                                icon: const Icon(Icons.delete_outline),
+                                label: Text(l.conversationClearSession),
+                                onPressed: () async {
+                                  final clear = await showDialog<bool>(
+                                    context: ctx,
+                                    builder: (dialog) => AlertDialog(
+                                      title: Text(l.clearHistoryConfirm),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialog, false),
+                                          child: Text(l.cancel),
+                                        ),
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialog, true),
+                                          child: Text(l.delete),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (!ctx.mounted ||
+                                      !mounted ||
+                                      clear != true) {
+                                    return;
+                                  }
+                                  setState(() {
+                                    history.clear();
+                                    translations.clear();
+                                    for (final field in fields.values) {
+                                      field.clear();
+                                    }
+                                  });
+                                  Navigator.pop(ctx);
+                                },
+                              ),
+                            ],
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: TextField(
+                              decoration: InputDecoration(
+                                labelText: l.conversationFilter,
+                                prefixIcon: const Icon(Icons.search),
+                              ),
+                              onChanged: (v) =>
+                                  update(() => lines = history.search(v)),
+                            ),
+                          ),
+                          if (lines.isEmpty) Text(l.conversationEmpty),
+                        ],
+                      ),
                     ),
-                    subtitle: SelectableText(
-                      line.translation,
-                      textDirection: fa ? TextDirection.ltr : TextDirection.rtl,
-                    ),
-                    trailing: IconButton(
-                      tooltip: l.conversationReplay,
-                      icon: const Icon(Icons.volume_up),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        unawaited(replay(line.translation, fa ? "en" : "fa"));
+                    SliverList.builder(
+                      itemCount: lines.length,
+                      itemBuilder: (context, index) {
+                        final line = lines[index];
+                        final fa = line.language == "fa";
+                        return ListTile(
+                          title: historyText(line.original, fa),
+                          subtitle: historyText(line.translation, !fa),
+                          trailing: IconButton(
+                            tooltip: l.conversationReplay,
+                            icon: const Icon(Icons.volume_up),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              unawaited(
+                                replay(line.translation, fa ? "en" : "fa"),
+                              );
+                            },
+                          ),
+                        );
                       },
                     ),
-                  );
-                },
-              ),
+                  ],
+                );
+              },
             ),
-          ],
+          ),
         ),
       ),
     );

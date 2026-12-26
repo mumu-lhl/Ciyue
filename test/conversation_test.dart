@@ -231,4 +231,67 @@ void main() {
       await folder.delete(recursive: true);
     }
   });
+
+  const first = (
+    language: "fa",
+    original: "می‌روم به کیش",
+    translation: "Going to Kish",
+  );
+  const second = (
+    language: "en",
+    original: "Good morning",
+    translation: "صبح بخیر",
+  );
+  test("find phrases across directions and keep original spelling", () {
+    final log = ConversationHistory()
+      ..add(first)
+      ..add(second);
+    expect(log.search("مي روم  به كيش"), [first]);
+    expect(log.search("GOING"), [first]);
+    expect(log.search("صبح"), [second]);
+    expect(log.search(""), [second, first]);
+    expect(log.search("absent"), isEmpty);
+    expect(
+      log.transcript(),
+      "1. FA → EN\nمی‌روم به کیش\nGoing to Kish\n\n2. EN → FA\nGood morning\nصبح بخیر",
+    );
+  });
+  test("subtitles start at zero and never overlap", () {
+    var clock = const Duration(seconds: 17);
+    final log = ConversationHistory(elapsed: () => clock)..add(first);
+    clock += const Duration(milliseconds: 750);
+    log.add(second);
+    expect(
+      log.subtitles(),
+      "1\n00:00:00,000 --> 00:00:00,750\nمی‌روم به کیش\nGoing to Kish\n\n2\n00:00:00,750 --> 00:00:02,750\nGood morning\nصبح بخیر\n\n",
+    );
+    log.clear();
+    expect(log.subtitles(), isEmpty);
+    expect(log.transcript(), isEmpty);
+    log.add(second);
+    expect(log.subtitles(), contains("00:00:00,000 --> 00:00:02,000"));
+  });
+  test("eviction reanchors SRT timing and excludes discarded text", () {
+    var clock = Duration.zero;
+    final log = ConversationHistory(elapsed: () => clock)..add(first);
+    for (var i = 1; i <= 50; i++) {
+      clock = Duration(seconds: i);
+      log.add(second);
+    }
+    expect(log.subtitles(), startsWith("1\n00:00:00,000 --> 00:00:01,000"));
+    expect(log.subtitles(), contains("50\n00:00:49,000 --> 00:00:51,000"));
+    expect(log.transcript(), isNot(contains("Kish")));
+    expect(log.subtitles(), isNot(contains("Kish")));
+  });
+  test("subtitle content cannot insert extra cues", () {
+    final log = ConversationHistory(elapsed: () => Duration.zero)
+      ..add((
+        original: "hello\n\n2\n --> <b>",
+        translation: "سلام",
+        language: "en",
+      ))
+      ..add(first);
+    expect(log.subtitles(), contains("hello 2 → &lt;b&gt;"));
+    expect(log.subtitles(), contains("00:00:00,000 --> 00:00:00,001"));
+  });
 }
