@@ -35,6 +35,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private lateinit var configurator: EngineConfigurator
+    private var conversation: ConversationAudio? = null
 
     private fun enableEdgeToEdge() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -248,6 +249,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        conversation?.dispose()
         if (::configurator.isInitialized) {
             configurator.dispose()
         }
@@ -259,6 +261,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ciyue/offline").setMethodCallHandler(OfflineTranslator(applicationContext))
         ensureConfigurator()
         configurator.configure(flutterEngine)
+        conversation?.dispose()
+        conversation = ConversationAudio(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
