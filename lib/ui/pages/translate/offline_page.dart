@@ -1,4 +1,4 @@
-import "package:ciyue/services/bergamot/local_engine.dart";
+import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/ui/core/speech.dart";
 import "package:ciyue/services/offline_translator.dart";
@@ -12,6 +12,8 @@ Future<String> translateOffline(
   bool pivot, {
   Future<String> Function(String, String, String) run = offlineText,
 }) async {
+  from = offlineCode(from);
+  to = offlineCode(to);
   final result = StringBuffer();
   for (final part in input.split(RegExp(r"(?<=\n)"))) {
     final text = part.trim();
@@ -59,7 +61,7 @@ class _OfflinePageState extends State<OfflinePage> {
             .map((v) => v.trim())
             .where((v) => v.isNotEmpty)
             .toList();
-        final values = await translateLocally(texts, from, to);
+        final values = await offlineSource.batch(texts, from, to);
         var i = 0;
         result = lines
             .map(
