@@ -46,6 +46,7 @@ class _OfflinePageState extends State<OfflinePage> {
   });
 
   Future<void> translate() async {
+    if (busy || input.length > 32000) return;
     change(() => busy = true);
     try {
       final result = await translateOffline(input, from, to, pivot);
@@ -77,27 +78,40 @@ class _OfflinePageState extends State<OfflinePage> {
                       from,
                       (v) => change(() => from = v),
                       source: true,
+                      enabled: !busy,
                     ),
                     const Icon(Icons.arrow_forward),
-                    OfflineLanguage(to, (v) => change(() => to = v)),
+                    OfflineLanguage(
+                      to,
+                      (v) => change(() => to = v),
+                      enabled: !busy,
+                    ),
                   ],
                 ),
                 if (from != "en" && to != "en" && from != to)
                   SwitchListTile(
                     title: Text(l.viaEnglish),
                     value: pivot,
-                    onChanged: (v) => change(() => pivot = v),
+                    onChanged: busy ? null : (v) => change(() => pivot = v),
                   ),
                 TextField(
                   enabled: !busy,
                   minLines: 4,
                   maxLines: 12,
-                  maxLength: 32000,
-                  decoration: InputDecoration(hintText: l.enterTextToTranslate),
+                  decoration: InputDecoration(
+                    hintText: l.enterTextToTranslate,
+                    counterText: "${input.length}/32000",
+                    errorText: input.length > 32000
+                        ? l.offlineTextTooLong
+                        : null,
+                  ),
                   onChanged: (v) => change(() => input = v),
                 ),
                 FilledButton(
-                  onPressed: busy || input.trim().isEmpty ? null : translate,
+                  onPressed:
+                      busy || input.length > 32000 || input.trim().isEmpty
+                      ? null
+                      : translate,
                   child: Text(l.translate),
                 ),
               ],

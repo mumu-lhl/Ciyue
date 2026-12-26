@@ -79,9 +79,14 @@ class PeerPanelState extends State<PeerPanel> with WidgetsBindingObserver {
     if (!connected) return;
     final id = revision;
     final l = AppLocalizations.of(context)!;
+    final frame = "$language:$text";
+    if (frame.length > 8003) {
+      notice(l.conversationPeerLength);
+      return;
+    }
     try {
       await channel
-          .invokeMethod<void>("peerSend", "$language:$text")
+          .invokeMethod<void>("peerSend", frame)
           .timeout(const Duration(seconds: 10));
       if (mounted && id == revision) notice(l.conversationSent);
     } catch (_) {

@@ -106,6 +106,8 @@ void main() {
     expect(lookupToken("«می‌روم!»"), "می‌روم");
     expect(lookupToken("don't."), "don't");
     expect(lookupToken("..."), isEmpty);
+    final long = "a${"." * 32000}b";
+    expect(lookupToken("…$long…"), long);
   });
 
   test(

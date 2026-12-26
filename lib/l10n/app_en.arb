@@ -420,6 +420,8 @@
   "@conversationWaiting": {},
   "conversationConnected": "Connected",
   "@conversationConnected": {},
+  "conversationPeerLength": "Translation too long to send. Limit: 8,000 UTF-16 units.",
+  "@conversationPeerLength": {},
   "conversationPeerError": "Connection unavailable. Check Bluetooth, pairing and permission.",
   "@conversationPeerError": {},
   "conversationSend": "Send translation to paired phone",
@@ -1214,6 +1216,8 @@
       }
     }
   },
+  "offlineTextTooLong": "Text must be at most 32,000 UTF-16 units.",
+  "@offlineTextTooLong": {},
   "offlineTranslate": "Offline translation",
   "@offlineTranslate": {},
   "viaEnglish": "Translate through English",
