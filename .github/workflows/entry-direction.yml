@@ -1,0 +1,73 @@
+name: Android entry direction
+on:
+  workflow_dispatch:
+    inputs:
+      accept_preview_license:
+        description: Accept the Android SDK Preview License for the API 28 test image
+        type: boolean
+        default: false
+  push:
+    paths:
+      - .github/workflows/entry-direction.yml
+      - tools/entry_direction/**
+      - tools/make_direction_fixtures.py
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    # Fork owners can explicitly opt in for a single push.
+    if: >-
+      inputs.accept_preview_license ||
+      (github.event.repository.fork && github.actor == github.repository_owner &&
+       contains(github.event.head_commit.message, '[accept-api28-test-license]'))
+    uses: ./.github/workflows/android-build.yml
+    with:
+      flutter_version: 3.50.3
+      build_mode: ci_full_dev
+      artifact_name: DirectionAPK
+      signing_required: false
+      include_dev_define: true
+      enable_build_cache: true
+      enable_gradle_cache: true
+
+  emulator:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        webview: ['66.0.3359.158', '83.0.4103.120', '101.0.4951.61', '113.0.5672.136']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: DirectionAPK
+          path: apk
+      - name: Prepare disposable Android 9 emulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          python3 -m venv .venv
+          .venv/bin/pip install Pillow==11.3.0 dissect.extfs==3.15
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-28;default;x86_64" <<< y
+          "$ANDROID_HOME/emulator/emulator" -no-window -version
+      - name: Test Auto, RTL and LTR inside Ciyue
+        env:
+          WEBVIEW: ${{ matrix.webview }}
+        run: bash tools/entry_direction/run.sh
+      - name: Save screenshots and device logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: WebView-${{ matrix.webview }}
+          path: results/
