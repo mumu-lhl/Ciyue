@@ -24,6 +24,15 @@ class ConversationSegmenterTest {
         assertEquals(1600, segmenter.finish()!!.size)
     }
 
+    @Test fun blankEndpointClearsDraftWithoutUsingAFinalSlot() {
+        val stream = StreamHypotheses()
+        assertEquals("A", stream.accept(300, false, true) { "A" }?.text)
+        val clear = stream.accept(320, true, false) { "  " }
+        assertEquals(StreamCaption("", true, 0, 320), clear)
+        assertEquals(StreamCaption("A", true, 320, 620), stream.accept(620, false, true) { "A" })
+        assertEquals(StreamCaption("A", false, 320, 640), stream.accept(640, true, false) { "A" })
+    }
+
     @Test fun busyPreviewDoesNotConsumeTheNextHypothesisOrDelayFinals() {
         val stream = StreamHypotheses()
         assertEquals("A", stream.accept(300, false, true) { "A" }?.text)

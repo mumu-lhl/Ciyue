@@ -91,7 +91,8 @@ internal class StreamHypotheses {
         lastPoll = end
         val text = read().trim()
         if (!final && previous == text) return null
-        val result = StreamCaption(text, !final, start, end)
+        // Empty endpoints clear the draft via the preview channel without queuing a translation.
+        val result = StreamCaption(text, !final || text.isEmpty(), start, end)
         if (final) {
             start = end
             previous = ""
