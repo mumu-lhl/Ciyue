@@ -13,6 +13,7 @@ import "package:ciyue/ui/pages/translate/conversation_peer.dart";
 
 import "package:ciyue/services/conversation.dart";
 import "package:ciyue/services/lecture_queue.dart";
+import "package:ciyue/services/lecture_model.dart";
 import "package:ciyue/services/lecture_subtitles.dart";
 import "package:ciyue/core/app_globals.dart"
     show mainDatabase, dictionaryListDao;
@@ -234,6 +235,51 @@ class _ConversationPageState extends State<ConversationPage>
 
   final captions = <ConversationLine>[];
 
+  bool continuous = false;
+  bool draining = false;
+
+  Future<void> finishLecture() async {
+    if (!continuous || lecture == null || draining || checking) {
+      stop();
+      return;
+    }
+    final id = generation;
+    setState(() => draining = true);
+    try {
+      await lectureChannel.invokeMethod<void>("drain", {"id": id});
+      await Future<void>.delayed(const Duration(seconds: 5));
+      if (mounted && generation == id && draining && !receivedDrain) stop();
+    } catch (_) {
+      if (mounted && generation == id) stop();
+    }
+  }
+
+  bool receivedDrain = false;
+
+  Future<void> manageStream(LectureModel model) async {
+    final root = modelRoot;
+    if (busy || root == null) return;
+    final id = ++generation;
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20);
+    download = client;
+    setState(() => checking = true);
+    try {
+      if (model.installed(root)) {
+        await Directory("$root/${model.folder}").delete(recursive: true);
+      } else {
+        await model.install(root, client, () => !mounted || generation != id);
+      }
+    } catch (_) {
+      if (mounted && generation == id)
+        report(AppLocalizations.of(context)!.conversationInstallError);
+    } finally {
+      client.close(force: true);
+      if (download == client) download = null;
+      if (mounted && generation == id) setState(() => checking = false);
+    }
+  }
+
   Future<void> beginLecture(String from, {int? continueFrom}) async {
     if (busy) return;
     final id = ++generation;
@@ -260,16 +306,26 @@ class _ConversationPageState extends State<ConversationPage>
       if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         return;
       }
+      final stream = continuous ? LectureModel.values.byName(from) : null;
+      if (stream != null && !stream.installed(modelRoot!)) {
+        throw StateError("Missing model");
+      }
       setState(() {
-        final model = from == "fa" && persian ? SpeechModel.shenava : whisper!;
-        decoder = LectureDecoder(
-          modelDir(model),
-          from,
-          model == SpeechModel.shenava,
-        );
+        if (stream == null) {
+          final model = from == "fa" && persian
+              ? SpeechModel.shenava
+              : whisper!;
+          decoder = LectureDecoder(
+            modelDir(model),
+            from,
+            model == SpeechModel.shenava,
+          );
+        }
         noAudio = false;
         draftCaption = "";
         draftEnd = 0;
+        draining = false;
+        receivedDrain = false;
         draftTranslation = "";
         if (continueFrom == null) {
           captureOrigin = null;
@@ -284,6 +340,7 @@ class _ConversationPageState extends State<ConversationPage>
         "id": id,
         "overlay": floating,
         "playback": playback,
+        if (stream != null) "streamPath": "$modelRoot/${stream.folder}",
         "title": playback ? l.lecturePlayback : l.conversationLecture,
         "stop": l.conversationLectureStop,
       });
@@ -304,6 +361,12 @@ class _ConversationPageState extends State<ConversationPage>
     final l = AppLocalizations.of(context)!;
     if (call.method != "chunk") {
       if (call.arguments != id) return;
+      if (call.method == "drained") {
+        receivedDrain = true;
+        await queue.drained;
+        if (mounted && generation == id) stop();
+        return;
+      }
       if (call.method == "silent" || call.method == "audible") {
         setState(() => noAudio = call.method == "silent");
         if (floating) {
@@ -323,8 +386,7 @@ class _ConversationPageState extends State<ConversationPage>
     }
     final args = call.arguments as Map;
     if (args["id"] != id) return;
-    final bytes = args["pcm"] as Uint8List;
-    final worker = decoder!;
+    final worker = decoder;
     final origin = args["originMs"] as int;
     captureOrigin ??= origin;
     final offset = origin - captureOrigin!;
@@ -332,9 +394,13 @@ class _ConversationPageState extends State<ConversationPage>
     final interim = args["preview"] == true;
     await queue.enqueue(
       recognize: () async {
-        final text = await worker.decode(
-          Int16List.view(Uint8List.fromList(bytes).buffer),
-        );
+        final text =
+            args["transcript"] as String? ??
+            await worker!.decode(
+              Int16List.view(
+                Uint8List.fromList(args["pcm"] as Uint8List).buffer,
+              ),
+            );
         if (mounted && id == generation && end >= draftEnd) {
           setState(() {
             draftEnd = end;
@@ -407,12 +473,15 @@ class _ConversationPageState extends State<ConversationPage>
         padding: const EdgeInsets.all(16),
         children: [
           FilledButton.icon(
-            onPressed: stop,
+            onPressed: finishLecture,
             icon: const Icon(Icons.stop),
             label: Text(l.conversationLectureStop),
           ),
-          Text(noAudio ? l.lectureSilent : l.conversationListening),
-          if (playback)
+          if (draining)
+            const LinearProgressIndicator()
+          else
+            Text(noAudio ? l.lectureSilent : l.conversationListening),
+          if (playback && !draining)
             OutlinedButton.icon(
               icon: const Icon(Icons.mic),
               label: Text(l.lectureUseMic),
@@ -509,7 +578,35 @@ class _ConversationPageState extends State<ConversationPage>
               ? l.conversationPrivacy
               : l.conversationAIHelp,
         ),
-        Text(l.conversationLectureModel),
+        if (modelRoot != null)
+          SwitchListTile(
+            title: Text(l.lectureStream),
+            subtitle: Text(l.lectureStreamHelp),
+            value: continuous,
+            onChanged: busy ? null : (v) => setState(() => continuous = v),
+          ),
+        if (continuous && modelRoot != null)
+          for (final m in LectureModel.values)
+            ListTile(
+              title: Text(
+                m == LectureModel.fa ? l.languageNameFa : l.languageNameEn,
+              ),
+              subtitle: Text(
+                "Vosk ${m.version} · ${m == LectureModel.fa ? 53 : 40} MiB · Apache 2.0",
+              ),
+              trailing: m.installed(modelRoot!)
+                  ? IconButton(
+                      tooltip: l.delete,
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: busy ? null : () => manageStream(m),
+                    )
+                  : TextButton(
+                      onPressed: busy ? null : () => manageStream(m),
+                      child: Text(l.conversationInstall),
+                    ),
+            )
+        else
+          Text(l.conversationLectureModel),
         SwitchListTile(
           title: Text(l.conversationOverlay),
           subtitle: playback ? null : Text(l.conversationOverlayHelp),
@@ -522,7 +619,13 @@ class _ConversationPageState extends State<ConversationPage>
             for (final lang in ["fa", "en"])
               FilledButton.icon(
                 onPressed:
-                    busy || (whisper == null && !(lang == "fa" && persian))
+                    busy ||
+                        (continuous
+                            ? modelRoot == null ||
+                                  !LectureModel.values
+                                      .byName(lang)
+                                      .installed(modelRoot!)
+                            : (whisper == null && !(lang == "fa" && persian)))
                     ? null
                     : () => beginLecture(lang),
                 icon: Icon(playback ? Icons.volume_up : Icons.mic),
@@ -1423,7 +1526,7 @@ class _ConversationPageState extends State<ConversationPage>
           if (busy)
             IconButton(
               tooltip: l.cancel,
-              onPressed: stop,
+              onPressed: lecture == null ? stop : finishLecture,
               icon: const Icon(Icons.stop_circle_outlined),
             ),
           IconButton(

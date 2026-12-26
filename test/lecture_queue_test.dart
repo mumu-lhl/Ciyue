@@ -76,6 +76,16 @@ void main() {
     expect(events.last, "output final");
     expect(events, isNot(contains("failed")));
   });
+  test("draining waits for the last translated caption", () async {
+    final gate = Completer<void>();
+    final last = send("last", translation: gate.future);
+    final drain = queue.drained.then((_) => events.add("drained"));
+    await Future<void>.delayed(Duration.zero);
+    expect(events, isNot(contains("drained")));
+    gate.complete();
+    await Future.wait([last, drain]);
+    expect(events.sublist(events.length - 2), ["output last", "drained"]);
+  });
   test("serialize captions without switching languages", () async {
     final gate = Completer<void>();
     final first = send("one", translation: gate.future);

@@ -9,12 +9,10 @@ class ConversationSegmenterTest {
     private val segmenter = ConversationSegmenter()
 
     @Test fun silenceWarningClearsWhenAudioResumes() {
-        repeat(299) { segmenter.push(quiet) }
-        assertFalse(segmenter.silent)
-        segmenter.push(quiet)
-        assertTrue(segmenter.silent)
-        segmenter.push(voice)
-        assertFalse(segmenter.silent)
+        val silence = ConversationSilence()
+        repeat(299) { assertFalse(silence.push(quiet)) }
+        assertTrue(silence.push(quiet))
+        assertFalse(silence.push(voice))
     }
 
     @Test fun previewsDoNotConsumeFinalSamples() {

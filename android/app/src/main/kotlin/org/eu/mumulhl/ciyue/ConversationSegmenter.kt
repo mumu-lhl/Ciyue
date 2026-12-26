@@ -9,8 +9,6 @@ internal class ConversationSegmenter {
     private var quiet = 0
     private var floor = 60.0
 
-    private var silentFrames = 0
-    val silent get() = silentFrames >= 300
 
     // Snapshots leave the audio intact for the final recognition pass.
     fun preview(): ShortArray? =
@@ -19,7 +17,6 @@ internal class ConversationSegmenter {
     fun push(frame: ShortArray): ShortArray? {
         require(frame.size == 320)
         val level = frame.sumOf { kotlin.math.abs(it.toInt()) } / 320.0
-        silentFrames = if (level < 1.0) minOf(300, silentFrames + 1) else 0
         if (level > maxOf(160.0, floor * 2.8)) {
             voiced++
             quiet = 0
@@ -42,5 +39,13 @@ internal class ConversationSegmenter {
         voiced = 0
         quiet = 0
         return chunk
+    }
+}
+
+internal class ConversationSilence {
+    private var count = 0
+    fun push(frame: ShortArray): Boolean {
+        count = if (frame.sumOf { kotlin.math.abs(it.toInt()) } < frame.size) minOf(300, count + 1) else 0
+        return count == 300
     }
 }

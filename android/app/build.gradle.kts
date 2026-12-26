@@ -138,6 +138,7 @@ dependencies {
     // ORT releases reject. Keep pinned; bumping to 1.24+ adds ~22MB of unused
     // GenAI/WebGPU code for our CPU-only OCR models.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.18.0")
+    implementation("com.alphacephei:vosk-android:0.3.75")
 
     testImplementation("junit:junit:4.13.2")
 }

@@ -3,3 +3,7 @@
 # OrtSession.run aborts the process with a ClassNotFoundException in JNI.
 -keep class ai.onnxruntime.** { *; }
 -dontwarn ai.onnxruntime.**
+
+# Preserve native entry points for the optional Vosk speech recognizer.
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }

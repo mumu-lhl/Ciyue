@@ -37,6 +37,8 @@ class LectureQueue {
   Future<void> _recognition = Future.value();
   Future<void> _tail = Future.value();
 
+  Future<void> get drained => _tail;
+
   void close() => _closed = true;
 
   Future<void> enqueue({
