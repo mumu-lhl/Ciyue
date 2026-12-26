@@ -43,6 +43,7 @@ android {
     }
 
     buildFeatures {
+        aidl = true
         resValues = true
     }
 

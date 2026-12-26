@@ -1,0 +1,145 @@
+import "dart:convert";
+
+import "package:ciyue/services/offline_translator.dart";
+import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:flutter_inappwebview/flutter_inappwebview.dart";
+import "package:material_ui/material_ui.dart";
+
+const collectEntryText = r"""
+(selected => {
+  const nodes = [];
+  const selection = window.getSelection();
+  const range = selected && selection.rangeCount ? selection.getRangeAt(0) : null;
+  if (selected && (!range || range.collapsed)) return [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let total = 0;
+  while (walker.nextNode()) {
+    const n = walker.currentNode, el = n.parentElement;
+    if (!el || el.closest('script,style,noscript,template,button,textarea,select,code,pre,audio,video,svg,rt,[contenteditable],[hidden],[aria-hidden="true"],[translate="no" i],.notranslate,.ipa,.phonetic,.pronunciation,[data-ciyue-translation]')) continue;
+    if (!el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') continue;
+    if (range && !range.intersectsNode(n)) continue;
+    const value = n.data.slice(range && range.startContainer === n ? range.startOffset : 0,
+      range && range.endContainer === n ? range.endOffset : undefined).trim();
+    if (!value || /^[\s\d.,!?;:–—-]+$/.test(value) || /^\/[^/]+\/$/.test(value)) continue;
+    total += value.length;
+    if (nodes.length >= 200 || total > 32000) return null;
+    nodes.push({n, value, original:n.data});
+  }
+  window.__ciyueApplyTranslations = values => {
+    if (nodes.length !== values.length || nodes.some(x => !x.n.isConnected || x.n.data !== x.original)) return false;
+    document.querySelectorAll('[data-ciyue-translation]').forEach(s => s.remove());
+    nodes.forEach(({n},i) => {
+      const s = document.createElement('bdi');
+      s.dataset.ciyueTranslation = '1';
+      s.dir = 'auto';
+      s.textContent = ' (' + values[i] + ')';
+      n.after(s);
+    });
+    return true;
+  };
+  return nodes.map(x => x.value);
+})
+""";
+
+const restoreEntryText = r"""
+(() => {
+  delete window.__ciyueApplyTranslations;
+  document.querySelectorAll('[data-ciyue-translation]').forEach(s => s.remove());
+})()
+""";
+
+class EntryTranslation extends StatefulWidget {
+  const EntryTranslation(this.controller, {super.key});
+  final InAppWebViewController controller;
+  @override
+  State<EntryTranslation> createState() => _EntryTranslationState();
+}
+
+class _EntryTranslationState extends State<EntryTranslation> {
+  String language = "en";
+  bool selected = false, busy = false, failed = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Localizations.localeOf(context).languageCode == "fa") language = "fa";
+  }
+
+  Future<void> apply(bool restore) async {
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      final web = widget.controller;
+      if (restore) {
+        await web.evaluateJavascript(source: restoreEntryText);
+      } else {
+        final texts = await web.evaluateJavascript(
+          source: "$collectEntryText($selected)",
+        );
+        if (texts is! List || texts.isEmpty || texts.length > 200)
+          throw StateError("No entry text");
+        final cache = <String, String>{};
+        final values = <String>[];
+        var remaining = 32000;
+        for (final text in texts.cast<String>()) {
+          remaining -= text.length;
+          if (!mounted) return;
+          if (remaining < 0) throw StateError("Entry too long");
+          values.add(cache[text] ??= await offlineText(text, "auto", language));
+        }
+        if (!mounted) return;
+        final ok = await web.evaluateJavascript(
+          source: "window.__ciyueApplyTranslations?.(${jsonEncode(values)})",
+        );
+        if (ok != true) throw StateError("Entry changed");
+      }
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          busy = false;
+          failed = true;
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const OfflineSetup(),
+            if (busy)
+              const LinearProgressIndicator()
+            else ...[
+              OfflineLanguage(language, (v) => setState(() => language = v)),
+              CheckboxListTile(
+                value: selected,
+                onChanged: (v) => setState(() => selected = v ?? false),
+                title: Text(l.entrySelection),
+              ),
+              if (failed) Text(l.translationFailed),
+              Wrap(
+                children: [
+                  TextButton(
+                    onPressed: () => apply(true),
+                    child: Text(l.restoreEntry),
+                  ),
+                  FilledButton(
+                    onPressed: () => apply(false),
+                    child: Text(l.translateEntry),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

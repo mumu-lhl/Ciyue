@@ -1,4 +1,7 @@
 import "dart:async";
+
+import "package:ciyue/ui/core/word_display/entry_translation.dart";
+
 import "dart:collection";
 import "dart:convert";
 import "dart:io";
@@ -983,11 +986,31 @@ document.body.style.fontFamily = 'Custom Font';
       },
     );
 
-    if (widget.isExpansion) {
-      return SizedBox(height: height, child: webview);
-    } else {
-      return webview;
-    }
+    final result = widget.isExpansion
+        ? SizedBox(height: height, child: webview)
+        : webview;
+    if (!Platform.isAndroid) return result;
+    return Stack(
+      children: [
+        result,
+        PositionedDirectional(
+          end: 4,
+          bottom: 4,
+          child: IconButton.filledTonal(
+            tooltip: AppLocalizations.of(context)!.translateEntry,
+            icon: const Icon(Icons.translate),
+            onPressed: () {
+              final current = _webViewController;
+              if (current == null) return;
+              showModalBottomSheet<void>(
+                context: context,
+                builder: (_) => EntryTranslation(current),
+              );
+            },
+          ),
+        ),
+      ],
+    );
   }
 }
 
