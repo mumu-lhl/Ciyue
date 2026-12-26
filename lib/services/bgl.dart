@@ -66,6 +66,37 @@ Encoding _charset(int code) => switch (code) {
   _ => throw FormatException("Unsupported Babylon charset $code"),
 };
 
+/// Older Babylon builders leave the charset at 0. The text then uses the code
+/// page of the glossary language. Returns null for languages without one of
+/// their own, such as English.
+int? _languageCharset(int? language) => switch (language) {
+  // Polish, Hungarian, Czech, Croatian, Serbian, Slovak, Slovenian.
+  0x14 || 0x1d || 0x1e || 0x1f || 0x23 || 0x24 || 0x25 || 0x28 => 0x43,
+  // Russian, Bulgarian, Ukrainian, Belarusian, Macedonian.
+  0x07 || 0x16 || 0x2a || 0x31 || 0x32 || 0x35 => 0x44,
+  // Japanese.
+  0x08 || 0x17 => 0x45,
+  // Traditional Chinese.
+  0x09 || 0x13 => 0x46,
+  // Simplified Chinese.
+  0x0a || 0x12 => 0x47,
+  // Lithuanian, Latvian.
+  0x18 || 0x20 || 0x21 => 0x48,
+  // Greek.
+  0x0b || 0x19 => 0x49,
+  // Korean.
+  0x0c || 0x1a => 0x4a,
+  // Turkish, Esperanto.
+  0x0d || 0x1b || 0x39 => 0x4b,
+  // Hebrew.
+  0x0e => 0x4c,
+  // Arabic, Urdu, Persian.
+  0x0f || 0x27 || 0x33 => 0x4d,
+  // Thai.
+  0x10 || 0x1c => 0x4e,
+  _ => null,
+};
+
 const _converterVersion = 3;
 const _outputs = ["ifo", "idx", "dict"];
 
@@ -253,7 +284,7 @@ Future<void> _publish(Directory staged, String destination) async {
 }
 
 void _write(RandomAccessFile file, int end, String base, String title) {
-  int? source, target;
+  int? source, target, sourceLanguage, targetLanguage;
   var fallback = 0x41;
   var unicode = false;
   int? declaredEntries;
@@ -262,6 +293,10 @@ void _write(RandomAccessFile file, int end, String base, String title) {
       if (b.left > 0 && b.number(1) == 8) fallback = b.number(1);
     } else if (b.left >= 2) {
       switch (b.number(2)) {
+        case 0x07:
+          sourceLanguage = b.number(b.left);
+        case 0x08:
+          targetLanguage = b.number(b.left);
         case 0x0c:
           if (b.left < 1 || b.left > 8) {
             throw const FormatException("Invalid entry count");
@@ -280,8 +315,14 @@ void _write(RandomAccessFile file, int end, String base, String title) {
       }
     }
   }
-  final from = unicode ? utf8 : _charset(source ?? fallback);
-  final to = unicode ? utf8 : _charset(target ?? fallback);
+  Encoding encoding(int? charset, int? language) {
+    if (unicode) return utf8;
+    if (charset == 0) charset = _languageCharset(language);
+    return _charset(charset ?? fallback);
+  }
+
+  final from = encoding(source, sourceLanguage);
+  final to = encoding(target, targetLanguage);
   var entries = 0;
   final index = <(Uint8List, int, int)>[];
   final articles = File("$base.dict").openSync(mode: FileMode.write);
