@@ -4,6 +4,8 @@ import "dart:io";
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/models/audio.dart";
 import "package:ciyue/services/audio.dart";
+import "package:ciyue/services/android_speech.dart";
+import "package:flutter/services.dart" show MethodChannel;
 import "package:ciyue/services/linux_tts.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/toast.dart";
@@ -596,49 +598,132 @@ class _OnlinePronunciationSettingsState
   }
 }
 
-class TTSEngines extends ConsumerWidget {
+class TTSEngines extends ConsumerStatefulWidget {
   const TTSEngines({super.key});
+  @override
+  ConsumerState<TTSEngines> createState() => _EnginesState();
+}
+
+class _EnginesState extends ConsumerState<TTSEngines>
+    with WidgetsBindingObserver {
+  bool busy = false, failed = false;
+  int revision = 0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Watch the settings so the dropdown field follows the selected
-    // engine immediately. This widget is const, and Flutter skips
-    // rebuilding a child whose widget instance did not change, so the
-    // parent rebuild alone never refreshes it.
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(refresh());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(refresh());
+  }
+
+  Future<void> refresh() async {
+    final request = ++revision;
+    try {
+      final engines = engineNames(await flutterTts.getEngines as List);
+      if (mounted && revision == request) {
+        setState(() {
+          ttsEngines = engines;
+          failed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && revision == request) setState(() => failed = true);
+    }
+  }
+
+  Future<void> choose(String? id) async {
+    if (id == null || busy || !ttsEngines.contains(id)) return;
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      await TtsHelper.stop();
+      final result = await flutterTts.setEngine(id);
+      if (result == 0 || result == false)
+        throw StateError("Unavailable engine");
+      await settings.setTTSEngine(id);
+      final languages = await flutterTts.getLanguages as List;
+      ttsLanguages
+        ..clear()
+        ..addAll(languages.whereType<String>().toList()..sort());
+      final language = settings.ttsLanguage;
+      if (language != null && ttsLanguages.contains(language)) {
+        await flutterTts.setLanguage(language);
+      }
+      await flutterTts.setSpeechRate(settings.ttsSpeechRate);
+      await flutterTts.setPitch(settings.ttsPitch);
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> manage(bool installed) async {
+    try {
+      const channel = MethodChannel("org.eu.mumulhl.ciyue");
+      final ok = installed
+          ? await channel.invokeMethod<bool>("openSherpaTts")
+          : await launchUrl(
+              Uri.parse(
+                "https://f-droid.org/packages/org.woheller69.ttsengine/",
+              ),
+              mode: LaunchMode.externalApplication,
+            );
+      if (ok != true) throw StateError("Unavailable engine");
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(settingsProvider);
+    final engines = engineNames(ttsEngines);
+    final installed = engines.contains(sherpaPackage);
+    final l = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TitleText(AppLocalizations.of(context)!.ttsEngines),
+        TitleText(l.ttsEngines),
         const SizedBox(height: 12),
         AppDropdown<String>(
-          value:
-              settings.ttsEngine ??
-              (ttsEngines.isNotEmpty ? ttsEngines.first : null),
-          label: AppLocalizations.of(context)!.ttsEngines,
+          value: selectedEngine(engines, settings.ttsEngine),
+          label: l.ttsEngines,
           items: [
-            for (final engine in ttsEngines)
-              DropdownMenuItem(
-                value: engine,
-                child: Text(
-                  engine
-                      .replaceFirst(RegExp(r"^com\."), "")
-                      .split(".")
-                      .map(
-                        (e) => e.isEmpty
-                            ? ""
-                            : "${e[0].toUpperCase()}${e.substring(1)}",
-                      )
-                      .join(" "),
-                ),
-              ),
+            for (final id in engines)
+              DropdownMenuItem(value: id, child: Text(engineLabel(id))),
           ],
-          onChanged: (String? ttsEngine) async {
-            if (ttsEngine != null) {
-              await settings.setTTSEngine(ttsEngine);
-              await flutterTts.setEngine(ttsEngine);
-            }
-          },
+          onChanged: busy ? null : choose,
+        ),
+        if (busy) const LinearProgressIndicator(),
+        if (failed) Text(l.ttsEngineError),
+        Text(l.sherpaTtsHelp),
+        Wrap(
+          children: [
+            TextButton(
+              onPressed: () => manage(installed),
+              child: Text(installed ? l.manageSherpaTts : l.installSherpaTts),
+            ),
+            IconButton(
+              tooltip: MaterialLocalizations.of(context)
+                  .refreshIndicatorSemanticLabel,
+              onPressed: refresh,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
         ),
         const SizedBox(height: 24),
       ],

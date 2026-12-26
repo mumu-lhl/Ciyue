@@ -585,7 +585,6 @@ Future<void> restartLookupBubble({
 }
 
 const preferencesAllowList = <String>{
-  "neuralVoice_en", "neuralVoice_fa", "neuralSpeed_en", "neuralSpeed_fa",
   "currentDictionaryGroupId",
   "exportDirectory",
   "autoExport",

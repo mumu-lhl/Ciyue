@@ -1,5 +1,3 @@
-import "package:ciyue/services/neural_voice.dart";
-
 import "dart:async";
 import "dart:io";
 import "dart:typed_data";
@@ -155,15 +153,6 @@ class TtsHelper {
         await _stopPlayback();
         if (_generation != generation) return;
       }
-      final neural = await neuralAudio(clean, settings.ttsLanguage);
-      if (_generation != generation) return;
-      if (neural != null) {
-        _speaking = clean;
-        await _playWav(generation, neural);
-        return;
-      }
-      await _stopWavPlayer();
-      if (_generation != generation) return;
       if (Platform.isLinux) {
         await _speakViaLinuxTts(clean, generation, onUnavailable);
         return;
@@ -335,7 +324,9 @@ class TtsHelper {
       await stopNativePlayback(flutterTts.stop);
       return;
     }
-    await stopNativePlayback(flutterTts.stop);
+    try {
+      await flutterTts.stop();
+    } catch (_) {}
   }
 
   /// Issue native stop before awaiting WAV disposal. Otherwise a slow

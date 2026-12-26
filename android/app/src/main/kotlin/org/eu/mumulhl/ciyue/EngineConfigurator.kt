@@ -89,6 +89,17 @@ class EngineConfigurator(context: Context) {
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.eu.mumulhl.ciyue").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "openSherpaTts" -> {
+                        val launch = context.packageManager
+                            .getLaunchIntentForPackage("org.woheller69.ttsengine")
+                        if (launch == null) {
+                            result.success(false)
+                        } else {
+                            result.success(runCatching {
+                                context.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }.isSuccess)
+                        }
+                    }
                     "openDirectory" -> {
                         callback?.onOpenDirectory()
                         result.success(0)

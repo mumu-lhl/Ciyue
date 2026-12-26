@@ -1,5 +1,3 @@
-import "package:ciyue/services/neural_voice.dart";
-
 import "dart:async";
 import "dart:io";
 import "dart:isolate";
@@ -261,23 +259,6 @@ class AudioModel extends ChangeNotifier {
       return played
           ? PronunciationResult.pack
           : PronunciationResult.unavailable;
-    }
-
-    if (mode != PronunciationMode.packOnly && !ttsDisabledByCommandLine) {
-      final neural = await neuralAudio(word, settings.ttsLanguage);
-      if (generation != _speechGeneration) return PronunciationResult.cancelled;
-      if (neural != null) {
-        final played = await playAudioBytes(
-          neural,
-          "audio/wav",
-          label: word,
-          requestGeneration: generation,
-        );
-        if (generation != _speechGeneration) {
-          return PronunciationResult.cancelled;
-        }
-        if (played) return PronunciationResult.tts;
-      }
     }
 
     // Online sources run before the Linux/TTS gate: online audio is

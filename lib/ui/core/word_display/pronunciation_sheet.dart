@@ -1,5 +1,3 @@
-import "package:ciyue/ui/core/word_display/voice_picker.dart";
-
 import "dart:io";
 
 import "package:ciyue/core/app_globals.dart";
@@ -82,7 +80,6 @@ class _PronunciationSettingsSheet extends ConsumerWidget {
             const SizedBox(height: 16),
             _SectionTitle(text: locale.ttsLanguages),
             ..._buildTtsLanguages(context, ref),
-            const VoicePicker(),
             const SizedBox(height: 24),
             _SectionTitle(text: locale.pronunciation),
             ..._buildAudioPacks(context, ref),
