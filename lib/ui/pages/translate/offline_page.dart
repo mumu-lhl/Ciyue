@@ -1,3 +1,6 @@
+import "package:ciyue/services/bergamot/local_engine.dart";
+import "package:ciyue/services/bergamot/pack_panel.dart";
+import "package:ciyue/ui/core/speech.dart";
 import "package:ciyue/services/offline_translator.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:material_ui/material_ui.dart";
@@ -35,6 +38,7 @@ class OfflinePage extends StatefulWidget {
 class _OfflinePageState extends State<OfflinePage> {
   late String from = widget.source, to = widget.target;
   String input = "", output = "";
+  bool external = false;
   bool busy = false, pivot = false, failed = false;
 
   void change(void Function() update) => setState(() {
@@ -46,7 +50,24 @@ class _OfflinePageState extends State<OfflinePage> {
   Future<void> translate() async {
     change(() => busy = true);
     try {
-      final result = await translateOffline(input, from, to, pivot);
+      final String result;
+      if (external) {
+        result = await translateOffline(input, from, to, pivot);
+      } else {
+        final lines = input.split("\n");
+        final texts = lines
+            .map((v) => v.trim())
+            .where((v) => v.isNotEmpty)
+            .toList();
+        final values = await translateLocally(texts, from, to);
+        var i = 0;
+        result = lines
+            .map(
+              (v) =>
+                  v.trim().isEmpty ? v : v.replaceFirst(v.trim(), values[i++]),
+            )
+            .join("\n");
+      }
       if (mounted) setState(() => output = result);
     } catch (_) {
       if (mounted) setState(() => failed = true);
@@ -63,7 +84,13 @@ class _OfflinePageState extends State<OfflinePage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const OfflineSetup(),
+          AbsorbPointer(
+            absorbing: busy,
+            child: PackPanel(
+              external: external,
+              onChanged: (v) => change(() => external = v),
+            ),
+          ),
           AbsorbPointer(
             absorbing: busy,
             child: Column(
@@ -80,7 +107,7 @@ class _OfflinePageState extends State<OfflinePage> {
                     OfflineLanguage(to, (v) => change(() => to = v)),
                   ],
                 ),
-                if (from != "en" && to != "en" && from != to)
+                if (external && from != "en" && to != "en" && from != to)
                   SwitchListTile(
                     title: Text(l.viaEnglish),
                     value: pivot,
@@ -104,6 +131,12 @@ class _OfflinePageState extends State<OfflinePage> {
           const SizedBox(height: 16),
           if (busy) const LinearProgressIndicator(),
           if (failed) Text(l.translationFailed),
+          if (output.isNotEmpty)
+            IconButton(
+              tooltip: l.readAloud,
+              onPressed: () => toggleSpeech(context, output),
+              icon: const Icon(Icons.volume_up),
+            ),
           if (output.isNotEmpty)
             SelectableText(
               output,
