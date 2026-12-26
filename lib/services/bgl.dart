@@ -295,16 +295,12 @@ void _write(RandomAccessFile file, int end, String base, String title) {
       if (b.left > 0 && b.number(1) == 8) fallback = b.number(1);
     } else if (b.left >= 2) {
       switch (b.number(2)) {
+        // Language metadata only affects charset fallback, so ignore empty or
+        // oversized fields instead of rejecting glossaries.
         case 0x07:
-          if (b.left < 1 || b.left > 8) {
-            throw const FormatException("Invalid source language");
-          }
-          sourceLanguage = b.number(b.left);
+          if (b.left >= 1 && b.left <= 8) sourceLanguage = b.number(b.left);
         case 0x08:
-          if (b.left < 1 || b.left > 8) {
-            throw const FormatException("Invalid target language");
-          }
-          targetLanguage = b.number(b.left);
+          if (b.left >= 1 && b.left <= 8) targetLanguage = b.number(b.left);
         case 0x0c:
           if (b.left < 1 || b.left > 8) {
             throw const FormatException("Invalid entry count");
