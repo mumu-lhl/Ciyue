@@ -61,3 +61,23 @@ String lookupToken(String token) => token.replaceAll(
   RegExp(r"^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$", unicode: true),
   "",
 );
+
+class SpeechSupport {
+  const SpeechSupport(this.sdk, this.recognition);
+  final int sdk;
+  final bool recognition;
+  bool get legacy => sdk > 0 && sdk < 31;
+  bool get localMic => sdk >= 31 && recognition;
+  bool get packs => sdk >= 33 && localMic;
+  bool canListen({required bool local}) => !local || localMic;
+}
+
+Future<void> alternateTurns(
+  String first,
+  Future<bool> Function(String) turn,
+) async {
+  var language = first;
+  while (await turn(language)) {
+    language = language == "en" ? "fa" : "en";
+  }
+}

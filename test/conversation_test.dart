@@ -102,4 +102,51 @@ void main() {
     expect(lookupToken("don't."), "don't");
     expect(lookupToken("..."), isEmpty);
   });
+
+  test(
+    "pre-12 devices keep online speech but cannot start local listening",
+    () {
+      for (final sdk in [24, 28, 30]) {
+        final support = SpeechSupport(sdk, true);
+        expect(support.legacy, isTrue);
+        expect(support.canListen(local: true), isFalse);
+        expect(support.canListen(local: false), isTrue);
+        expect(support.packs, isFalse);
+      }
+    },
+  );
+  test("Android 12 and 12L require a real recognizer without pack queries", () {
+    for (final sdk in [31, 32]) {
+      expect(SpeechSupport(sdk, false).localMic, isFalse);
+      expect(SpeechSupport(sdk, true).localMic, isTrue);
+      expect(SpeechSupport(sdk, true).packs, isFalse);
+    }
+  });
+  test("pack queries require Android 13 and local recognition", () {
+    expect(const SpeechSupport(33, true).packs, isTrue);
+    expect(const SpeechSupport(35, false).packs, isFalse);
+    expect(const SpeechSupport(0, false).localMic, isFalse);
+  });
+  test("hands-free waits for playback and alternates until stopped", () async {
+    final heard = <String>[];
+    final playback = Completer<void>();
+    final active = alternateTurns("fa", (lang) async {
+      heard.add(lang);
+      await playback.future;
+      return heard.length < 4;
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(heard, ["fa"]);
+    playback.complete();
+    await active;
+    expect(heard, ["fa", "en", "fa", "en"]);
+  });
+  test("a failed first English turn does not start the second mic", () async {
+    final heard = <String>[];
+    await alternateTurns("en", (lang) async {
+      heard.add(lang);
+      return false;
+    });
+    expect(heard, ["en"]);
+  });
 }

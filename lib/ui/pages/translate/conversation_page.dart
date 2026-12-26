@@ -22,8 +22,15 @@ class _ConversationPageState extends State<ConversationPage>
   final translations = <String, String>{};
   bool local = true, flip = false, playing = false;
   String? listening;
+  String partial = "";
+  bool automatic = false, slow = false, checking = false, looping = false;
+  SpeechSupport? support;
+  final packs = <String, String>{};
+  bool get allowMic => support?.canListen(local: local) ?? false;
+  bool get active => session.busy || playing || checking;
+
   int generation = 0;
-  bool get busy => session.busy || playing;
+  bool get busy => active || looping;
   late final session = Conversation(
     offline: offlineText,
     online: (text, from, to) async => (await const GoogleFreeSource().translate(
@@ -38,15 +45,36 @@ class _ConversationPageState extends State<ConversationPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    channel.setMethodCallHandler((call) async {
+      if (mounted && call.method == "partial" && listening != null) {
+        setState(() => partial = call.arguments as String);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(checkSupport(warn: true));
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused && busy) stop();
+    if ((state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden) &&
+        busy) {
+      stop();
+    }
+    if (state == AppLifecycleState.resumed &&
+        !busy &&
+        local &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      unawaited(checkSupport());
+    }
   }
 
   void cancel() {
     generation++;
+    looping = false;
+    checking = false;
+    partial = "";
     session.cancel();
     listening = null;
     playing = false;
@@ -58,6 +86,7 @@ class _ConversationPageState extends State<ConversationPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    channel.setMethodCallHandler(null);
     cancel();
     for (final field in fields.values) {
       field.dispose();
@@ -72,9 +101,10 @@ class _ConversationPageState extends State<ConversationPage>
           .invokeMethod<String>(method, {
             "language": lang == "fa" ? "fa-IR" : "en-US",
             "local": local,
+            "slow": slow,
             "text": text,
           })
-          .timeout(const Duration(seconds: 45)))!;
+          .timeout(Duration(seconds: method == "support" ? 4 : 45)))!;
     } on TimeoutException {
       if (id == generation) await channel.invokeMethod<void>("stop");
       rethrow;
@@ -107,10 +137,113 @@ class _ConversationPageState extends State<ConversationPage>
     }
   }
 
-  Future<void> run(String from, {bool mic = false}) async {
+  Future<void> checkSupport({bool warn = false, String? download}) async {
     if (busy) return;
-    FocusScope.of(context).unfocus();
     final id = ++generation;
+    setState(() => checking = true);
+    var info = const SpeechSupport(0, false);
+    try {
+      final data = await channel
+          .invokeMapMethod<String, dynamic>("capability")
+          .timeout(const Duration(seconds: 5));
+      if (!mounted || id != generation) return;
+      info = SpeechSupport(data!["sdk"] as int, data["recognition"] as bool);
+      setState(() {
+        support = info;
+        packs.clear();
+      });
+      if (info.packs && local) {
+        for (final lang in fields.keys) {
+          try {
+            final value = await audio(
+              lang == download ? "download" : "support",
+              lang,
+            );
+            if (!mounted || id != generation) return;
+            setState(() => packs[lang] = value);
+          } catch (_) {
+            if (!mounted || id != generation) return;
+            setState(() => packs[lang] = "unknown");
+          }
+        }
+      }
+    } catch (_) {
+      if (mounted && id == generation) setState(() => support = info);
+    } finally {
+      if (mounted && id == generation) setState(() => checking = false);
+    }
+    if (!mounted || id != generation || !warn || info.localMic) return;
+    final l = AppLocalizations.of(context)!;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l.conversationTitle),
+        content: Text(
+          info.legacy ? l.conversationLegacy : l.conversationUnavailable,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> testLocal() async {
+    if (busy || !local) return;
+    final l = AppLocalizations.of(context)!;
+    final id = ++generation;
+    setState(() => checking = true);
+    var error = l.conversationTestFail;
+    try {
+      for (final lang in fields.keys) {
+        final target = lang == "fa" ? "en" : "fa";
+        error = l.conversationTestFail;
+        final output = await offlineText(
+          lang == "fa" ? "سلام" : "Hello",
+          lang,
+          target,
+        ).timeout(const Duration(seconds: 65));
+        if (!mounted || id != generation) return;
+        error = l.conversationVoiceError;
+        await speak(output, target);
+        if (!mounted || id != generation) return;
+      }
+      report(l.conversationReady);
+    } catch (_) {
+      if (mounted && id == generation) report(error);
+    } finally {
+      if (mounted && id == generation) setState(() => checking = false);
+    }
+  }
+
+  Future<void> start(String first) async {
+    if (busy || !allowMic) return;
+    final id = ++generation;
+    setState(() => looping = true);
+    try {
+      await alternateTurns(first, (lang) async {
+        if (!mounted || generation != id) return false;
+        final success = await run(lang, mic: true);
+        if (!success || !mounted || generation != id || !automatic) {
+          return false;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+        return mounted &&
+            generation == id &&
+            ModalRoute.of(context)?.isCurrent == true;
+      });
+    } finally {
+      if (mounted && generation == id) setState(() => looping = false);
+    }
+  }
+
+  Future<bool> run(String from, {bool mic = false}) async {
+    if (active || (!mic && looping)) return false;
+    FocusScope.of(context).unfocus();
+    final id = mic ? generation : ++generation;
     final l = AppLocalizations.of(context)!;
     final field = fields[from]!;
     final result = session.turn(
@@ -122,7 +255,10 @@ class _ConversationPageState extends State<ConversationPage>
             id != generation) {
           return "";
         }
-        setState(() => listening = from);
+        setState(() {
+          listening = from;
+          partial = "";
+        });
         return audio("listen", from);
       },
       onInput: (text) => setState(() {
@@ -133,14 +269,15 @@ class _ConversationPageState extends State<ConversationPage>
       onOutput: (output) => setState(() => translations[from] = output),
       speak: speak,
       inputError: l.conversationMicError,
-      translationError: l.translationFailed,
+      translationError: local ? l.conversationTestFail : l.translationFailed,
       voiceError: l.conversationVoiceError,
     );
     setState(() {});
     final error = await result;
-    if (!mounted || generation != id) return;
+    if (!mounted || generation != id) return false;
     setState(() => listening = null);
     report(error);
+    return error == null;
   }
 
   Widget side(String from) {
@@ -166,11 +303,32 @@ class _ConversationPageState extends State<ConversationPage>
                   labelText: fa ? l.languageNameFa : l.languageNameEn,
                 ),
               ),
+              if (listening == from && partial.isNotEmpty)
+                Text(
+                  partial,
+                  textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+                ),
+              if (local &&
+                  support?.packs == true &&
+                  packs.containsKey(from)) ...[
+                Text(switch (packs[from]) {
+                  "installed" => l.conversationInstalled,
+                  "pending" => l.conversationPending,
+                  "available" => l.conversationAvailable,
+                  _ => l.conversationUnknown,
+                }),
+                if (packs[from] == "available")
+                  TextButton.icon(
+                    onPressed: busy ? null : () => checkSupport(download: from),
+                    icon: const Icon(Icons.download),
+                    label: Text(l.conversationGet),
+                  ),
+              ],
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   FilledButton.icon(
-                    onPressed: busy ? null : () => run(from, mic: true),
+                    onPressed: busy || !allowMic ? null : () => start(from),
                     icon: const Icon(Icons.mic),
                     label: Text(
                       listening == from
@@ -259,6 +417,10 @@ class _ConversationPageState extends State<ConversationPage>
         child: ListView(
           padding: const EdgeInsets.all(12),
           children: [
+            if (local && support?.legacy == true)
+              Text(l.conversationLegacy)
+            else if (local && support != null && !allowMic)
+              Text(l.conversationUnavailable),
             side("en"),
             SwitchListTile(
               title: Text(l.conversationCloud),
@@ -268,13 +430,42 @@ class _ConversationPageState extends State<ConversationPage>
               value: !local,
               onChanged: busy
                   ? null
-                  : (value) => setState(() {
-                      local = !value;
-                      translations.clear();
-                    }),
+                  : (value) {
+                      setState(() {
+                        local = !value;
+                        translations.clear();
+                        automatic = false;
+                      });
+                      if (local) unawaited(checkSupport(warn: true));
+                    },
+            ),
+            SwitchListTile(
+              title: Text(l.conversationAuto),
+              value: automatic && allowMic,
+              onChanged: busy || !allowMic
+                  ? null
+                  : (v) => setState(() => automatic = v),
+            ),
+            SwitchListTile(
+              title: Text(l.conversationSlow),
+              value: slow,
+              onChanged: busy ? null : (v) => setState(() => slow = v),
             ),
             side("fa"),
-            if (local) const OfflineSetup(),
+            if (local) ...[
+              TextButton(
+                onPressed: busy ? null : () => checkSupport(),
+                child: Text(l.conversationRefresh),
+              ),
+              if (support?.localMic == true && support?.packs == false)
+                Text(l.conversationUnknown),
+              TextButton(
+                onPressed: busy ? null : testLocal,
+                child: Text(l.conversationCheck),
+              ),
+            ],
+            if (local)
+              IgnorePointer(ignoring: busy, child: const OfflineSetup()),
           ],
         ),
       ),

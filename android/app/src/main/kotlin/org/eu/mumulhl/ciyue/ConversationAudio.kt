@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -21,7 +23,13 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
 
     init {
         channel.setMethodCallHandler { call, result ->
-            if (call.method == "stop") {
+            if (call.method == "capability") {
+                val sdk = Build.VERSION.SDK_INT
+                val available = sdk >= 31 && runCatching {
+                    SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)
+                }.getOrDefault(false)
+                result.success(mapOf("sdk" to sdk, "recognition" to available))
+            } else if (call.method == "stop") {
                 cancel()
                 result.success(null)
             } else if (pending != null) {
@@ -32,8 +40,8 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
                 pending = result
                 try {
                     when (call.method) {
-                        "listen" -> listen(language, local, result)
-                        "speak" -> speak(language, local, call.argument<String>("text").orEmpty(), result)
+                        "listen", "support", "download" -> listen(language, local, result, call.method)
+                        "speak" -> speak(language, local, call.argument<String>("text").orEmpty(), result, call.argument<Boolean>("slow") == true)
                         else -> finish(result, null)
                     }
                 } catch (_: RuntimeException) {
@@ -55,7 +63,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
         else result.success(value)
     }
 
-    private fun listen(language: String, local: Boolean, result: MethodChannel.Result) {
+    private fun listen(language: String, local: Boolean, result: MethodChannel.Result, action: String) {
         // EXTRA_PREFER_OFFLINE alone can be ignored by the default recognizer.
         val engine = if (local) {
             if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)) {
@@ -66,6 +74,31 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
             SpeechRecognizer.createSpeechRecognizer(activity)
         }
         recognizer = engine
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, local)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        }
+        if (action != "listen") {
+            if (Build.VERSION.SDK_INT < 33) return finish(result, "unknown")
+            if (action == "download") engine.triggerModelDownload(intent)
+            engine.checkRecognitionSupport(intent, activity.mainExecutor, object : RecognitionSupportCallback {
+                override fun onError(error: Int) = finish(result, "unknown")
+                override fun onSupportResult(support: RecognitionSupport) {
+                    fun matches(tag: String) = tag.equals(language, true) ||
+                        tag.equals(language.substringBefore("-"), true)
+                    val state = when {
+                        support.installedOnDeviceLanguages.any(::matches) -> "installed"
+                        support.pendingOnDeviceLanguages.any(::matches) -> "pending"
+                        support.supportedOnDeviceLanguages.any(::matches) -> "available"
+                        else -> "unknown"
+                    }
+                    finish(result, state)
+                }
+            })
+            return
+        }
         engine.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
                 finish(result, results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
@@ -76,17 +109,17 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
-            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onPartialResults(partialResults: Bundle?) {
+                if (pending !== result) return
+                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()?.let { channel.invokeMethod("partial", it) }
+            }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
-        engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, local)
-        })
+        engine.startListening(intent)
     }
 
-    private fun speak(language: String, local: Boolean, text: String, result: MethodChannel.Result) {
+    private fun speak(language: String, local: Boolean, text: String, result: MethodChannel.Result, slow: Boolean) {
         speech = TextToSpeech(activity.applicationContext) { status ->
             activity.window.decorView.post {
                 if (pending !== result) return@post
@@ -105,6 +138,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
                             return@post finish(result, null)
                         }
                     }
+                    if (slow) engine.setSpeechRate(0.65f)
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String?) {}
                         override fun onDone(id: String?) = complete("done")
