@@ -12,6 +12,7 @@ import "package:ciyue/services/whisper.dart";
 import "package:ciyue/ui/pages/translate/conversation_peer.dart";
 
 import "package:ciyue/services/conversation.dart";
+import "package:ciyue/services/lecture_queue.dart";
 import "package:ciyue/core/app_globals.dart"
     show mainDatabase, dictionaryListDao;
 import "package:ciyue/database/app/daos.dart" show PersonalDictionaryDao;
@@ -203,7 +204,196 @@ class _ConversationPageState extends State<ConversationPage>
     ],
   );
 
-  bool get active => session.busy || playing || checking;
+  static const lectureChannel = MethodChannel("ciyue/lecture");
+  LectureQueue? lecture;
+  bool floating = false, skipped = false;
+  final captions = <ConversationLine>[];
+
+  Future<void> beginLecture(String from) async {
+    if (busy) return;
+    final id = ++generation;
+    final l = AppLocalizations.of(context)!;
+    setState(() => checking = true);
+    try {
+      if (floating && !await Permission.systemAlertWindow.isGranted) {
+        if (!mounted || id != generation) return;
+        report(l.conversationOverlayGrant);
+        await Permission.systemAlertWindow.request();
+        return;
+      }
+      if (!mounted || id != generation) return;
+      final allowed = await Permission.microphone.request().isGranted;
+      if (!mounted || id != generation) return;
+      if (!allowed) {
+        report(l.conversationMicError);
+        return;
+      }
+      if (floating && (support?.sdk ?? 0) >= 33) {
+        await Permission.notification.request();
+        if (!mounted || id != generation) return;
+      }
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      setState(() {
+        lecture = LectureQueue(from);
+        captions.clear();
+        skipped = false;
+      });
+      await lectureChannel.invokeMethod<void>("start", {
+        "id": id,
+        "overlay": floating,
+        "title": l.conversationLecture,
+        "stop": l.conversationLectureStop,
+      });
+    } catch (_) {
+      if (mounted && id == generation) {
+        stop();
+        report(l.conversationLectureFailed);
+      }
+    } finally {
+      if (mounted && id == generation) setState(() => checking = false);
+    }
+  }
+
+  Future<void> lectureEvent(MethodCall call) async {
+    final queue = lecture;
+    if (!mounted || queue == null) return;
+    final id = generation;
+    final l = AppLocalizations.of(context)!;
+    if (call.method != "chunk") {
+      if (call.arguments != id) return;
+      if (call.method == "skipped") {
+        setState(() => skipped = true);
+        if (floating) await displayCaption(id, l.conversationLectureSkipped);
+      } else if (call.method == "ended" || call.method == "failed") {
+        stop();
+        if (call.method == "failed") report(l.conversationLectureFailed);
+      }
+      return;
+    }
+    final args = call.arguments as Map;
+    if (args["id"] != id) return;
+    final bytes = args["pcm"] as Uint8List;
+    final from = queue.from;
+    final model = from == "fa" && persian ? SpeechModel.shenava : whisper!;
+    final dir = modelDir(model);
+    await queue.enqueue(
+      recognize: () async {
+        final result = await decodeSpeech(
+          dir,
+          Int16List.view(Uint8List.fromList(bytes).buffer),
+          from,
+          persianDir: model == SpeechModel.shenava ? dir : null,
+        );
+        return result.text;
+      },
+      translate: local ? session.offline : session.online,
+      publish: (line) {
+        setState(() {
+          if (captions.length == 4) captions.removeAt(0);
+          captions.add(line);
+          history.add(line);
+          if (sentToAI) translation.remember(line);
+        });
+        if (floating) unawaited(displayCaption(id, line.translation));
+      },
+      failed: () {
+        stop();
+        report(l.conversationLectureFailed);
+      },
+    );
+  }
+
+  Future<void> displayCaption(int id, String value) async {
+    try {
+      await lectureChannel.invokeMethod<void>("display", {
+        "id": id,
+        "text": value,
+      });
+    } catch (_) {
+      if (mounted && generation == id) stop();
+    }
+  }
+
+  Widget lecturePanel(AppLocalizations l) {
+    final queue = lecture;
+    if (queue != null) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          FilledButton.icon(
+            onPressed: stop,
+            icon: const Icon(Icons.stop),
+            label: Text(l.conversationLectureStop),
+          ),
+          Text(l.conversationListening),
+          if (skipped) Text(l.conversationLectureSkipped),
+          for (final line in captions.reversed)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  children: [
+                    Text(
+                      line.original,
+                      textDirection: queue.from == "fa"
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      line.translation,
+                      textDirection: queue.from == "fa"
+                          ? TextDirection.ltr
+                          : TextDirection.rtl,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+    return ExpansionTile(
+      title: Text(l.conversationLecture),
+      leading: const Icon(Icons.closed_caption_outlined),
+      children: [
+        Text(l.conversationLectureHelp),
+        Text(
+          local
+              ? l.conversationLocal
+              : provider == null
+              ? l.conversationPrivacy
+              : l.conversationAIHelp,
+        ),
+        Text(l.conversationLectureModel),
+        SwitchListTile(
+          title: Text(l.conversationOverlay),
+          subtitle: Text(l.conversationOverlayHelp),
+          value: floating,
+          onChanged: busy ? null : (v) => setState(() => floating = v),
+        ),
+        Wrap(
+          spacing: 12,
+          children: [
+            for (final lang in ["fa", "en"])
+              FilledButton.icon(
+                onPressed:
+                    busy || (whisper == null && !(lang == "fa" && persian))
+                    ? null
+                    : () => beginLecture(lang),
+                icon: const Icon(Icons.mic),
+                label: Text(lang == "fa" ? l.languageNameFa : l.languageNameEn),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  bool get active => lecture != null || session.busy || playing || checking;
 
   int generation = 0;
   bool get busy => active || looping;
@@ -417,6 +607,7 @@ class _ConversationPageState extends State<ConversationPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    lectureChannel.setMethodCallHandler(lectureEvent);
     unawaited(loadModels());
     channel.setMethodCallHandler((call) async {
       if (mounted && call.method == "peer") {
@@ -435,7 +626,8 @@ class _ConversationPageState extends State<ConversationPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.hidden) &&
-        busy) {
+        busy &&
+        !(lecture != null && floating)) {
       stop();
     }
     if (state == AppLifecycleState.resumed &&
@@ -448,6 +640,12 @@ class _ConversationPageState extends State<ConversationPage>
 
   void cancel() {
     generation++;
+    if (lecture != null) {
+      lecture!.close();
+      lecture = null;
+      captions.clear();
+      unawaited(lectureChannel.invokeMethod<void>("stop"));
+    }
     download?.close(force: true);
     looping = false;
     checking = false;
@@ -463,6 +661,7 @@ class _ConversationPageState extends State<ConversationPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    lectureChannel.setMethodCallHandler(null);
     channel.setMethodCallHandler(null);
     cancel();
     for (final field in fields.values) {
@@ -1093,77 +1292,87 @@ class _ConversationPageState extends State<ConversationPage>
             : null,
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(12),
+        child: IndexedStack(
+          index: lecture == null ? 0 : 1,
           children: [
-            if (local && support?.legacy == true)
-              Text(l.conversationLegacy)
-            else if (local && support != null && !allowMic && !persian)
-              Text(l.conversationUnavailable),
-            PeerPanel(
-              key: peer,
-              sdk: support?.sdk ?? 0,
-              busy: busy,
-              onReplay: replay,
-              onConnected: (v) => setState(() => connected = v),
+            ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                if (local && support?.legacy == true)
+                  Text(l.conversationLegacy)
+                else if (local && support != null && !allowMic && !persian)
+                  Text(l.conversationUnavailable),
+                PeerPanel(
+                  key: peer,
+                  sdk: support?.sdk ?? 0,
+                  busy: busy,
+                  onReplay: replay,
+                  onConnected: (v) => setState(() => connected = v),
+                ),
+                if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
+                if ((support?.sdk ?? 0) >= 31 && lecture == null)
+                  lecturePanel(l),
+                side("en"),
+                SwitchListTile(
+                  title: Text(
+                    provider == null
+                        ? l.conversationCloud
+                        : l.conversationOnline,
+                  ),
+                  subtitle: Text(
+                    local
+                        ? l.conversationLocal
+                        : provider == null
+                        ? l.conversationPrivacy
+                        : l.conversationAIHelp,
+                  ),
+                  value: !local,
+                  onChanged: busy
+                      ? null
+                      : (value) {
+                          setState(() {
+                            local = !value;
+                            provider = null;
+                            translation.setContext(false);
+                            translations.clear();
+                            automatic = false;
+                          });
+                          if (local) unawaited(checkSupport(warn: true));
+                        },
+                ),
+                preferences(l),
+                SwitchListTile(
+                  title: Text(l.conversationAuto),
+                  value: automatic && allowMic,
+                  onChanged: busy || !allowMic
+                      ? null
+                      : (v) => setState(() => automatic = v),
+                ),
+                SwitchListTile(
+                  title: Text(l.conversationSlow),
+                  value: slow,
+                  onChanged: busy ? null : (v) => setState(() => slow = v),
+                ),
+                side("fa"),
+                if (local) ...[
+                  TextButton(
+                    onPressed: busy ? null : () => checkSupport(),
+                    child: Text(l.conversationRefresh),
+                  ),
+                  if (whisper == null &&
+                      support?.localMic == true &&
+                      support?.packs == false)
+                    Text(l.conversationUnknown),
+                  TextButton(
+                    onPressed: busy ? null : testLocal,
+                    child: Text(l.conversationCheck),
+                  ),
+                ],
+                if (local)
+                  IgnorePointer(ignoring: busy, child: const OfflineSetup()),
+              ],
             ),
-            if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
-            side("en"),
-            SwitchListTile(
-              title: Text(
-                provider == null ? l.conversationCloud : l.conversationOnline,
-              ),
-              subtitle: Text(
-                local
-                    ? l.conversationLocal
-                    : provider == null
-                    ? l.conversationPrivacy
-                    : l.conversationAIHelp,
-              ),
-              value: !local,
-              onChanged: busy
-                  ? null
-                  : (value) {
-                      setState(() {
-                        local = !value;
-                        provider = null;
-                        translation.setContext(false);
-                        translations.clear();
-                        automatic = false;
-                      });
-                      if (local) unawaited(checkSupport(warn: true));
-                    },
-            ),
-            preferences(l),
-            SwitchListTile(
-              title: Text(l.conversationAuto),
-              value: automatic && allowMic,
-              onChanged: busy || !allowMic
-                  ? null
-                  : (v) => setState(() => automatic = v),
-            ),
-            SwitchListTile(
-              title: Text(l.conversationSlow),
-              value: slow,
-              onChanged: busy ? null : (v) => setState(() => slow = v),
-            ),
-            side("fa"),
-            if (local) ...[
-              TextButton(
-                onPressed: busy ? null : () => checkSupport(),
-                child: Text(l.conversationRefresh),
-              ),
-              if (whisper == null &&
-                  support?.localMic == true &&
-                  support?.packs == false)
-                Text(l.conversationUnknown),
-              TextButton(
-                onPressed: busy ? null : testLocal,
-                child: Text(l.conversationCheck),
-              ),
-            ],
-            if (local)
-              IgnorePointer(ignoring: busy, child: const OfflineSetup()),
+            if (lecture != null) lecturePanel(l),
           ],
         ),
       ),
