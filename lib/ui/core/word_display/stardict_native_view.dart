@@ -305,7 +305,15 @@ class _Renderer {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: lines.map(_richLine).toList(),
+      children: [
+        for (var i = 0; i < lines.length; i++)
+          _richLine([
+            ...lines[i],
+            // SelectionArea concatenates fragments without separators.
+            if (i + 1 < lines.length)
+              const TextSpan(text: "\n", style: TextStyle(height: 0)),
+          ]),
+      ],
     ),
   );
 
@@ -313,10 +321,14 @@ class _Renderer {
     final visible = spans
         .map((span) => span is _KrefSpan ? span.word : span.toPlainText())
         .join();
-    return Text.rich(
-      TextSpan(children: spans),
-      style: _body,
-      textDirection: entryTextDirection(visible, settings.entryDirection),
+    final direction = entryTextDirection(visible, settings.entryDirection);
+    return Directionality(
+      textDirection: direction,
+      child: Text.rich(
+        TextSpan(children: spans),
+        style: _body,
+        textDirection: direction,
+      ),
     );
   }
 

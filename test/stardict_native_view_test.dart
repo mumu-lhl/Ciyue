@@ -5,6 +5,7 @@ import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/ui/core/word_display/stardict_native_view.dart";
 import "package:dict_reader/dict_reader.dart";
 import "package:material_ui/material_ui.dart";
+import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart";
@@ -93,6 +94,40 @@ void main() {
       TextDirection.ltr,
     ]);
     expect(find.byType(SelectionArea), findsOneWidget);
+    expect(
+      Directionality.of(tester.element(find.text("שלום"))),
+      TextDirection.rtl,
+    );
+  });
+
+  testWidgets("copy preserves line breaks across a definition", (tester) async {
+    await pumpEntries(tester, [
+      StardictNativeEntry(
+        headword: "example",
+        fields: [StarDictField("m", text: "first\nsecond")],
+      ),
+    ]);
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == "Clipboard.setData") {
+        copied = (call.arguments as Map)["text"] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final region = tester.state<SelectableRegionState>(
+      find.byType(SelectableRegion),
+    );
+    region.selectAll();
+    await tester.pump();
+    region.contextMenuButtonItems
+        .firstWhere((item) => item.type == ContextMenuButtonType.copy)
+        .onPressed!();
+    await tester.pump();
+    expect(copied, "first\nsecond");
   });
 
   testWidgets("renders an XDXF article natively", (tester) async {
