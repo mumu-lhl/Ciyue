@@ -106,9 +106,9 @@ void main() {
       await prefs.remove("translationSourcesEnabled");
     });
 
-    test("default order contains all 27 sources", () {
+    test("default order contains all 28 sources", () {
       final order = TranslationSourcesConfig.loadOrder();
-      expect(order.length, 27);
+      expect(order.length, 28);
       expect(order.first, "google");
       expect(
         order,
@@ -120,6 +120,7 @@ void main() {
           "ai:aimlapi",
           "ai:martllm",
           "ai:trustedrouter",
+          "ai:gmicloud",
           "ai:ollama",
           "google",
           "microsoft",
@@ -148,8 +149,8 @@ void main() {
         "volcengine",
         "yandexFree",
       ]);
-      expect(order.sublist(7, 22).every((id) => id.startsWith("ai:")), isTrue);
-      expect(order.sublist(22), [
+      expect(order.sublist(7, 23).every((id) => id.startsWith("ai:")), isTrue);
+      expect(order.sublist(23), [
         "deeplx",
         "deepl",
         "googleCloud",
@@ -242,6 +243,7 @@ void main() {
         ...saved,
         "ai:martllm",
         "ai:trustedrouter",
+        "ai:gmicloud",
       ]);
     });
 
@@ -250,7 +252,7 @@ void main() {
       final order = TranslationSourcesConfig.loadOrder();
       expect(order.first, "baidu");
       expect(order[1], "google");
-      expect(order.length, 27);
+      expect(order.length, 28);
     });
 
     test("round-trip enabled list", () async {
@@ -311,7 +313,7 @@ void main() {
 
     test("each AI provider is its own source", () {
       final aiSources = allTranslationSources.where((s) => s.isAi).toList();
-      expect(aiSources.length, 15);
+      expect(aiSources.length, 16);
       expect(aiSources.first.id, "ai:openai");
       expect(translationSourceById("ai:deepseek")!.name, contains("DeepSeek"));
       expect(translationSourceById("ai:agnes")!.name, contains("Agnes AI"));
@@ -321,6 +323,7 @@ void main() {
         translationSourceById("ai:trustedrouter")!.name,
         contains("TrustedRouter"),
       );
+      expect(translationSourceById("ai:gmicloud")!.name, contains("GMI Cloud"));
       for (final s in aiSources) {
         expect(s.requiresConfig, isTrue, reason: s.id);
       }

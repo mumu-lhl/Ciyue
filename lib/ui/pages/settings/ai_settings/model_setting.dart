@@ -77,6 +77,7 @@ class ModelSetting extends ConsumerWidget {
       }
     }
 
+    final showSync = ModelProviderManager.supportsModelFetch(providerName);
     final syncButton = IconButton(
       icon: viewModel.isFetchingModels
           ? const SizedBox(
@@ -113,8 +114,7 @@ class ModelSetting extends ConsumerWidget {
               onChanged: viewModel.setModel,
             ),
           ),
-          const SizedBox(width: 8),
-          syncButton,
+          if (showSync) ...[const SizedBox(width: 8), syncButton],
         ],
       );
     } else {
@@ -128,8 +128,7 @@ class ModelSetting extends ConsumerWidget {
               onTap: openModelSelection,
             ),
           ),
-          const SizedBox(width: 8),
-          syncButton,
+          if (showSync) ...[const SizedBox(width: 8), syncButton],
         ],
       );
     }

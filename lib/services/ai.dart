@@ -767,6 +767,13 @@ class ModelProviderManager {
       ],
       allowCustomModel: true,
     ),
+    "gmicloud": ModelProvider(
+      name: "gmicloud",
+      displayedName: "GMI Cloud",
+      apiUrl: "https://api.gmi-serving.com/v1/chat/completions",
+      models: [gmiCloudDefaultModel],
+      allowCustomModel: true,
+    ),
     "siliconflow": ModelProvider(
       name: "siliconflow",
       displayedName: "SiliconFlow",
@@ -888,7 +895,10 @@ class ModelProviderManager {
     ),
   };
 
+  static bool supportsModelFetch(String provider) => provider != "gmicloud";
+
   static List<ModelInfo> getModels(String provider) {
+    if (!supportsModelFetch(provider)) return modelProviders[provider]!.models;
     final fetched = settings.getFetchedModels(provider);
     if (fetched.isNotEmpty) {
       return fetched;
