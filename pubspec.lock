@@ -1682,6 +1682,78 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.0"
+  sherpa_onnx:
+    dependency: "direct main"
+    description:
+      name: sherpa_onnx
+      sha256: f410104509cae56219e63627e9d31d0bf7ac04f3e50861d9635892f71ea84b31
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.12.40"
+  sherpa_onnx_android_arm64:
+    dependency: transitive
+    description:
+      name: sherpa_onnx_android_arm64
+      sha256: "6ba6c017504c1a83fa40ba0f79863245be288a86feb3a5ee98658c3ff2491db8"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.12.40"
+  sherpa_onnx_android_armeabi:
+    dependency: transitive
+    description:
+      name: sherpa_onnx_android_armeabi
+      sha256: "76463ab7004ad7b5254efd1919c5c32c00fa0604e6b6a9483c89e72ef8e75581"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.12.40"
+  sherpa_onnx_android_x86:
+    dependency: transitive
+    description:
+      name: sherpa_onnx_android_x86
+      sha256: cb67363b84a60cd5f4437a5d209e61467a307f3d59b1ed456c32e2532522ecd9
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.12.40"
+  sherpa_onnx_android_x86_64:
+    dependency: transitive
+    description:
+      name: sherpa_onnx_android_x86_64
+      sha256: "937cfd9dfdac4525bf4afc5ac8954ac747ad057fe6e9b2532d6ccda760d1b4c0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.12.40"
+  sherpa_onnx_ios:
+    dependency: transitive
+    description:
+      name: sherpa_onnx_ios
+      sha256: "0d4d7109f12ec7e49073b5c2e4f6a4800c3e0869fe060f495875c1bf444d5d01"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.12.40"
+  sherpa_onnx_linux:
+    dependency: transitive
+    description:
+      name: sherpa_onnx_linux
+      sha256: "37007ae1d1a11d6882c3e0dc44c833b9ecfb93ed04a3f0b4a003920fced28c2f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.12.40"
+  sherpa_onnx_macos:
+    dependency: transitive
+    description:
+      name: sherpa_onnx_macos
+      sha256: "489f2d66ba2d8da6dc7e4b47223549a2bef8b2af9bdd6b3a952300db0908d15f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.12.40"
+  sherpa_onnx_windows:
+    dependency: transitive
+    description:
+      name: sherpa_onnx_windows
+      sha256: de246310f1a16b58d51f3aab9c9c37057c4ab60f42b6cc6be91ddb63c2e846ab
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.12.40"
   simple_gesture_detector:
     dependency: transitive
     description:

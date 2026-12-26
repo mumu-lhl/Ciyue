@@ -17,13 +17,38 @@ import java.util.Locale
 
 class ConversationAudio(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "ciyue/conversation")
+    private val peer = ConversationPeer(activity, channel)
+    private var capture: ConversationCapture? = null
     private var recognizer: SpeechRecognizer? = null
     private var speech: TextToSpeech? = null
     private var pending: MethodChannel.Result? = null
 
     init {
         channel.setMethodCallHandler { call, result ->
-            if (call.method == "capability") {
+            if (call.method.startsWith("peer")) {
+                peer.handle(call, result)
+            } else if (call.method == "capture") {
+                if (pending != null) return@setMethodCallHandler result.error("busy", null, null)
+                pending = result
+                val task = ConversationCapture()
+                capture = task
+                kotlin.concurrent.thread {
+                    val pcm = runCatching { task.read() }.getOrNull()
+                    activity.runOnUiThread {
+                        if (pending === result) {
+                            pending = null
+                            capture = null
+                            if (pcm == null) result.error("capture", null, null)
+                            else {
+                                val bytes = java.nio.ByteBuffer.allocate(pcm.size * 2)
+                                    .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                                bytes.asShortBuffer().put(pcm)
+                                result.success(bytes.array())
+                            }
+                        }
+                    }
+                }
+            } else if (call.method == "capability") {
                 val sdk = Build.VERSION.SDK_INT
                 val available = sdk >= 31 && runCatching {
                     SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)
@@ -159,10 +184,13 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     }
 
     private fun cancel() {
+        capture?.cancelled = true
+        capture = null
         pending?.let { finish(it, null) }
     }
 
     fun dispose() {
+        peer.close()
         channel.setMethodCallHandler(null)
         cancel()
     }

@@ -1,4 +1,7 @@
 import "dart:async";
+import "dart:io";
+
+import "package:ciyue/services/whisper.dart";
 
 import "package:ciyue/services/conversation.dart";
 import "package:test/test.dart";
@@ -23,9 +26,11 @@ void main() {
     bool local = true,
     Future<String>? input,
     bool failVoice = false,
+    String? detected,
   }) => session.turn(
     from: local ? "fa" : "en",
     local: local,
+    detectedLanguage: detected == null ? null : () => detected,
     input: () => input ?? Future.value(local ? " سلام " : "hello"),
     onInput: (v) => events.add("input $v"),
     onOutput: (v) => events.add("result $v"),
@@ -148,5 +153,32 @@ void main() {
       return false;
     });
     expect(heard, ["en"]);
+  });
+
+  test(
+    "Whisper overrides the selected direction before translation and playback",
+    () async {
+      expect(await turn(input: Future.value("hello"), detected: "en"), isNull);
+      expect(events, contains("local en fa hello"));
+      expect(events.last, "play fa hello");
+    },
+  );
+  test("unexpected detected language never reaches the cloud", () async {
+    expect(await turn(local: false, detected: "fr"), "mic");
+    expect(events, isEmpty);
+  });
+
+  test("a corrupt Whisper download cannot be installed", () async {
+    final folder = await Directory.systemTemp.createTemp("ciyue-whisper-");
+    try {
+      await File("${folder.path}/download").writeAsString("not a model");
+      await expectLater(
+        unpackWhisper(folder.path, WhisperSize.tiny),
+        throwsFormatException,
+      );
+      expect(hasWhisper(folder.path), isFalse);
+    } finally {
+      await folder.delete(recursive: true);
+    }
   });
 }

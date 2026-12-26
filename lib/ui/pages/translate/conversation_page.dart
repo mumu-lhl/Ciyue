@@ -1,4 +1,14 @@
 import "dart:async";
+import "dart:typed_data" show Int16List;
+
+import "package:ciyue/ui/core/word_display/buttons.dart"
+    show WordStarIconButton;
+
+import "dart:io";
+
+import "package:path_provider/path_provider.dart";
+import "package:ciyue/services/whisper.dart";
+import "package:ciyue/ui/pages/translate/conversation_peer.dart";
 
 import "package:ciyue/services/conversation.dart";
 import "package:ciyue/services/offline_translator.dart";
@@ -26,7 +36,94 @@ class _ConversationPageState extends State<ConversationPage>
   bool automatic = false, slow = false, checking = false, looping = false;
   SpeechSupport? support;
   final packs = <String, String>{};
-  bool get allowMic => support?.canListen(local: local) ?? false;
+  final peer = GlobalKey<PeerPanelState>();
+  bool connected = false, detect = false;
+  String? modelRoot;
+  WhisperSize? whisper;
+  HttpClient? download;
+  bool get allowMic =>
+      whisper != null || (support?.canListen(local: local) ?? false);
+  String modelDir(WhisperSize size) => "$modelRoot/${size.model}";
+
+  Future<void> loadModels() async {
+    try {
+      final path = (await getApplicationSupportDirectory()).path;
+      if (!mounted) return;
+      setState(() => modelRoot = path);
+    } catch (_) {
+      if (mounted)
+        report(AppLocalizations.of(context)!.conversationInstallError);
+    }
+  }
+
+  Future<void> manage(WhisperSize size) async {
+    if (busy) return;
+    final id = ++generation;
+    final path = modelDir(size);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20);
+    download = client;
+    setState(() => checking = true);
+    try {
+      if (hasWhisper(path)) {
+        if (whisper == size) whisper = null;
+        await Directory(path).delete(recursive: true);
+      } else {
+        await installWhisper(
+          path,
+          client,
+          size,
+          () => !mounted || generation != id,
+        );
+        if (mounted && generation == id) whisper = size;
+      }
+    } catch (_) {
+      if (mounted && id == generation) {
+        report(AppLocalizations.of(context)!.conversationInstallError);
+      }
+    } finally {
+      client.close(force: true);
+      if (download == client) download = null;
+      if (mounted && generation == id) setState(() => checking = false);
+    }
+  }
+
+  Widget models(AppLocalizations l) => ExpansionTile(
+    title: Text(l.conversationWhisper),
+    subtitle: whisper == null ? null : Text(whisper!.label),
+    children: [
+      Text(l.conversationWhisperHelp),
+      for (final size in WhisperSize.values)
+        if (hasWhisper(modelDir(size)))
+          ListTile(
+            title: Text(size.label),
+            leading: Switch(
+              value: whisper == size,
+              onChanged: busy
+                  ? null
+                  : (v) => setState(() => whisper = v ? size : null),
+            ),
+            trailing: IconButton(
+              tooltip: l.delete,
+              onPressed: busy ? null : () => manage(size),
+              icon: const Icon(Icons.delete_outline),
+            ),
+          )
+        else
+          TextButton.icon(
+            icon: const Icon(Icons.download),
+            label: Text("${l.conversationInstall} · ${size.label}"),
+            onPressed: busy ? null : () => manage(size),
+          ),
+      if (whisper != null)
+        SwitchListTile(
+          title: Text(l.conversationDetect),
+          value: detect,
+          onChanged: busy ? null : (v) => setState(() => detect = v),
+        ),
+    ],
+  );
+
   bool get active => session.busy || playing || checking;
 
   int generation = 0;
@@ -45,7 +142,11 @@ class _ConversationPageState extends State<ConversationPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(loadModels());
     channel.setMethodCallHandler((call) async {
+      if (mounted && call.method == "peer") {
+        peer.currentState?.message(call.arguments as String);
+      }
       if (mounted && call.method == "partial" && listening != null) {
         setState(() => partial = call.arguments as String);
       }
@@ -72,6 +173,7 @@ class _ConversationPageState extends State<ConversationPage>
 
   void cancel() {
     generation++;
+    download?.close(force: true);
     looping = false;
     checking = false;
     partial = "";
@@ -152,7 +254,7 @@ class _ConversationPageState extends State<ConversationPage>
         support = info;
         packs.clear();
       });
-      if (info.packs && local) {
+      if (info.packs && local && whisper == null) {
         for (final lang in fields.keys) {
           try {
             final value = await audio(
@@ -172,7 +274,13 @@ class _ConversationPageState extends State<ConversationPage>
     } finally {
       if (mounted && id == generation) setState(() => checking = false);
     }
-    if (!mounted || id != generation || !warn || info.localMic) return;
+    if (!mounted ||
+        id != generation ||
+        !warn ||
+        info.localMic ||
+        whisper != null) {
+      return;
+    }
     final l = AppLocalizations.of(context)!;
     await showDialog<void>(
       context: context,
@@ -245,12 +353,13 @@ class _ConversationPageState extends State<ConversationPage>
     FocusScope.of(context).unfocus();
     final id = mic ? generation : ++generation;
     final l = AppLocalizations.of(context)!;
-    final field = fields[from]!;
+    var source = from;
     final result = session.turn(
       from: from,
       local: local,
+      detectedLanguage: () => source,
       input: () async {
-        if (!mic) return field.text;
+        if (!mic) return fields[from]!.text;
         if (!await Permission.microphone.request().isGranted ||
             id != generation) {
           return "";
@@ -259,14 +368,34 @@ class _ConversationPageState extends State<ConversationPage>
           listening = from;
           partial = "";
         });
-        return audio("listen", from);
+        final model = whisper;
+        if (model == null) return audio("listen", from);
+        final data = await channel
+            .invokeMethod<Uint8List>("capture")
+            .timeout(
+              const Duration(seconds: 30),
+              onTimeout: () async {
+                if (generation == id) await channel.invokeMethod<void>("stop");
+                return null;
+              },
+            );
+        if (!mounted || id != generation || data == null) return "";
+        setState(() => partial = l.conversationProcessing);
+        final pcm = Int16List.view(Uint8List.fromList(data).buffer);
+        final result = await decodeSpeech(
+          modelDir(model),
+          pcm,
+          detect ? "" : from,
+        );
+        if (detect) source = result.language;
+        return result.text;
       },
       onInput: (text) => setState(() {
         listening = null;
-        field.text = text;
-        translations.remove(from);
+        fields[source]!.text = text;
+        translations.remove(source);
       }),
-      onOutput: (output) => setState(() => translations[from] = output),
+      onOutput: (output) => setState(() => translations[source] = output),
       speak: speak,
       inputError: l.conversationMicError,
       translationError: local ? l.conversationTestFail : l.translationFailed,
@@ -278,6 +407,58 @@ class _ConversationPageState extends State<ConversationPage>
     setState(() => listening = null);
     report(error);
     return error == null;
+  }
+
+  Future<void> backTranslate(String from, String text) async {
+    if (busy) return;
+    final id = ++generation;
+    final l = AppLocalizations.of(context)!;
+    setState(() => checking = true);
+    try {
+      final back = await (local ? session.offline : session.online)(
+        text,
+        from == "fa" ? "en" : "fa",
+        from,
+      ).timeout(const Duration(seconds: 65));
+      if (!mounted || id != generation) return;
+      if (back.trim().isEmpty) throw StateError("empty");
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(l.conversationBack),
+          content: SingleChildScrollView(
+            child: SelectableText(
+              back,
+              textDirection: from == "fa"
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted && id == generation) report(l.translationFailed);
+    } finally {
+      if (mounted && id == generation) setState(() => checking = false);
+    }
+  }
+
+  Future<void> review(String word) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListTile(
+          title: Text(word),
+          trailing: WordStarIconButton(word: word),
+        ),
+      ),
+    );
   }
 
   Widget side(String from) {
@@ -309,6 +490,7 @@ class _ConversationPageState extends State<ConversationPage>
                   textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
                 ),
               if (local &&
+                  whisper == null &&
                   support?.packs == true &&
                   packs.containsKey(from)) ...[
                 Text(switch (packs[from]) {
@@ -342,6 +524,34 @@ class _ConversationPageState extends State<ConversationPage>
                         : () => run(from),
                     child: Text(l.translate),
                   ),
+                  if (output != null) ...[
+                    IconButton(
+                      onPressed: busy
+                          ? null
+                          : () => backTranslate(from, output),
+                      tooltip: l.conversationBack,
+                      icon: const Icon(Icons.swap_horiz),
+                    ),
+                    IconButton(
+                      onPressed: busy
+                          ? null
+                          : () =>
+                                Clipboard.setData(ClipboardData(text: output)),
+                      tooltip: l.copy,
+                      icon: const Icon(Icons.copy),
+                    ),
+                  ],
+                  if (output != null && connected)
+                    IconButton(
+                      tooltip: l.conversationSend,
+                      icon: const Icon(Icons.send),
+                      onPressed: busy
+                          ? null
+                          : () => peer.currentState?.send(
+                              output,
+                              fa ? "en" : "fa",
+                            ),
+                    ),
                   if (output != null)
                     IconButton(
                       tooltip: l.conversationReplay,
@@ -358,6 +568,9 @@ class _ConversationPageState extends State<ConversationPage>
                   children: [
                     for (final token in output.split(RegExp(r"\s+")))
                       TextButton(
+                        onLongPress: busy || lookupToken(token).isEmpty
+                            ? null
+                            : () => review(lookupToken(token)),
                         onPressed: busy || lookupToken(token).isEmpty
                             ? null
                             : () => unawaited(
@@ -376,7 +589,7 @@ class _ConversationPageState extends State<ConversationPage>
                   ],
                 ),
                 Text(
-                  l.conversationLookup,
+                  l.conversationReview,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -421,6 +634,14 @@ class _ConversationPageState extends State<ConversationPage>
               Text(l.conversationLegacy)
             else if (local && support != null && !allowMic)
               Text(l.conversationUnavailable),
+            PeerPanel(
+              key: peer,
+              sdk: support?.sdk ?? 0,
+              busy: busy,
+              onReplay: replay,
+              onConnected: (v) => setState(() => connected = v),
+            ),
+            if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
             side("en"),
             SwitchListTile(
               title: Text(l.conversationCloud),
@@ -457,7 +678,9 @@ class _ConversationPageState extends State<ConversationPage>
                 onPressed: busy ? null : () => checkSupport(),
                 child: Text(l.conversationRefresh),
               ),
-              if (support?.localMic == true && support?.packs == false)
+              if (whisper == null &&
+                  support?.localMic == true &&
+                  support?.packs == false)
                 Text(l.conversationUnknown),
               TextButton(
                 onPressed: busy ? null : testLocal,

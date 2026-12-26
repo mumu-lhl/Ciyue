@@ -1,3 +1,4 @@
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
 import com.android.build.gradle.LibraryExtension
 
 allprojects {
@@ -18,6 +19,16 @@ subprojects {
     project.evaluationDependsOn(":app")
 
     plugins.withId("com.android.library") {
+        // The four Piper runtime packages ship only JNI libraries but
+        // declare the same manifest package, which AGP rejects at merge.
+        if (project.name.startsWith("sherpa_onnx_android_")) {
+            val abiModule = project.name
+            val manifest = rootProject.file("sherpa-runtime.xml")
+            extensions.getByType<LibraryAndroidComponentsExtension>().finalizeDsl { android ->
+                android.namespace = "com.k2fsa.sherpa.onnx.$abiModule"
+                android.sourceSets.getByName("main").manifest.srcFile(manifest)
+            }
+        }
         if (name == "jni" || name == "cnativeapi") {
             extensions.configure<LibraryExtension>("android") {
                 defaultConfig {

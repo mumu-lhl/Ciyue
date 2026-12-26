@@ -18,6 +18,7 @@ class Conversation {
   // A cancelled recognition or translation may still complete after a new turn.
   Future<String?> turn({
     required String from,
+    String Function()? detectedLanguage,
     required bool local,
     required Future<String> Function() input,
     required void Function(String) onInput,
@@ -30,17 +31,20 @@ class Conversation {
     if (busy) return null;
     busy = true;
     final id = ++_revision;
-    final to = from == "fa" ? "en" : "fa";
+
     var error = inputError;
     try {
       final text = (await input()).trim();
       if (id != _revision) return null;
       if (text.isEmpty) return error;
+      final source = detectedLanguage?.call() ?? from;
+      if (source != "fa" && source != "en") return error;
+      final to = source == "fa" ? "en" : "fa";
       onInput(text);
       error = translationError;
       final output = (await (local ? offline : online)(
         text,
-        from,
+        source,
         to,
       ).timeout(const Duration(seconds: 65))).trim();
       if (id != _revision) return null;

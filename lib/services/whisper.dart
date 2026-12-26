@@ -1,0 +1,147 @@
+import "dart:io";
+import "dart:isolate";
+import "dart:typed_data";
+
+import "package:archive/archive_io.dart";
+import "package:crypto/crypto.dart";
+import "package:sherpa_onnx/sherpa_onnx.dart" as sherpa;
+
+enum WhisperSize {
+  tiny(
+    "Tiny · 111 MiB",
+    "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
+  ),
+  small(
+    "Small · 610 MiB",
+    "486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6",
+  );
+
+  const WhisperSize(this.label, this.digest);
+  final String label, digest;
+  String get model => "sherpa-onnx-whisper-$name";
+}
+
+const _files = ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"];
+
+Future<void> unpackWhisper(String path, WhisperSize size) async {
+  final file = File("$path/download");
+  if ((await sha256.bind(file.openRead()).first).toString() != size.digest) {
+    throw const FormatException("Invalid Whisper archive");
+  }
+  final input = InputFileStream(file.path);
+  try {
+    final stream = BZip2Decoder().decodeLazy(input);
+    TarDecoder().decodeStream(
+      stream,
+      keepEntries: false,
+      throwOnError: true,
+      callback: (entry) {
+        if (!entry.isFile || entry.isSymbolicLink) return;
+        for (final name in _files) {
+          if (entry.name != "${size.model}/${size.name}-$name") continue;
+          final out = OutputFileStream("$path/$name");
+          try {
+            entry.writeContent(out);
+          } finally {
+            out.closeSync();
+          }
+        }
+      },
+    );
+  } finally {
+    input.closeSync();
+  }
+  if (!hasWhisper(path)) throw const FormatException("Missing model files");
+  await file.delete();
+}
+
+bool hasWhisper(String path) =>
+    _files.every((name) => File("$path/$name").existsSync());
+
+Future<void> _extract(String path, WhisperSize size) =>
+    Isolate.run(() => unpackWhisper(path, size));
+
+Future<void> installWhisper(
+  String path,
+  HttpClient client,
+  WhisperSize size,
+  bool Function() cancelled,
+) async {
+  final dir = Directory(path);
+  final tmp = await dir.parent.createTemp("whisper-");
+  try {
+    final response = await (await client.getUrl(
+      Uri.https(
+        "github.com",
+        "/k2-fsa/sherpa-onnx/releases/download/asr-models/${size.model}.tar.bz2",
+      ),
+    )).close();
+    if (response.statusCode != 200) {
+      throw const HttpException("Whisper download failed");
+    }
+    var bytes = 0;
+    await response
+        .timeout(const Duration(seconds: 45))
+        .map((chunk) {
+          bytes += chunk.length;
+          if (bytes > (size == WhisperSize.tiny ? 120 : 620) * 1024 * 1024) {
+            throw const FormatException("Oversized download");
+          }
+          return chunk;
+        })
+        .pipe(File("${tmp.path}/download").openWrite());
+    if (cancelled()) return;
+    await _extract(tmp.path, size);
+    if (cancelled() || hasWhisper(path)) return;
+    await tmp.rename(path);
+  } finally {
+    if (await tmp.exists()) await tmp.delete(recursive: true);
+  }
+}
+
+({String text, String language}) recognizeWhisper(
+  String dir,
+  Int16List pcm,
+  String language,
+) {
+  sherpa.initBindings();
+  final model = sherpa.OfflineRecognizer(
+    sherpa.OfflineRecognizerConfig(
+      model: sherpa.OfflineModelConfig(
+        debug: false,
+        modelType: "whisper",
+        numThreads: 2,
+        tokens: "$dir/tokens.txt",
+        whisper: sherpa.OfflineWhisperModelConfig(
+          encoder: "$dir/encoder.int8.onnx",
+          decoder: "$dir/decoder.int8.onnx",
+          task: "transcribe",
+          language: language,
+        ),
+      ),
+    ),
+  );
+  try {
+    final st = model.createStream();
+    try {
+      final samples = Float32List(pcm.length);
+      for (var i = 0; i < pcm.length; i++) {
+        samples[i] = pcm[i] / 32768;
+      }
+      st.acceptWaveform(samples: samples, sampleRate: 16000);
+      model.decode(st);
+      final r = model.getResult(st);
+      return (text: r.text.trim(), language: r.lang);
+    } finally {
+      st.free();
+    }
+  } finally {
+    model.free();
+  }
+}
+
+Future<({String text, String language})> decodeSpeech(
+  String dir,
+  Int16List pcm,
+  String language,
+) => Isolate.run(() => recognizeWhisper(dir, pcm, language));
