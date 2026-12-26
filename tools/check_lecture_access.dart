@@ -1,4 +1,4 @@
-import "../lib/services/lecture_access.dart";
+import "package:ciyue/services/lecture_access.dart";
 
 Future<void> main() async {
   for (final consent in [true, false, null]) {
