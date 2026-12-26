@@ -19,6 +19,19 @@ const voices = {
 
 String voiceLanguage(String? tag) =>
     (tag ?? "").split(RegExp("[-_]")).first.toLowerCase();
+String speechLanguage(String text, String? tag) {
+  final selected = voiceLanguage(tag);
+  if (selected.isNotEmpty && selected != "fa" && selected != "en") {
+    return selected;
+  }
+  final persian = RegExp(r"[\u0621-\u064a\u067e\u0686\u0698\u06a9\u06af\u06cc]")
+      .hasMatch(text);
+  final latin = RegExp("[a-zA-Z]").hasMatch(text);
+  if (persian && !latin) return "fa";
+  if (latin && !persian) return "en";
+  return selected;
+}
+
 String voiceKey(String? tag) => "neuralVoice_${voiceLanguage(tag)}";
 String speedKey(String? tag) => "neuralSpeed_${voiceLanguage(tag)}";
 

@@ -11,14 +11,14 @@ class VoicePicker extends StatefulWidget {
 
 class _VoicePickerState extends State<VoicePicker> {
   bool busy = false, failed = false;
-  Future<void> select(String name, bool active) async {
+  Future<void> select(String name, bool active, {bool delete = false}) async {
     setState(() {
       busy = true;
       failed = false;
     });
     try {
       if (active) {
-        await prefs.remove(voiceKey(name));
+        await forgetVoice(name, delete: delete);
       } else {
         await installVoice(name);
       }
@@ -41,6 +41,18 @@ class _VoicePickerState extends State<VoicePicker> {
         for (final name in voices.keys)
           ListTile(
             title: Text(name),
+            leading: FutureBuilder<bool>(
+              future: voiceDirectory(name).then((dir) => dir.exists()),
+              builder: (context, snapshot) => snapshot.data == true
+                  ? IconButton(
+                      tooltip: l.delete,
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: busy
+                          ? null
+                          : () => select(name, true, delete: true),
+                    )
+                  : const SizedBox.shrink(),
+            ),
             trailing: Icon(
               prefs.getString(voiceKey(name)) == name
                   ? Icons.check_circle
