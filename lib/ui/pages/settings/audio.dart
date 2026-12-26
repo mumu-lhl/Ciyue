@@ -650,9 +650,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
     });
     try {
       await TtsHelper.stop();
-      final result = await flutterTts.setEngine(id);
-      if (result == 0 || result == false)
-        throw StateError("Unavailable engine");
+      await flutterTts.setEngine(id);
       await settings.setTTSEngine(id);
       final languages = await flutterTts.getLanguages as List;
       ttsLanguages
