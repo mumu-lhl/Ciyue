@@ -1,9 +1,11 @@
 import "dart:convert";
 
 import "package:ciyue/core/app_initialization.dart";
+import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/ui/core/word_display/stardict_native_view.dart";
 import "package:dict_reader/dict_reader.dart";
 import "package:material_ui/material_ui.dart";
+import "package:flutter/gestures.dart" show TapGestureRecognizer;
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -66,6 +68,36 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<String?> copyAll(WidgetTester tester) async {
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == "Clipboard.setData") {
+        copied = (call.arguments as Map)["text"] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final region = tester.state<SelectableRegionState>(
+      find.byType(SelectableRegion),
+    );
+    region.selectAll();
+    await tester.pump();
+    region.contextMenuButtonItems
+        .firstWhere((item) => item.type == ContextMenuButtonType.copy)
+        .onPressed!();
+    await tester.pump();
+    return copied;
+  }
+
+  Finder lineContaining(String text) => find.byWidgetPredicate(
+    (widget) =>
+        widget is Text &&
+        (widget.textSpan?.toPlainText().contains(text) ?? false),
+  );
+
   testWidgets("mixed lines share selection and use visible link text", (
     tester,
   ) async {
@@ -94,10 +126,33 @@ void main() {
     ]);
     expect(find.byType(SelectionArea), findsOneWidget);
     expect(
-      Directionality.of(tester.element(find.text("שלום"))),
+      Directionality.of(tester.element(lineContaining("שלום"))),
       TextDirection.rtl,
     );
   });
+
+  for (final mode in EntryDirection.values) {
+    for (final (definition, expected) in [
+      ("<xdxf><def><kref>שלום</kref> English</def></xdxf>", "שלום English"),
+      ("<xdxf><def>אב <kref>word</kref> גד</def></xdxf>", "אב word גד"),
+      ("<xdxf><def>A <kref>B</kref> C</def></xdxf>", "A B C"),
+    ]) {
+      testWidgets("copy keeps kref logical order (${mode.name}): $expected", (
+        tester,
+      ) async {
+        settings.entryDirection = mode;
+        addTearDown(() => settings.entryDirection = EntryDirection.auto);
+        await pumpEntries(tester, [
+          StardictNativeEntry(
+            headword: "example",
+            fields: [StarDictField("x", text: definition)],
+          ),
+        ]);
+        await tester.pumpAndSettle();
+        expect(await copyAll(tester), expected);
+      });
+    }
+  }
 
   for (final separator in ["\n", "\n\n", "\n\u200B\n"]) {
     testWidgets("copy preserves separator ${separator.codeUnits}", (
@@ -118,27 +173,7 @@ void main() {
         tester.getTopLeft(second).dy - tester.getTopLeft(first).dy,
         tester.getSize(first).height * "\n".allMatches(separator).length,
       );
-      String? copied;
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == "Clipboard.setData") {
-          copied = (call.arguments as Map)["text"] as String;
-        }
-        return null;
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-      );
-      final region = tester.state<SelectableRegionState>(
-        find.byType(SelectableRegion),
-      );
-      region.selectAll();
-      await tester.pump();
-      region.contextMenuButtonItems
-          .firstWhere((item) => item.type == ContextMenuButtonType.copy)
-          .onPressed!();
-      await tester.pump();
-      expect(copied, definition);
+      expect(await copyAll(tester), definition);
     });
   }
 
@@ -163,14 +198,19 @@ void main() {
     expect(find.textContaining("a fruit"), findsOneWidget);
     expect(find.textContaining("I eat an apple."), findsOneWidget);
     expect(find.textContaining("我吃一个苹果。"), findsOneWidget);
-    expect(find.text("banana"), findsOneWidget);
-    expect(
-      find.ancestor(
-        of: find.text("banana"),
-        matching: find.byType(GestureDetector),
-      ),
-      findsOneWidget,
-    );
+    final gloss = tester.widget<Text>(lineContaining("banana"));
+    final krefSpans = <TextSpan>[];
+    void collect(InlineSpan span) {
+      if (span is! TextSpan) return;
+      if (span.text == "banana") krefSpans.add(span);
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        collect(child);
+      }
+    }
+
+    collect(gloss.textSpan!);
+    expect(krefSpans, hasLength(1));
+    expect(krefSpans.single.recognizer, isA<TapGestureRecognizer>());
   });
 
   testWidgets("renders an XDXF fragment without a root element", (

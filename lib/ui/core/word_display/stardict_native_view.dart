@@ -7,6 +7,7 @@ import "package:ciyue/repositories/stardict.dart";
 import "package:ciyue/services/stardict_html.dart";
 import "package:ciyue/ui/core/word_display/webview_helpers.dart";
 import "package:dict_reader/dict_reader.dart";
+import "package:flutter/gestures.dart" show TapGestureRecognizer;
 import "package:flutter/rendering.dart" show SelectedContent;
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart" as p;
@@ -148,11 +149,25 @@ class _EntryBlockState extends State<_EntryBlock> {
   /// picture in place.
   final Map<String, Future<Uint8List?>> _resources = {};
 
+  final Map<String, TapGestureRecognizer> _krefRecognizers = {};
+
   Future<Uint8List?>? _resolveResource(String file) {
     final resolver = widget.resourceResolver;
     if (resolver == null) return null;
     return _resources.putIfAbsent(file, () => resolver(file));
   }
+
+  TapGestureRecognizer _krefRecognizer(String word) =>
+      _krefRecognizers.putIfAbsent(
+        word,
+        () => TapGestureRecognizer()
+          ..onTap = () => handleOpenWordNavigation(
+            context,
+            word,
+            newTab: false,
+            dictId: widget.dictId,
+          ),
+      );
 
   @override
   void didUpdateWidget(_EntryBlock oldWidget) {
@@ -160,6 +175,15 @@ class _EntryBlockState extends State<_EntryBlock> {
     // The resolver and the resource directory belong to one dictionary, so the
     // cached reads cannot be carried over to another one.
     if (oldWidget.dictId != widget.dictId) _resources.clear();
+  }
+
+  @override
+  void dispose() {
+    for (final recognizer in _krefRecognizers.values) {
+      recognizer.dispose();
+    }
+    _krefRecognizers.clear();
+    super.dispose();
   }
 
   @override
@@ -176,6 +200,7 @@ class _EntryBlockState extends State<_EntryBlock> {
       resourceDirectory: widget.resourceDirectory,
       dictId: widget.dictId,
       resolveResource: _resolveResource,
+      krefRecognizer: _krefRecognizer,
       scale: widget.scale,
     );
     final blocks = <Widget>[];
@@ -217,6 +242,10 @@ class _Renderer {
   /// resolver and the loose `res/` directory is used instead.
   final Future<Uint8List?>? Function(String file)? resolveResource;
 
+  /// Returns the tap recognizer for an XDXF `kref` word. The owning entry
+  /// block keeps it alive so the whole line stays a single selectable.
+  final TapGestureRecognizer Function(String word) krefRecognizer;
+
   /// The body text and the headword both take it, and they are the base every
   /// inline size is derived from.
   final double scale;
@@ -225,6 +254,7 @@ class _Renderer {
     required this.context,
     required this.resourceDirectory,
     required this.dictId,
+    required this.krefRecognizer,
     this.resolveResource,
     this.scale = 1.0,
   });
@@ -288,7 +318,9 @@ class _Renderer {
       if (parts != null) {
         for (var i = 0; i < parts.length; i++) {
           if (i != 0) lines.add([]);
-          lines.last.add(TextSpan(text: parts[i], style: style));
+          lines.last.add(
+            TextSpan(text: parts[i], style: style, recognizer: span.recognizer),
+          );
         }
       }
       for (final child in span.children ?? const <InlineSpan>[]) {
@@ -314,9 +346,7 @@ class _Renderer {
   );
 
   Widget _richLine(List<InlineSpan> spans) {
-    final visible = spans
-        .map((span) => span is _KrefSpan ? span.word : span.toPlainText())
-        .join();
+    final visible = spans.map((span) => span.toPlainText()).join();
     final direction = entryTextDirection(visible, settings.entryDirection);
     final empty = visible.isEmpty && spans.every((s) => s is TextSpan);
     return _SelectionGroup(
@@ -461,25 +491,13 @@ class _Renderer {
           final word = node.innerText.trim();
           if (word.isNotEmpty) {
             spans.add(
-              _KrefSpan(
-                word,
-                alignment: PlaceholderAlignment.baseline,
-                baseline: TextBaseline.alphabetic,
-                child: GestureDetector(
-                  onTap: () => handleOpenWordNavigation(
-                    context,
-                    word,
-                    newTab: false,
-                    dictId: dictId,
-                  ),
-                  child: Text(
-                    word,
-                    style: base.copyWith(
-                      color: _theme.colorScheme.primary,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
+              TextSpan(
+                text: word,
+                style: base.copyWith(
+                  color: _theme.colorScheme.primary,
+                  decoration: TextDecoration.underline,
                 ),
+                recognizer: krefRecognizer(word),
               ),
             );
           }
@@ -697,17 +715,6 @@ class _DefinitionSelectionDelegate extends StaticSelectionContainerDelegate {
         ? null
         : SelectedContent(plainText: buffer.toString());
   }
-}
-
-class _KrefSpan extends WidgetSpan {
-  const _KrefSpan(
-    this.word, {
-    required super.child,
-    required super.alignment,
-    required super.baseline,
-  });
-
-  final String word;
 }
 
 final _letter = RegExp(r"\p{L}", unicode: true);
