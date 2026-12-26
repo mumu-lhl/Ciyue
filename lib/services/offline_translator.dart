@@ -14,10 +14,12 @@ String offlineCode(String code) => switch (code) {
 };
 
 Future<String> offlineText(String text, String from, String to) async {
+  from = offlineCode(from);
+  to = offlineCode(to);
   if (text.trim().isEmpty || from == to) return text;
   final output = await offlineChannel.invokeMethod<String>("translate", {
-    "from": offlineCode(from),
-    "to": offlineCode(to),
+    "from": from,
+    "to": to,
     "text": text,
   });
   if (output == null || output.trim().isEmpty) {
