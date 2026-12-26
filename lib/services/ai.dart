@@ -738,8 +738,8 @@ class ModelProviderManager {
       models: [
         ModelInfo("deepseek/deepseek-v4-flash", "DeepSeek V4 Flash"),
         ModelInfo("deepseek/deepseek-v4-pro", "DeepSeek V4 Pro"),
-        ModelInfo("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5"),
-        ModelInfo("anthropic/claude-haiku-4.5", "Claude Haiku 4.5"),
+        ModelInfo("z-ai/glm-5.4", "GLM 5.4"),
+        ModelInfo("moonshotai/kimi-k3", "Kimi K3"),
         ModelInfo("google/gemini-3.5-flash", "Gemini 3.5 Flash"),
         ModelInfo("qwen/qwen3.7-plus", "Qwen3.7 Plus"),
         ModelInfo("moonshotai/kimi-k2.6", "Kimi K2.6"),

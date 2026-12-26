@@ -81,8 +81,8 @@ void main() {
     expect(ModelProviderManager.getModels("martllm").map((m) => m.originName), [
       "deepseek/deepseek-v4-flash",
       "deepseek/deepseek-v4-pro",
-      "anthropic/claude-sonnet-5.5",
-      "anthropic/claude-haiku-4.5",
+      "z-ai/glm-5.4",
+      "moonshotai/kimi-k3",
       "google/gemini-3.5-flash",
       "qwen/qwen3.7-plus",
       "moonshotai/kimi-k2.6",
