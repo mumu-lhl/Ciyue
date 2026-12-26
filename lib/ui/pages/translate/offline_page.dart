@@ -43,14 +43,19 @@ class _OfflinePageState extends State<OfflinePage> {
   bool external = false;
   bool busy = false, pivot = false, failed = false;
 
+  int revision = 0;
+
   void change(void Function() update) => setState(() {
+    revision++;
     update();
     failed = false;
     output = "";
   });
 
   Future<void> translate() async {
+    if (busy || input.length > 32000) return;
     change(() => busy = true);
+    final request = revision;
     try {
       final String result;
       if (external) {
@@ -70,9 +75,9 @@ class _OfflinePageState extends State<OfflinePage> {
             )
             .join("\n");
       }
-      if (mounted) setState(() => output = result);
+      if (mounted && revision == request) setState(() => output = result);
     } catch (_) {
-      if (mounted) setState(() => failed = true);
+      if (mounted && revision == request) setState(() => failed = true);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -104,27 +109,43 @@ class _OfflinePageState extends State<OfflinePage> {
                       from,
                       (v) => change(() => from = v),
                       source: true,
+                      enabled: !busy,
                     ),
                     const Icon(Icons.arrow_forward),
-                    OfflineLanguage(to, (v) => change(() => to = v)),
+                    OfflineLanguage(
+                      to,
+                      (v) => change(() => to = v),
+                      enabled: !busy,
+                    ),
                   ],
                 ),
-                if (external && from != "en" && to != "en" && from != to)
+                if (external &&
+                    from != "en" &&
+                    to != "en" &&
+                    offlineCode(from) != offlineCode(to))
                   SwitchListTile(
                     title: Text(l.viaEnglish),
                     value: pivot,
-                    onChanged: (v) => change(() => pivot = v),
+                    onChanged: busy ? null : (v) => change(() => pivot = v),
                   ),
                 TextField(
                   enabled: !busy,
                   minLines: 4,
                   maxLines: 12,
-                  maxLength: 32000,
-                  decoration: InputDecoration(hintText: l.enterTextToTranslate),
+                  decoration: InputDecoration(
+                    hintText: l.enterTextToTranslate,
+                    counterText: "${input.length}/32000",
+                    errorText: input.length > 32000
+                        ? l.offlineTextTooLong
+                        : null,
+                  ),
                   onChanged: (v) => change(() => input = v),
                 ),
                 FilledButton(
-                  onPressed: busy || input.trim().isEmpty ? null : translate,
+                  onPressed:
+                      busy || input.length > 32000 || input.trim().isEmpty
+                      ? null
+                      : translate,
                   child: Text(l.translate),
                 ),
               ],

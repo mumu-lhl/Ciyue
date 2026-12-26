@@ -916,8 +916,9 @@ class TranslationSourcesConfig {
   static const _enabledKey = "translationSourcesEnabled";
 
   /// Source ids in display order (all known sources).
-  static List<String> loadOrder() {
-    final defaults = allTranslationSources.map((s) => s.id).toList();
+  static List<String> loadOrder({List<TranslationSource>? registry}) {
+    final sources = registry ?? allTranslationSources;
+    final defaults = sources.map((s) => s.id).toList();
     try {
       final raw = prefs.getString(_orderKey);
       if (raw == null) return defaults;
@@ -939,17 +940,16 @@ class TranslationSourcesConfig {
       // accidental drag-and-drop back to the same spot) — adopt the
       // new free-first default instead of freezing the old layout.
       // Sources added after the order was saved are appended above, so
-      // compare only the saved ids against the legacy layout. Only AI
-      // providers may be missing from the saved list: a list that leaves
-      // out any other source is not the old default.
+      // compare only the saved ids against the legacy layout. AI providers and
+      // the Android-only Bergamot source may have been added since then.
       final savedSet = saved.toSet();
-      final onlyAiAdded = defaults
+      final onlyNewSourcesMissing = defaults
           .where((id) => !savedSet.contains(id))
-          .every((id) => id.startsWith("ai:"));
-      if (onlyAiAdded &&
+          .every((id) => id.startsWith("ai:") || id == offlineSource.id);
+      if (onlyNewSourcesMissing &&
           _sameOrder(
             ordered.where(savedSet.contains).toList(),
-            _legacyDefaultOrder().where(savedSet.contains).toList(),
+            _legacyDefaultOrder(sources).where(savedSet.contains).toList(),
           )) {
         return defaults;
       }
@@ -963,8 +963,7 @@ class TranslationSourcesConfig {
   /// free, then key-based), derived from the registry by category.
   /// Group-internal order is unchanged between the arrangements, so
   /// this reproduces the old default exactly.
-  static List<String> _legacyDefaultOrder() {
-    final sources = allTranslationSources;
+  static List<String> _legacyDefaultOrder(List<TranslationSource> sources) {
     return [
       for (final s in sources)
         if (s.isAi) s.id,

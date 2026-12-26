@@ -34,23 +34,26 @@ class OfflineLanguage extends StatelessWidget {
     this.change, {
     super.key,
     this.source = false,
+    this.enabled = true,
   });
   final String code;
   final ValueChanged<String> change;
-  final bool source;
+  final bool source, enabled;
   @override
   Widget build(BuildContext context) => TextButton(
-    onPressed: () async {
-      final value = await showModalBottomSheet<String>(
-        context: context,
-        builder: (sheet) => LanguagePicker(
-          selectedLanguage: code,
-          isSource: source,
-          onLanguageSelected: (v) => Navigator.pop(sheet, v),
-        ),
-      );
-      if (value != null && context.mounted) change(value);
-    },
+    onPressed: !enabled
+        ? null
+        : () async {
+            final value = await showModalBottomSheet<String>(
+              context: context,
+              builder: (sheet) => LanguagePicker(
+                selectedLanguage: code,
+                isSource: source,
+                onLanguageSelected: (v) => Navigator.pop(sheet, v),
+              ),
+            );
+            if (value != null && context.mounted) change(value);
+          },
     child: Text(localizedLanguageName(code, AppLocalizations.of(context)!)),
   );
 }

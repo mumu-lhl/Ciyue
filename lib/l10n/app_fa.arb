@@ -362,6 +362,8 @@
       }
     }
   },
+  "offlineTextTooLong": "متن باید حداکثر ۳۲۰۰۰ واحد UTF-16 باشد.",
+  "@offlineTextTooLong": {},
   "offlineTranslate": "ترجمهٔ آفلاین",
   "@offlineTranslate": {},
   "viaEnglish": "ترجمه با واسطهٔ انگلیسی",
