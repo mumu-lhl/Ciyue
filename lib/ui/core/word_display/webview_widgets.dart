@@ -998,12 +998,13 @@ document.body.style.fontFamily = 'Custom Font';
         ? SizedBox(height: height, child: webview)
         : webview;
     if (!Platform.isAndroid) return result;
-    return Stack(
+    return Column(
+      mainAxisSize: widget.isExpansion ? MainAxisSize.min : MainAxisSize.max,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        result,
-        PositionedDirectional(
-          end: 4,
-          bottom: 4,
+        if (widget.isExpansion) result else Expanded(child: result),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: 4, bottom: 4),
           child: IconButton.filledTonal(
             tooltip: AppLocalizations.of(context)!.translateEntry,
             icon: const Icon(Icons.translate),

@@ -3,6 +3,12 @@ import "package:ciyue/ui/core/word_display/native_entry_translation.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("XDXF blocks stay separate while inline fragments join", () {
+    expect(
+      entryPlainText("x", "<def>r<b>e</b>d</def><sr>fox</sr><ex>example</ex>"),
+      "red\nfox\nexample",
+    );
+  });
   test("exclude headword, IPA, protected names and audio from StarDict", () {
     expect(
       entryPlainText(

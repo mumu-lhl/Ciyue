@@ -28,7 +28,13 @@ String entryPlainText(String type, String? text) {
         node.parent?.children.remove(node);
       }
     }
-    return root.innerText.trim();
+    for (final node in root.descendants.whereType<XmlElement>().toList()) {
+      if (const {"def", "sr", "ex"}.contains(node.name.local)) {
+        node.children.insert(0, XmlText("\n"));
+        node.children.add(XmlText("\n"));
+      }
+    }
+    return root.innerText.trim().replaceAll(RegExp(r"\n[ \t]*\n+"), "\n");
   } on XmlException {
     return "";
   }

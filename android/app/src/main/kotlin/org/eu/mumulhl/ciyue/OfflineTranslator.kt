@@ -32,7 +32,6 @@ internal class OfflineTranslator(private val context: Context) : MethodChannel.M
         val to = call.argument<String>("to") ?: return result.error("target", null, null)
         val main = Handler(Looper.getMainLooper())
         val connection = object : ServiceConnection {
-            var bound = false
             var done = false
             val timeout = Runnable { finish(null) }
 
@@ -40,7 +39,7 @@ internal class OfflineTranslator(private val context: Context) : MethodChannel.M
                 if (done) return
                 done = true
                 main.removeCallbacks(timeout)
-                if (bound) runCatching { context.unbindService(this) }
+                runCatching { context.unbindService(this) }
                 if (output == null) result.error("unavailable", null, null)
                 else result.success(output)
             }
@@ -68,10 +67,10 @@ internal class OfflineTranslator(private val context: Context) : MethodChannel.M
             }
         }
         val intent = Intent().setClassName(PACKAGE, "$PACKAGE.AidlTranslationService")
-        connection.bound = runCatching {
+        val bound = runCatching {
             context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
         }.getOrDefault(false)
-        if (connection.bound) main.postDelayed(connection.timeout, 60000)
+        if (bound) main.postDelayed(connection.timeout, 60000)
         else connection.finish(null)
     }
 }

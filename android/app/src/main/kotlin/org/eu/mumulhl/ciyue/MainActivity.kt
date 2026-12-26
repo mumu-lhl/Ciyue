@@ -13,7 +13,6 @@ import androidx.core.view.WindowCompat
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.MethodChannel
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrPermissions
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrService
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrSettings
@@ -256,7 +255,6 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ciyue/offline").setMethodCallHandler(OfflineTranslator(applicationContext))
         ensureConfigurator()
         configurator.configure(flutterEngine)
     }
