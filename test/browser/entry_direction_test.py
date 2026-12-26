@@ -9,6 +9,35 @@ SOURCE = Path(__file__).resolve().parents[2] / "lib/ui/core/word_display/entry_d
 
 
 class EntryDirectionTest(unittest.TestCase):
+    def test_english_brackets_in_forced_rtl(self):
+        source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            page.set_content("<p>An omnibus. [Colloq.]</p><p>English [فارسی]</p>")
+            page.evaluate(source.replace('${jsonEncode(mode)}', '"rtl"'))
+            gloss = page.locator("p").first
+            self.assertEqual(gloss.inner_text(), "An omnibus. [Colloq.]")
+            self.assertEqual(gloss.get_attribute("dir"), "rtl")
+            self.assertEqual(gloss.evaluate("e => e.style.unicodeBidi"), "plaintext")
+            self.assertEqual(page.locator("p").last.evaluate("e => e.style.unicodeBidi"), "")
+            # Check physical glyph order and alignment, including the final period.
+            positions = gloss.evaluate("""e => {
+                const r = new Range();
+                return Array.from(e.textContent, (_, i) => {
+                    r.setStart(e.firstChild, i);
+                    r.setEnd(e.firstChild, i + 1);
+                    return r.getBoundingClientRect().left;
+                });
+            }""")
+            self.assertEqual(positions, sorted(positions))
+            self.assertGreater(positions[0], page.viewport_size["width"] / 2)
+            gloss.evaluate("e => e.firstChild.data = 'معنی فارسی'")
+            self.assertEqual(gloss.evaluate("e => e.style.unicodeBidi"), "")
+            gloss.evaluate("e => e.textContent = 'Bus (noun)'")
+            self.assertEqual(gloss.evaluate("e => e.style.unicodeBidi"), "plaintext")
+            browser.close()
+
     def test_initial_and_inserted_content(self):
         source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
         with sync_playwright() as playwright:
