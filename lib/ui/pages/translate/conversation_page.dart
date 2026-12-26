@@ -240,7 +240,7 @@ class _ConversationPageState extends State<ConversationPage>
   bool draining = false;
 
   Future<void> finishLecture() async {
-    if (!continuous || lecture == null || draining || checking) {
+    if (lecture == null || draining || checking) {
       stop();
       return;
     }
@@ -272,8 +272,9 @@ class _ConversationPageState extends State<ConversationPage>
         await model.install(root, client, () => !mounted || generation != id);
       }
     } catch (_) {
-      if (mounted && generation == id)
+      if (mounted && generation == id) {
         report(AppLocalizations.of(context)!.conversationInstallError);
+      }
     } finally {
       client.close(force: true);
       if (download == client) download = null;
@@ -489,8 +490,8 @@ class _ConversationPageState extends State<ConversationPage>
         if (mounted && id == generation && end >= draftEnd) {
           setState(() {
             draftEnd = end;
+            if (text != draftCaption || text.isEmpty) draftTranslation = "";
             draftCaption = text;
-            if (text.isEmpty) draftTranslation = "";
           });
         }
         return text;

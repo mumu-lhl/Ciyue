@@ -8,6 +8,22 @@ class ConversationSegmenterTest {
     private val voice = ShortArray(320) { if (it % 2 == 0) 4000 else -4000 }
     private val segmenter = ConversationSegmenter()
 
+    @Test fun finishEmitsUnpausedSpeechOnceWithoutPadding() {
+        repeat(30) { assertNull(segmenter.push(voice)) }
+        val preview = segmenter.preview()!!
+        assertArrayEquals(preview, segmenter.finish())
+        assertNull(segmenter.finish())
+    }
+
+    @Test fun finishDoesNotRepeatCompletedChunksOrEmitClicks() {
+        repeat(150) { segmenter.push(voice) }
+        assertNull(segmenter.finish())
+        repeat(4) { segmenter.push(voice) }
+        assertNull(segmenter.finish())
+        repeat(5) { segmenter.push(voice) }
+        assertEquals(1600, segmenter.finish()!!.size)
+    }
+
     @Test fun silenceWarningClearsWhenAudioResumes() {
         val silence = ConversationSilence()
         repeat(299) { assertFalse(silence.push(quiet)) }

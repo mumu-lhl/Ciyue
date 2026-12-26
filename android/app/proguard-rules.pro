@@ -7,3 +7,9 @@
 # Preserve native entry points for the optional Vosk speech recognizer.
 -keep class org.vosk.** { *; }
 -keep class com.sun.jna.** { *; }
+
+# Only JNA's desktop window helpers reference AWT. Android Vosk uses no AWT.
+-dontwarn java.awt.Component
+-dontwarn java.awt.GraphicsEnvironment
+-dontwarn java.awt.HeadlessException
+-dontwarn java.awt.Window

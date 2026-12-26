@@ -146,4 +146,29 @@ void main() {
     await send("ok");
     expect(events, ["listen ", "listen ok", "en fa ok", "output ok"]);
   });
+  test(
+    "a stalled preview releases its slot without publishing late text",
+    () async {
+      queue = LectureQueue("fa", timeout: Duration.zero);
+      final stalled = Completer<String>();
+      await draft(stalled.future);
+      await Future<void>.delayed(Duration.zero);
+      await draft(Future.value("fresh"));
+      stalled.complete("stale");
+      await Future<void>.delayed(Duration.zero);
+      expect(events, ["request fa en", "request fa en", "fresh"]);
+    },
+  );
+
+  test("a stalled recognizer fails once and releases drain", () async {
+    queue = LectureQueue("fa", timeout: Duration.zero);
+    final stalled = Completer<void>();
+    final first = send("one", recognition: stalled.future);
+    final second = send("two");
+    await Future.wait([first, second, queue.drained])
+        .timeout(const Duration(seconds: 2));
+    stalled.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(events, ["listen one", "failed"]);
+  });
 }

@@ -1,5 +1,6 @@
 import "dart:io";
 import "dart:isolate";
+
 import "package:archive/archive_io.dart";
 import "package:crypto/crypto.dart";
 
@@ -36,8 +37,9 @@ enum LectureModel {
             !const {"am", "conf", "graph", "ivector"}.contains(parts[1]) ||
             parts.any(
               (part) => part.isEmpty || part == ".." || part.contains("\\"),
-            ))
+            )) {
           continue;
+        }
         final target = File("$path/${entry.name}");
         await target.parent.create(recursive: true);
         final out = OutputFileStream(target.path);
@@ -63,23 +65,26 @@ enum LectureModel {
       final response = await (await client.getUrl(
         Uri.https("alphacephei.com", "/vosk/models/$folder.zip"),
       )).close();
-      if (response.statusCode != 200)
+      if (response.statusCode != 200) {
         throw HttpException("Model download failed");
+      }
       int bytes = 0;
       await response
           .timeout(const Duration(seconds: 45))
           .map((chunk) {
             bytes += chunk.length;
-            if (bytes > 64 * 1024 * 1024)
+            if (bytes > 64 * 1024 * 1024) {
               throw const FormatException("Oversized download");
+            }
             return chunk;
           })
           .pipe(File("${temp.path}/download").openWrite());
       if (cancelled()) return;
       final path = temp.path;
       await Isolate.run(() => unpack(path));
-      if (!cancelled() && !installed(root))
+      if (!cancelled() && !installed(root)) {
         await Directory("$path/$folder").rename("$root/$folder");
+      }
     } finally {
       await temp.delete(recursive: true);
     }

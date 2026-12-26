@@ -57,7 +57,7 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                         val link = CaptionOverlay(playback, floating, {
                             if (session == id) {
                                 if (playback) {
-                                    val manager = activity.getSystemService(MediaProjectionManager::class.java)
+                                    val manager = checkNotNull(activity.getSystemService(MediaProjectionManager::class.java))
                                     val active = requireNotNull(manager.getMediaProjection(Activity.RESULT_OK, requireNotNull(token)))
                                     projection = active
                                     active.registerCallback(object : MediaProjection.Callback() {
@@ -77,7 +77,7 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                     }
                     try {
                         if (playback) {
-                            val manager = activity.getSystemService(MediaProjectionManager::class.java)
+                            val manager = checkNotNull(activity.getSystemService(MediaProjectionManager::class.java))
                             pending = { launch(it) }
                             activity.startActivityForResult(manager.createScreenCaptureIntent(), REQUEST)
                         } else if (floating) launch(null)
@@ -89,7 +89,9 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                     result.success(null)
                 }
                 "drain" -> {
-                    if (session != null && session == call.argument<Int>("id")) draining = session
+                    if (session != null && session == call.argument<Int>("id")) {
+                        if (pending != null) finish(false) else draining = session
+                    }
                     result.success(null)
                 }
                 "stop" -> {
@@ -206,15 +208,25 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                                 })
                         }
                     }
-                    if (stream != null && session == id && draining == id) {
+                    if (session == id && draining == id) {
                         recorder.stop()
-                        val last = stream.finish(elapsed)
+                        val last = stream?.finish(elapsed)
+                        val tail = frames?.finish()
+                        val pcmTail = tail?.let { samples ->
+                            ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+                                .apply { asShortBuffer().put(samples) }.array()
+                        }
                         activity.runOnUiThread {
                             if (session == id) {
                                 stop()
                                 if (last != null) channel.invokeMethod("chunk", mapOf(
                                     "id" to id, "transcript" to last.text, "preview" to false,
                                     "originMs" to origin, "startMs" to last.start, "endMs" to last.end
+                                ))
+                                if (pcmTail != null) channel.invokeMethod("chunk", mapOf(
+                                    "id" to id, "pcm" to pcmTail, "preview" to false,
+                                    "originMs" to origin, "startMs" to elapsed - pcmTail.size / 32,
+                                    "endMs" to elapsed
                                 ))
                                 channel.invokeMethod("drained", id)
                             }

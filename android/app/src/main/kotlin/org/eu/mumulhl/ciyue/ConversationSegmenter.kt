@@ -34,6 +34,10 @@ internal class ConversationSegmenter {
         // Prefer a word boundary after 1.6 s. Earlier pauses need 240 ms.
         val pauseFrames = if (used >= 25600) 4 else 12
         if (quiet < pauseFrames && used < buffer.size) return null
+        return finish()
+    }
+
+    fun finish(): ShortArray? {
         val chunk = if (voiced >= 5) buffer.copyOf(used) else null
         used = 0
         voiced = 0

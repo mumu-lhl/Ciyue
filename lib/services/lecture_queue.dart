@@ -4,7 +4,8 @@ import "package:ciyue/services/conversation.dart";
 
 /// Native capture holds a slot until the corresponding future completes.
 class LectureQueue {
-  LectureQueue(this.from);
+  LectureQueue(this.from, {this.timeout = const Duration(seconds: 65)});
+  final Duration timeout;
   final String from;
   bool _closed = false;
   int _revision = 0;
@@ -16,17 +17,19 @@ class LectureQueue {
     TranslateTurn translate,
     void Function(String) display,
   ) async {
-    if (_previewBusy || text.isEmpty || revision != _revision || _closed)
+    if (_previewBusy || text.isEmpty || revision != _revision || _closed) {
       return;
+    }
     _previewBusy = true;
     try {
       final result = (await translate(
         text,
         from,
         from == "fa" ? "en" : "fa",
-      )).trim();
-      if (!_closed && revision == _revision && result.isNotEmpty)
+      ).timeout(timeout)).trim();
+      if (!_closed && revision == _revision && result.isNotEmpty) {
         display(result);
+      }
     } catch (_) {
       // A speculative request must never stop final captions.
     } finally {
@@ -60,7 +63,7 @@ class LectureQueue {
     final ready = _recognition = _recognition.then((_) async {
       if (_closed) return;
       try {
-        original = (await recognize()).trim();
+        original = (await recognize().timeout(timeout)).trim();
       } catch (_) {
         fail();
       }
@@ -81,7 +84,7 @@ class LectureQueue {
           original,
           from,
           from == "fa" ? "en" : "fa",
-        ).timeout(const Duration(seconds: 65))).trim();
+        ).timeout(timeout)).trim();
         if (_closed) return;
         if (output.isEmpty) throw StateError("Empty caption");
         publish((language: from, original: original, translation: output));

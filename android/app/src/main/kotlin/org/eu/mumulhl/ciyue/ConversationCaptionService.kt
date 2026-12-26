@@ -34,6 +34,7 @@ class ConversationCaptionService : Service() {
 
     private var window: LinearLayout? = null
     private var connection: CaptionOverlay? = null
+    private var receiverRegistered = false
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) end()
@@ -58,7 +59,7 @@ class ConversationCaptionService : Service() {
         val title = intent.getStringExtra("title").orEmpty()
         val stop = intent.getStringExtra("stop").orEmpty()
         try {
-            val manager = getSystemService(NotificationManager::class.java)
+            val manager = checkNotNull(getSystemService(NotificationManager::class.java))
             manager.createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
             val action = PendingIntent.getService(this, 0,
                 Intent(this, ConversationCaptionService::class.java).setAction(STOP),
@@ -70,11 +71,14 @@ class ConversationCaptionService : Service() {
             startForeground(4791, notification, if (link.playback)
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                 else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            check(getSystemService(PowerManager::class.java).isInteractive)
-            if (window == null) {
+            check(getSystemService(PowerManager::class.java)?.isInteractive == true)
+            if (!receiverRegistered) {
                 registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
-            } else {
-                getSystemService(WindowManager::class.java).removeViewImmediate(window)
+                receiverRegistered = true
+            }
+            window?.let {
+                checkNotNull(getSystemService(WindowManager::class.java)).removeViewImmediate(it)
+                window = null
             }
             if (link.floating) attach(title, stop)
             link.start()
@@ -87,7 +91,7 @@ class ConversationCaptionService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun attach(title: String, stop: String) {
-        val wm = getSystemService(WindowManager::class.java)
+        val wm = checkNotNull(getSystemService(WindowManager::class.java))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -127,8 +131,8 @@ class ConversationCaptionService : Service() {
     }
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(screen) }
-        window?.let { runCatching { getSystemService(WindowManager::class.java).removeViewImmediate(it) } }
+        if (receiverRegistered) runCatching { unregisterReceiver(screen) }
+        window?.let { runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(it) } }
         if (owner === connection) connection?.end?.invoke(false)
         connection = null
         window = null
