@@ -33,6 +33,14 @@ import "package:flutter/services.dart";
 import "package:go_router/go_router.dart";
 import "package:permission_handler/permission_handler.dart";
 
+extension on SpeechModel {
+  String displayLabel(AppLocalizations l) => switch (this) {
+    SpeechModel.shenava => l.conversationModelShenava,
+    SpeechModel.tiny => l.conversationModelTiny,
+    SpeechModel.small => l.conversationModelSmall,
+  };
+}
+
 class ConversationPage extends StatefulWidget {
   const ConversationPage({super.key});
   @override
@@ -92,7 +100,7 @@ class _ConversationPageState extends State<ConversationPage>
       final accepted = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(size.label),
+          title: Text(size.displayLabel(l)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -169,8 +177,8 @@ class _ConversationPageState extends State<ConversationPage>
         ? null
         : Text(
             [
-              if (persian) SpeechModel.shenava.label,
-              if (whisper != null) "Whisper ${whisper!.label}",
+              if (persian) SpeechModel.shenava.displayLabel(l),
+              if (whisper != null) whisper!.displayLabel(l),
             ].join(" · "),
           ),
     children: [
@@ -178,7 +186,7 @@ class _ConversationPageState extends State<ConversationPage>
       for (final size in SpeechModel.values)
         if (hasSpeechModel(modelDir(size), size))
           ListTile(
-            title: Text(size.label),
+            title: Text(size.displayLabel(l)),
             subtitle: size == SpeechModel.shenava
                 ? Text(l.conversationShenava)
                 : null,
@@ -195,7 +203,7 @@ class _ConversationPageState extends State<ConversationPage>
         else
           TextButton.icon(
             icon: const Icon(Icons.download),
-            label: Text("${l.conversationInstall} · ${size.label}"),
+            label: Text("${l.conversationInstall} · ${size.displayLabel(l)}"),
             onPressed: busy ? null : () => manage(size),
           ),
       if (whisper != null)

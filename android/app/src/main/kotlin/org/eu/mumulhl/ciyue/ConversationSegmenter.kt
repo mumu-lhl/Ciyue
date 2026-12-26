@@ -1,5 +1,30 @@
 package org.eu.mumulhl.ciyue
 
+import java.util.concurrent.atomic.AtomicInteger
+
+// The capture thread reserves slots. Flutter replies release them on the main thread.
+internal class CaptionBacklog(private val skipped: () -> Unit) {
+    private val pending = AtomicInteger()
+    private var overloaded = false
+
+    fun reserve(): Boolean {
+        if (pending.get() >= 3) {
+            if (!overloaded) skipped()
+            overloaded = true
+            return false
+        }
+        pending.incrementAndGet()
+        overloaded = false
+        return true
+    }
+
+    fun complete() {
+        pending.decrementAndGet()
+    }
+
+    fun isEmpty() = pending.get() == 0
+}
+
 // 16 kHz mono, 20 ms frames. Keep 200 ms before the onset so quiet
 // consonants preceding the first voiced frame are not lost.
 internal class ConversationSegmenter {

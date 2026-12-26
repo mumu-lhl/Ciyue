@@ -24,6 +24,25 @@ class ConversationSegmenterTest {
         assertEquals(1600, segmenter.finish()!!.size)
     }
 
+    @Test fun slowTranslationsBoundFinalsAndSignalEachOverloadOnce() {
+        var skipped = 0
+        val backlog = CaptionBacklog { skipped++ }
+        repeat(3) { assertTrue(backlog.reserve()) }
+        repeat(100) { assertFalse(backlog.reserve()) }
+        assertEquals(1, skipped)
+        backlog.complete()
+        assertTrue(backlog.reserve())
+        assertFalse(backlog.reserve())
+        assertEquals(2, skipped)
+        repeat(3) { backlog.complete() }
+        assertTrue(backlog.isEmpty())
+        repeat(100) {
+            assertTrue(backlog.reserve())
+            backlog.complete()
+        }
+        assertEquals(2, skipped)
+    }
+
     @Test fun silenceWarningClearsWhenAudioResumes() {
         val silence = ConversationSilence()
         repeat(299) { assertFalse(silence.push(quiet)) }

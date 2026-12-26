@@ -110,8 +110,11 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
     @SuppressLint("MissingPermission")
     private fun capture(id: Int, streamPath: String?, media: MediaProjection? = null) {
         thread(name = "Ciyue lecture audio") {
-            val inFlight = AtomicInteger()
-            var dropped = false
+            val backlog = CaptionBacklog {
+                activity.runOnUiThread {
+                    if (session == id) channel.invokeMethod("skipped", id)
+                }
+            }
             try {
                 if (session != id) return@thread
                 val mono = AudioFormat.CHANNEL_IN_MONO
@@ -162,44 +165,41 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                                 if (session == id) channel.invokeMethod(event, id)
                             }
                         }
-                        if (stream != null) {
-                            val update = stream.accept(frame, elapsed) ?: continue
-                            activity.runOnUiThread {
-                                if (session == id) channel.invokeMethod("chunk", mapOf(
-                                    "id" to id, "transcript" to update.text, "preview" to update.interim,
-                                    "originMs" to origin, "startMs" to update.start, "endMs" to update.end
-                                ))
-                            }
-                            continue
-                        }
-                        val complete = requireNotNull(frames).push(frame)
-                        val preview = complete == null
-                        val samples = complete ?: if (previewBusy.get() == 0 && android.os.SystemClock.elapsedRealtime() >= resumePreviews.get() &&
-                            inFlight.get() == 0) frames.preview() ?: continue else continue
+                        val update = stream?.accept(frame, elapsed)
+                        if (stream != null && update == null) continue
+                        val complete = frames?.push(frame)
+                        val preview = update?.interim ?: (complete == null)
+                        if (preview) {
+                            if (previewBusy.get() != 0) continue
+                            if (update == null && (!backlog.isEmpty() ||
+                                android.os.SystemClock.elapsedRealtime() < resumePreviews.get())) continue
+                        } else if (!backlog.reserve()) continue
+
+                        val samples = if (update == null) {
+                            complete ?: frames?.preview() ?: continue
+                        } else null
                         val end = elapsed
-                        val start = end - samples.size / 16
-                        if (inFlight.get() >= 3) {
-                            if (!dropped) activity.runOnUiThread {
-                                if (session == id) channel.invokeMethod("skipped", id)
-                            }
-                            dropped = true
-                            continue
+                        val chunk = mutableMapOf<String, Any>(
+                            "id" to id, "preview" to preview, "originMs" to origin, "endMs" to end
+                        )
+                        if (update != null) {
+                            chunk["startMs"] = update.start
+                            chunk["transcript"] = update.text
+                        } else if (samples != null) {
+                            chunk["startMs"] = end - samples.size / 16
+                            chunk["pcm"] = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+                                .apply { asShortBuffer().put(samples) }.array()
                         }
-                        if (!preview) dropped = false
-                        val bytes = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
-                        bytes.asShortBuffer().put(samples)
-                        val counter = if (preview) previewBusy else inFlight
-                        counter.incrementAndGet()
+                        if (preview) previewBusy.incrementAndGet()
                         val sent = android.os.SystemClock.elapsedRealtime()
                         activity.runOnUiThread {
-                            if (session == id) channel.invokeMethod("chunk", mapOf("id" to id, "pcm" to bytes.array(), "preview" to preview,
-                                "originMs" to origin, "startMs" to start, "endMs" to end),
+                            if (session == id) channel.invokeMethod("chunk", chunk,
                                 object : MethodChannel.Result {
                                     override fun success(result: Any?) {
                                         if (preview && android.os.SystemClock.elapsedRealtime() - sent >= 800) {
                                             resumePreviews.set(android.os.SystemClock.elapsedRealtime() + 15000L)
                                         }
-                                        counter.decrementAndGet()
+                                        if (preview) previewBusy.decrementAndGet() else backlog.complete()
                                     }
                                     override fun error(code: String, message: String?, details: Any?) = notImplemented()
                                     override fun notImplemented() {

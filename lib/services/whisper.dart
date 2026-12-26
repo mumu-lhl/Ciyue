@@ -8,21 +8,12 @@ import "package:crypto/crypto.dart";
 import "package:sherpa_onnx/sherpa_onnx.dart" as sherpa;
 
 enum SpeechModel {
-  shenava(
-    "Shenava Koochik · 95 MiB",
-    "45847bbd09aa895770e94a1eedb0866e357b60679155ffd05dc21e480d5c4d3b",
-  ),
-  tiny(
-    "Tiny · 111 MiB",
-    "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
-  ),
-  small(
-    "Small · 610 MiB",
-    "486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6",
-  );
+  shenava("45847bbd09aa895770e94a1eedb0866e357b60679155ffd05dc21e480d5c4d3b"),
+  tiny("c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1"),
+  small("486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6");
 
-  const SpeechModel(this.label, this.digest);
-  final String label, digest;
+  const SpeechModel(this.digest);
+  final String digest;
   String get model => this == shenava
       ? "sherpa-onnx-nemo-ctc-fa-shenava-koochik-v1.0-non-streaming-int8-2026-06-26"
       : "sherpa-onnx-whisper-$name";
