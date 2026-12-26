@@ -13,7 +13,6 @@ import androidx.core.view.WindowCompat
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.MethodChannel
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrPermissions
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrService
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrSettings
@@ -35,6 +34,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private lateinit var configurator: EngineConfigurator
+    private var conversation: ConversationAudio? = null
+    private var conversationExport: ConversationExport? = null
 
     private fun enableEdgeToEdge() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -130,6 +131,14 @@ class MainActivity : FlutterActivity() {
         requestCode: Int, resultCode: Int, data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ConversationLecture.REQUEST) {
+            conversation?.lecture?.complete(resultCode, data)
+            return
+        }
+        if (requestCode == ConversationExport.REQUEST) {
+            conversationExport?.complete(resultCode, data)
+            return
+        }
 
         // Handled separately from the copy flows below: cancellation must
         // also complete the pending MethodChannel result (with null), so
@@ -248,6 +257,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        conversation?.dispose()
+        conversationExport?.dispose()
         if (::configurator.isInitialized) {
             configurator.dispose()
         }
@@ -258,6 +269,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         ensureConfigurator()
         configurator.configure(flutterEngine)
+        conversation?.dispose()
+        conversationExport?.dispose()
+        conversation = ConversationAudio(this, flutterEngine.dartExecutor.binaryMessenger)
+        conversationExport = ConversationExport(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

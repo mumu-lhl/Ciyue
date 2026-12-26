@@ -1,0 +1,199 @@
+package org.eu.mumulhl.ciyue
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
+import java.util.Locale
+
+class ConversationAudio(private val activity: Activity, messenger: BinaryMessenger) {
+    private val channel = MethodChannel(messenger, "ciyue/conversation")
+    private val peer = ConversationPeer(activity, channel)
+    internal val lecture = ConversationLecture(activity, messenger)
+    private var capture: ConversationCapture? = null
+    private var recognizer: SpeechRecognizer? = null
+    private var speech: TextToSpeech? = null
+    private var pending: MethodChannel.Result? = null
+
+    init {
+        channel.setMethodCallHandler { call, result ->
+            if (call.method.startsWith("peer")) {
+                peer.handle(call, result)
+            } else if (call.method == "capture") {
+                if (pending != null) return@setMethodCallHandler result.error("busy", null, null)
+                pending = result
+                val task = ConversationCapture()
+                capture = task
+                kotlin.concurrent.thread {
+                    val pcm = runCatching { task.read() }.getOrNull()
+                    activity.runOnUiThread {
+                        if (pending === result) {
+                            pending = null
+                            capture = null
+                            if (pcm == null) result.error("capture", null, null)
+                            else {
+                                val bytes = java.nio.ByteBuffer.allocate(pcm.size * 2)
+                                    .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                                bytes.asShortBuffer().put(pcm)
+                                result.success(bytes.array())
+                            }
+                        }
+                    }
+                }
+            } else if (call.method == "capability") {
+                val sdk = Build.VERSION.SDK_INT
+                val available = sdk >= 31 && runCatching {
+                    SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)
+                }.getOrDefault(false)
+                result.success(mapOf("sdk" to sdk, "recognition" to available))
+            } else if (call.method == "stop") {
+                cancel()
+                result.success(null)
+            } else if (pending != null) {
+                result.error("busy", null, null)
+            } else {
+                val language = call.argument<String>("language").orEmpty()
+                val local = call.argument<Boolean>("local") != false
+                pending = result
+                try {
+                    when (call.method) {
+                        "listen", "support", "download" -> listen(language, local, result, call.method)
+                        "speak" -> speak(language, local, call.argument<String>("text").orEmpty(), result, call.argument<Boolean>("slow") == true)
+                        else -> finish(result, null)
+                    }
+                } catch (_: RuntimeException) {
+                    finish(result, null)
+                }
+            }
+        }
+    }
+
+    private fun finish(result: MethodChannel.Result, value: String?) {
+        if (pending !== result) return
+        pending = null
+        recognizer?.destroy()
+        recognizer = null
+        speech?.stop()
+        speech?.shutdown()
+        speech = null
+        if (value.isNullOrBlank()) result.error("unavailable", null, null)
+        else result.success(value)
+    }
+
+    private fun listen(language: String, local: Boolean, result: MethodChannel.Result, action: String) {
+        // EXTRA_PREFER_OFFLINE alone can be ignored by the default recognizer.
+        val engine = if (local) {
+            if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)) {
+                return finish(result, null)
+            }
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(activity)
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(activity)
+        }
+        recognizer = engine
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, local)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        }
+        if (action != "listen") {
+            if (Build.VERSION.SDK_INT < 33) return finish(result, "unknown")
+            if (action == "download") engine.triggerModelDownload(intent)
+            engine.checkRecognitionSupport(intent, activity.mainExecutor, object : RecognitionSupportCallback {
+                override fun onError(error: Int) = finish(result, "unknown")
+                override fun onSupportResult(support: RecognitionSupport) {
+                    fun matches(tag: String) = tag.equals(language, true) ||
+                        tag.equals(language.substringBefore("-"), true)
+                    val state = when {
+                        support.installedOnDeviceLanguages.any(::matches) -> "installed"
+                        support.pendingOnDeviceLanguages.any(::matches) -> "pending"
+                        support.supportedOnDeviceLanguages.any(::matches) -> "available"
+                        else -> "unknown"
+                    }
+                    finish(result, state)
+                }
+            })
+            return
+        }
+        engine.setRecognitionListener(object : RecognitionListener {
+            override fun onResults(results: Bundle?) {
+                finish(result, results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+            }
+            override fun onError(error: Int) = finish(result, null)
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onPartialResults(partialResults: Bundle?) {
+                if (pending !== result) return
+                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()?.let { channel.invokeMethod("partial", it) }
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        engine.startListening(intent)
+    }
+
+    private fun speak(language: String, local: Boolean, text: String, result: MethodChannel.Result, slow: Boolean) {
+        speech = TextToSpeech(activity.applicationContext) { status ->
+            activity.window.decorView.post {
+                if (pending !== result) return@post
+                val engine = speech ?: return@post
+                try {
+                    val locale = Locale.forLanguageTag(language)
+                    if (status != TextToSpeech.SUCCESS || engine.setLanguage(locale) < 0) {
+                        return@post finish(result, null)
+                    }
+                    if (local) {
+                        val voice = engine.voices?.filter {
+                            it.locale.language == locale.language && !it.isNetworkConnectionRequired &&
+                                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+                        }?.maxByOrNull { it.quality }
+                        if (voice == null || engine.setVoice(voice) != TextToSpeech.SUCCESS) {
+                            return@post finish(result, null)
+                        }
+                    }
+                    if (slow) engine.setSpeechRate(0.65f)
+                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(id: String?) {}
+                        override fun onDone(id: String?) = complete("done")
+                        @Deprecated("Android callback")
+                        override fun onError(id: String?) = complete(null)
+                        private fun complete(value: String?) {
+                            activity.runOnUiThread { finish(result, value) }
+                        }
+                    })
+                    if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "turn") == TextToSpeech.ERROR) {
+                        finish(result, null)
+                    }
+                } catch (_: RuntimeException) {
+                    finish(result, null)
+                }
+            }
+        }
+    }
+
+    private fun cancel() {
+        capture?.cancelled = true
+        capture = null
+        pending?.let { finish(it, null) }
+    }
+
+    fun dispose() {
+        lecture.dispose()
+        peer.close()
+        channel.setMethodCallHandler(null)
+        cancel()
+    }
+}

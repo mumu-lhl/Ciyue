@@ -43,10 +43,12 @@ android {
     }
 
     buildFeatures {
+        aidl = true
         resValues = true
     }
 
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "org.eu.mumulhl.ciyue"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
@@ -133,12 +135,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // Free, offline OCR: PaddleOCR's PP-OCR models (Apache-2.0) executed by
-    // ONNX Runtime (MIT). Minimum 1.18.0: det.onnx is IR 10, which earlier
-    // ORT releases reject. Keep pinned; bumping to 1.24+ adds ~22MB of unused
-    // GenAI/WebGPU code for our CPU-only OCR models.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.18.0")
+    // ONNX Runtime (MIT), matched to sherpa_onnx 1.12.40 in android/build.gradle.kts.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
+    implementation("com.alphacephei:vosk-android:0.3.75")
 
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("junit:junit:4.13.2")
 }
 
 val abiCodes = mapOf(
