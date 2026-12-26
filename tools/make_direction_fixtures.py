@@ -11,8 +11,15 @@ applied plaintext, and yellow marks generated isolation in the mixed line.
 These signals are independent. In forced LTR on WebView 66, the English
 paragraph shows "native CSS" while the mixed line still highlights the
 English segment. Check that both glosses read "An omnibus. [Colloq.]"
-with the closing bracket on the right. Record the
-provider with adb shell dumpsys webviewupdate. If software CPU emulation
+with the closing bracket on the right.
+
+Regardless of highlighting, inspect the mixed line in each mode. Verify
+that اتوبوس reads right to left and "Bus [Colloq.]" reads left to right
+as one unit, with the period inside the brackets. In forced LTR the
+Persian word should be to the left of the English segment. In forced RTL
+it should be to the right.
+
+Record the provider with adb shell dumpsys webviewupdate. If CPU emulation
 crashes during V8 startup, repeat on a hardware-accelerated AVD before
 attributing the crash to the entry script.
 """
