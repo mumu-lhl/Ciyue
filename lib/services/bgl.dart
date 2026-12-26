@@ -70,29 +70,31 @@ Encoding _charset(int code) => switch (code) {
 /// page of the glossary language. Returns null for languages without one of
 /// their own, such as English.
 int? _languageCharset(int? language) => switch (language) {
-  // Polish, Hungarian, Czech, Croatian, Serbian, Slovak, Slovenian.
+  // Other Eastern European (0x14), Polish, Hungarian, Czech, Croatian,
+  // Serbian, Slovak, Slovenian.
   0x14 || 0x1d || 0x1e || 0x1f || 0x23 || 0x24 || 0x25 || 0x28 => 0x43,
-  // Russian, Bulgarian, Ukrainian, Belarusian, Macedonian.
+  // Russian (0x07), other Russian languages (0x16), Bulgarian, Ukrainian,
+  // Belarusian, Macedonian.
   0x07 || 0x16 || 0x2a || 0x31 || 0x32 || 0x35 => 0x44,
-  // Japanese.
+  // Japanese (0x08), other Japanese languages (0x17).
   0x08 || 0x17 => 0x45,
   // Traditional Chinese.
   0x09 || 0x13 => 0x46,
   // Simplified Chinese.
   0x0a || 0x12 => 0x47,
-  // Lithuanian, Latvian.
+  // Other Baltic languages (0x18), Lithuanian (0x20), Latvian (0x21).
   0x18 || 0x20 || 0x21 => 0x48,
-  // Greek.
+  // Greek (0x0b), other Greek languages (0x19).
   0x0b || 0x19 => 0x49,
-  // Korean.
+  // Korean (0x0c), other Korean dialects (0x1a).
   0x0c || 0x1a => 0x4a,
-  // Turkish, Esperanto.
+  // Turkish (0x0d), other Turkish dialects (0x1b), Esperanto (0x39).
   0x0d || 0x1b || 0x39 => 0x4b,
   // Hebrew.
   0x0e => 0x4c,
   // Arabic, Urdu, Persian.
   0x0f || 0x27 || 0x33 => 0x4d,
-  // Thai.
+  // Thai (0x10), other Thai dialects (0x1c).
   0x10 || 0x1c => 0x4e,
   _ => null,
 };
@@ -294,8 +296,14 @@ void _write(RandomAccessFile file, int end, String base, String title) {
     } else if (b.left >= 2) {
       switch (b.number(2)) {
         case 0x07:
+          if (b.left < 1 || b.left > 8) {
+            throw const FormatException("Invalid source language");
+          }
           sourceLanguage = b.number(b.left);
         case 0x08:
+          if (b.left < 1 || b.left > 8) {
+            throw const FormatException("Invalid target language");
+          }
           targetLanguage = b.number(b.left);
         case 0x0c:
           if (b.left < 1 || b.left > 8) {
