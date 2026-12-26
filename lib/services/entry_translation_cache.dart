@@ -1,10 +1,8 @@
-import "dart:collection";
-
 import "package:ciyue/services/offline_translator.dart";
 
 /// Memoize repeated snippets across entries without writing lookup history.
 class EntryTranslationCache {
-  final _items = LinkedHashMap<(String, String), String>();
+  final _items = <(String, String), String>{};
   int _units = 0;
 
   Future<String> translate(

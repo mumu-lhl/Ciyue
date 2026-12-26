@@ -1,3 +1,5 @@
+import "package:ciyue/services/bergamot/local_engine.dart";
+import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/services/entry_translation_cache.dart";
 import "package:ciyue/services/offline_translator.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -38,6 +40,8 @@ class NativeEntryTranslation extends StatefulWidget {
 }
 
 class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
+  bool external = false;
+  String sourceLanguage = "auto";
   String? target;
   bool busy = false, failed = false;
   String output = "";
@@ -50,7 +54,19 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
     return ExpansionTile(
       title: Text(l.translateEntry),
       children: [
-        const OfflineSetup(),
+        AbsorbPointer(
+          absorbing: busy,
+          child: PackPanel(
+            external: external,
+            onChanged: (v) => setState(() => external = v),
+          ),
+        ),
+        if (!external && !busy)
+          OfflineLanguage(
+            sourceLanguage,
+            (v) => setState(() => sourceLanguage = v),
+            source: true,
+          ),
         if (busy)
           const LinearProgressIndicator()
         else
@@ -71,10 +87,16 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
                     failed = false;
                   });
                   try {
-                    final result = await entryTranslations.translate(
-                      widget.text,
-                      language,
-                    );
+                    final result = !external
+                        ? (await translateLocally(
+                            [widget.text],
+                            sourceLanguage,
+                            language,
+                          )).single
+                        : await entryTranslations.translate(
+                            widget.text,
+                            language,
+                          );
                     if (mounted) setState(() => output = result);
                   } catch (_) {
                     if (mounted) setState(() => failed = true);

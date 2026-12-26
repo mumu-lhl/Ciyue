@@ -86,6 +86,21 @@ class EngineConfigurator(context: Context) {
     var callback: Callback? = null
 
     fun configure(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ciyue/local-language")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "identify") {
+                    result.notImplemented()
+                } else {
+                    val client = com.google.mlkit.nl.languageid.LanguageIdentification.getClient()
+                    client.identifyLanguage((call.arguments as? String).orEmpty().take(1000))
+                        .addOnCompleteListener { task ->
+                            client.close()
+                            if (task.isSuccessful) result.success(task.result)
+                            else result.error("language", "Language identification failed", null)
+                        }
+                }
+            }
+
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.eu.mumulhl.ciyue").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {

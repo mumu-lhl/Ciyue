@@ -1,3 +1,6 @@
+import "package:ciyue/services/bergamot/local_engine.dart";
+import "package:ciyue/services/bergamot/pack_panel.dart";
+
 import "dart:convert";
 
 import "package:ciyue/services/entry_translation_cache.dart";
@@ -61,6 +64,8 @@ class EntryTranslation extends StatefulWidget {
 }
 
 class _EntryTranslationState extends State<EntryTranslation> {
+  bool external = false;
+  String sourceLanguage = "auto";
   String? chosenLanguage;
   String get language =>
       chosenLanguage ??
@@ -89,7 +94,18 @@ class _EntryTranslationState extends State<EntryTranslation> {
           remaining -= text.length;
           if (!mounted) return;
           if (remaining < 0) throw StateError("Entry too long");
-          values.add(await entryTranslations.translate(text, target));
+          if (external) {
+            values.add(await entryTranslations.translate(text, target));
+          }
+        }
+        if (!external) {
+          values.addAll(
+            await translateLocally(
+              texts.cast<String>(),
+              sourceLanguage,
+              target,
+            ),
+          );
         }
         if (!mounted) return;
         final ok = await web.evaluateJavascript(
@@ -118,7 +134,19 @@ class _EntryTranslationState extends State<EntryTranslation> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const OfflineSetup(),
+            AbsorbPointer(
+              absorbing: busy,
+              child: PackPanel(
+                external: external,
+                onChanged: (v) => setState(() => external = v),
+              ),
+            ),
+            if (!external && !busy)
+              OfflineLanguage(
+                sourceLanguage,
+                (v) => setState(() => sourceLanguage = v),
+                source: true,
+              ),
             if (busy)
               const LinearProgressIndicator()
             else ...[
