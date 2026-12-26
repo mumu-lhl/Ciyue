@@ -637,5 +637,9 @@
   "vocabularyExtractCount": "Vokabular per uttrekk",
   "vocabularyPromptHelper": "Ledetekst for å trekke ut vokabular fra chat. Variabler: $count, $difficulty, $text",
   "vocabularyPromptTitle": "Ledetekst for vokabularuttrekk",
-  "wordQuiz": "Ordquiz"
+  "wordQuiz": "Ordquiz",
+  "entryDirectionMenu": "Tekstretning",
+  "entryDirectionAuto": "Automatisk",
+  "entryDirectionRtl": "Fra høyre mot venstre",
+  "entryDirectionLtr": "Fra venstre mot høyre"
 }

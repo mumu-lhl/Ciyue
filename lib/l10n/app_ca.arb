@@ -637,5 +637,9 @@
   "vocabularyExtractCount": "Vocabulari per extracció",
   "vocabularyPromptHelper": "Indicació per extreure vocabulari del xat. Variables: $count, $difficulty, $text",
   "vocabularyPromptTitle": "Indicació d'extracció de vocabulari",
-  "wordQuiz": "Qüestionari de mots"
+  "wordQuiz": "Qüestionari de mots",
+  "entryDirectionMenu": "Direcció del text",
+  "entryDirectionAuto": "Automàtica",
+  "entryDirectionRtl": "De dreta a esquerra",
+  "entryDirectionLtr": "D’esquerra a dreta"
 }
