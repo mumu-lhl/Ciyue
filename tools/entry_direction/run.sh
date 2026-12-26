@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run from the repository root on a fresh GitHub-hosted Linux runner.
 set -euo pipefail
+python tools/entry_direction/test_check.py
 mkdir -p results
 export ANDROID_AVD_HOME="$RUNNER_TEMP/direction-avd"
 mkdir -p "$ANDROID_AVD_HOME/x.avd"
@@ -39,7 +40,7 @@ if [[ $major != 66 ]]; then
 fi
 timeout 180 adb wait-for-device
 adb root
-adb wait-for-device
+timeout 180 adb wait-for-device
 timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
 adb shell 'wm dismiss-keyguard; settings put system screen_off_timeout 1800000'
 if [[ $major != 66 ]]; then

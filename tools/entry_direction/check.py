@@ -73,26 +73,49 @@ ROWS = {"HTML": (2, 34), "CSS": (34, 61), "mixed": (63, 93),
         "bdo": (101, 137), "code": (142, 175), "native": (258, 296)}
 
 
+def period_box(family, mode, row):
+    # The 2x2 period in [Colloq.] is smaller than the row noise allowance.
+    # Coordinates are relative to the same fixed reference crop as ROWS.
+    if row == "HTML":
+        x = 196 if mode == "ltr" or (mode == "auto" and family == "66") else 296
+        y = 25
+    elif row == "mixed":
+        x = 177 if mode == "ltr" else 236
+        y = 82 if family == "66" else 83
+    elif row == "native":
+        x = 288 if mode == "rtl" else 184
+        y = 283 if family == "66" else 284
+    else:
+        return None
+    return (x, y - ROWS[row][0], x + 2, y - ROWS[row][0] + 2)
+
+
 def compare(screen, version, mode):
     # The three newer providers share the same expected layout.
     family = "66" if version.startswith("66.") else "83"
     reference = Path(__file__).with_name(f"{family}-{mode}.png")
-    actual = screen.crop((0, 182, 318, 478))
     with Image.open(reference) as expected:
         errors = []
         for name, (top, bottom) in ROWS.items():
             box = (0, top, 318, bottom)
             target = expected.crop(box)
             # Allow small raster offsets, but retain absolute alignment.
+            period = period_box(family, mode, name)
             best = float("inf")
             for dx in range(-2, 3):
                 for dy in range(-3, 4):
-                    sample = actual.crop((dx, top + dy, 318 + dx, bottom + dy))
+                    sample = screen.crop((dx, 182 + top + dy, 318 + dx, 182 + bottom + dy))
                     diff = ImageChops.difference(target, sample).convert("L")
                     # Ignore the two outer columns affected by horizontal offsets.
                     count = sum(diff.crop((2, 0, 316, bottom - top)).histogram()[75:])
+                    if count <= 15 and period:
+                        # Check at the same offset that aligns the rest of the line.
+                        if sample.crop(period).convert("L").getextrema()[0] >= 170:
+                            continue
                     best = min(best, count)
-            if best > 15:
+            if best == float("inf"):
+                errors.append(f"{name}: missing period inside [Colloq.]")
+            elif best > 15:
                 errors.append(f"{name}: {best} differing pixels")
         return errors
 
