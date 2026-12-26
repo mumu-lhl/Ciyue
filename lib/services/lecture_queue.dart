@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:ciyue/services/conversation.dart";
 
 /// Native capture holds a slot until the corresponding future completes.
@@ -5,6 +7,33 @@ class LectureQueue {
   LectureQueue(this.from);
   final String from;
   bool _closed = false;
+  int _revision = 0;
+  bool _previewBusy = false;
+
+  Future<void> _preview(
+    int revision,
+    String text,
+    TranslateTurn translate,
+    void Function(String) display,
+  ) async {
+    if (_previewBusy || text.isEmpty || revision != _revision || _closed)
+      return;
+    _previewBusy = true;
+    try {
+      final result = (await translate(
+        text,
+        from,
+        from == "fa" ? "en" : "fa",
+      )).trim();
+      if (!_closed && revision == _revision && result.isNotEmpty)
+        display(result);
+    } catch (_) {
+      // A speculative request must never stop final captions.
+    } finally {
+      _previewBusy = false;
+    }
+  }
+
   Future<void> _recognition = Future.value();
   Future<void> _tail = Future.value();
 
@@ -14,9 +43,11 @@ class LectureQueue {
     required Future<String> Function() recognize,
     required TranslateTurn translate,
     bool interim = false,
+    void Function(String)? displayPreview,
     required void Function(ConversationLine) publish,
     required void Function() failed,
   }) {
+    final revision = ++_revision;
     String original = "";
     void fail() {
       if (_closed) return;
@@ -32,7 +63,13 @@ class LectureQueue {
         fail();
       }
     });
-    if (interim) return ready;
+    if (interim) {
+      return ready.then((_) {
+        if (displayPreview != null) {
+          unawaited(_preview(revision, original, translate, displayPreview));
+        }
+      });
+    }
     return _tail = _tail.then((_) async {
       if (_closed) return;
       try {

@@ -14,7 +14,7 @@ internal class ConversationSegmenter {
 
     // Snapshots leave the audio intact for the final recognition pass.
     fun preview(): ShortArray? =
-        if (voiced >= 15 && (used == 16000 || used == 32000)) buffer.copyOf(used) else null
+        if (voiced >= 15 && used > 0 && used % 9600 == 0) buffer.copyOf(used) else null
 
     fun push(frame: ShortArray): ShortArray? {
         require(frame.size == 320)

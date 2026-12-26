@@ -124,13 +124,14 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                 try {
                     if (session != id) return@thread
                     recorder.startRecording()
+                    val origin = android.os.SystemClock.elapsedRealtime()
                     check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                     val frames = ConversationSegmenter()
                     val frame = ShortArray(320)
                     var elapsed = 0L
                     var silent = false
                     val previewBusy = AtomicInteger()
-                    val previewEnabled = java.util.concurrent.atomic.AtomicBoolean(true)
+                    val resumePreviews = java.util.concurrent.atomic.AtomicLong(0L)
                     while (session == id) {
                         var offset = 0
                         while (offset < frame.size && session == id) {
@@ -149,7 +150,7 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                             }
                         }
                         val preview = complete == null
-                        val samples = complete ?: if (previewEnabled.get() && previewBusy.get() == 0 &&
+                        val samples = complete ?: if (previewBusy.get() == 0 && android.os.SystemClock.elapsedRealtime() >= resumePreviews.get() &&
                             inFlight.get() == 0) frames.preview() ?: continue else continue
                         val end = elapsed
                         val start = end - samples.size / 16
@@ -168,11 +169,11 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                         val sent = android.os.SystemClock.elapsedRealtime()
                         activity.runOnUiThread {
                             if (session == id) channel.invokeMethod("chunk", mapOf("id" to id, "pcm" to bytes.array(), "preview" to preview,
-                                "startMs" to start, "endMs" to end),
+                                "originMs" to origin, "startMs" to start, "endMs" to end),
                                 object : MethodChannel.Result {
                                     override fun success(result: Any?) {
                                         if (preview && android.os.SystemClock.elapsedRealtime() - sent >= 800) {
-                                            previewEnabled.set(false)
+                                            resumePreviews.set(android.os.SystemClock.elapsedRealtime() + 15000L)
                                         }
                                         counter.decrementAndGet()
                                     }

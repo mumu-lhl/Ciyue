@@ -211,6 +211,9 @@ class _ConversationPageState extends State<ConversationPage>
   bool noAudio = false;
   String draftCaption = "";
   int draftEnd = 0;
+  int? captureOrigin;
+  bool onlineDrafts = false;
+  String draftTranslation = "";
   bool floating = false, skipped = false, playback = false;
   final subtitles = LectureSubtitles();
   int? subtitleSession;
@@ -231,7 +234,7 @@ class _ConversationPageState extends State<ConversationPage>
 
   final captions = <ConversationLine>[];
 
-  Future<void> beginLecture(String from) async {
+  Future<void> beginLecture(String from, {int? continueFrom}) async {
     if (busy) return;
     final id = ++generation;
     final l = AppLocalizations.of(context)!;
@@ -267,8 +270,14 @@ class _ConversationPageState extends State<ConversationPage>
         noAudio = false;
         draftCaption = "";
         draftEnd = 0;
+        draftTranslation = "";
+        if (continueFrom == null) {
+          captureOrigin = null;
+        } else if (subtitleSession == continueFrom) {
+          subtitleSession = id;
+        }
         lecture = LectureQueue(from);
-        captions.clear();
+        if (continueFrom == null) captions.clear();
         skipped = false;
       });
       await lectureChannel.invokeMethod<void>("start", {
@@ -316,7 +325,11 @@ class _ConversationPageState extends State<ConversationPage>
     if (args["id"] != id) return;
     final bytes = args["pcm"] as Uint8List;
     final worker = decoder!;
-    final end = args["endMs"] as int;
+    final origin = args["originMs"] as int;
+    captureOrigin ??= origin;
+    final offset = origin - captureOrigin!;
+    final end = offset + (args["endMs"] as int);
+    final interim = args["preview"] == true;
     await queue.enqueue(
       recognize: () async {
         final text = await worker.decode(
@@ -326,23 +339,39 @@ class _ConversationPageState extends State<ConversationPage>
           setState(() {
             draftEnd = end;
             draftCaption = text;
+            if (text.isEmpty) draftTranslation = "";
           });
         }
         return text;
       },
-      interim: args["preview"] == true,
-      translate: local ? session.offline : session.online,
+      interim: interim,
+      displayPreview: local || onlineDrafts
+          ? (text) {
+              if (!mounted || generation != id || noAudio) return;
+              setState(() => draftTranslation = text);
+              if (floating) unawaited(displayCaption(id, "$text…"));
+            }
+          : null,
+      translate: interim
+          ? (text, from, to) =>
+                translateTurn(text, from, to, offline: local, preview: true)
+          : local
+          ? session.offline
+          : session.online,
       publish: (line) {
         setState(() {
-          if (draftEnd <= end) draftCaption = "";
+          if (draftEnd <= end) {
+            draftCaption = "";
+            draftTranslation = "";
+          }
           if (captions.length == 4) captions.removeAt(0);
           if (subtitleSession != id) {
             subtitles.clear();
             subtitleSession = id;
           }
           subtitles.add(
-            args["startMs"] as int,
-            args["endMs"] as int,
+            offset + (args["startMs"] as int),
+            end,
             line.translation,
           );
           captions.add(line);
@@ -383,13 +412,19 @@ class _ConversationPageState extends State<ConversationPage>
             label: Text(l.conversationLectureStop),
           ),
           Text(noAudio ? l.lectureSilent : l.conversationListening),
-          if (noAudio)
+          if (playback)
             OutlinedButton.icon(
               icon: const Icon(Icons.mic),
               label: Text(l.lectureUseMic),
               onPressed: () {
+                final previous = generation;
+                final retained = captions.toList();
                 stop();
-                setState(() => playback = false);
+                setState(() {
+                  playback = false;
+                  captions.addAll(retained);
+                });
+                unawaited(beginLecture(queue.from, continueFrom: previous));
               },
             ),
           if (draftCaption.isNotEmpty && !noAudio)
@@ -398,6 +433,14 @@ class _ConversationPageState extends State<ConversationPage>
               textDirection: queue.from == "fa"
                   ? TextDirection.rtl
                   : TextDirection.ltr,
+            ),
+          if (draftTranslation.isNotEmpty && !noAudio)
+            Text(
+              "$draftTranslation…",
+              textDirection: queue.from == "fa"
+                  ? TextDirection.ltr
+                  : TextDirection.rtl,
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
           if (skipped) Text(l.conversationLectureSkipped),
           for (final line in captions.reversed)
@@ -444,6 +487,13 @@ class _ConversationPageState extends State<ConversationPage>
             ],
           ),
         ],
+        if (!local)
+          SwitchListTile(
+            title: Text(l.lectureDrafts),
+            subtitle: Text(l.lectureDraftsHelp),
+            value: onlineDrafts,
+            onChanged: busy ? null : (v) => setState(() => onlineDrafts = v),
+          ),
         SwitchListTile(
           title: Text(l.lecturePlayback),
           subtitle: Text(
@@ -524,12 +574,13 @@ class _ConversationPageState extends State<ConversationPage>
     String from,
     String to, {
     required bool offline,
+    bool preview = false,
     bool reverse = false,
   }) {
     final id = generation;
     final book = books[from];
     final selected = offline ? null : provider;
-    sentToAI = false;
+    if (!preview) sentToAI = false;
     return translation.translate(
       text: text,
       from: from,
@@ -555,7 +606,7 @@ class _ConversationPageState extends State<ConversationPage>
                 throw StateError("AI configuration changed");
               }
               final config = settings.getAiProviderConfig(selected);
-              sentToAI = true;
+              if (!preview) sentToAI = true;
               return AI(
                 provider: selected,
                 model: config["model"] ?? "",
@@ -652,6 +703,7 @@ class _ConversationPageState extends State<ConversationPage>
             onChanged: busy || (!ready && provider == null)
                 ? null
                 : (enabled) => setState(() {
+                    onlineDrafts = false;
                     provider = enabled ? selected : null;
                     translation.setContext(false);
                     translations.clear();
@@ -1427,6 +1479,7 @@ class _ConversationPageState extends State<ConversationPage>
                       ? null
                       : (value) {
                           setState(() {
+                            onlineDrafts = false;
                             local = !value;
                             provider = null;
                             translation.setContext(false);

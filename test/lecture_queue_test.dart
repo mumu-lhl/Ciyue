@@ -30,6 +30,52 @@ void main() {
     publish: (line) => events.add(line.translation),
     failed: () => events.add("failed"),
   );
+  Future<void> draft(Future<String> result) => queue.enqueue(
+    recognize: () async => "سلام",
+    interim: true,
+    translate: (text, from, to) {
+      events.add("request $from $to");
+      return result;
+    },
+    displayPreview: events.add,
+    publish: (_) => events.add("published"),
+    failed: () => events.add("failed"),
+  );
+  test("translated drafts are provisional and do not publish", () async {
+    await draft(Future.value("hello"));
+    await Future<void>.delayed(Duration.zero);
+    expect(events, ["request fa en", "hello"]);
+  });
+  test("a slow draft never delays or overwrites final output", () async {
+    final waiting = Completer<String>();
+    await draft(waiting.future);
+    await draft(Future.value("duplicate"));
+    await send("final");
+    waiting.complete("stale");
+    await Future<void>.delayed(Duration.zero);
+    expect(events, [
+      "request fa en",
+      "listen final",
+      "fa en final",
+      "output final",
+    ]);
+  });
+  test("stopping suppresses pending translations of partial speech", () async {
+    final waiting = Completer<String>();
+    await draft(waiting.future);
+    queue.close();
+    waiting.complete("late");
+    await Future<void>.delayed(Duration.zero);
+    expect(events, ["request fa en"]);
+  });
+  test("draft failure does not stop final translation", () async {
+    final waiting = Completer<String>();
+    await draft(waiting.future);
+    waiting.completeError(StateError("provider unavailable"));
+    await send("final");
+    expect(events.last, "output final");
+    expect(events, isNot(contains("failed")));
+  });
   test("serialize captions without switching languages", () async {
     final gate = Completer<void>();
     final first = send("one", translation: gate.future);

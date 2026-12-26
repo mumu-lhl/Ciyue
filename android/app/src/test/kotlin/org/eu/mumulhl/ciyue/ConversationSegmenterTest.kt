@@ -21,7 +21,7 @@ class ConversationSegmenterTest {
         repeat(150) { index ->
             val final = segmenter.push(voice)
             val snapshot = segmenter.preview()
-            if (index == 49 || index == 99) assertEquals((index + 1) * 320, snapshot!!.size)
+            if ((index + 1) % 30 == 0 && index < 149) assertEquals((index + 1) * 320, snapshot!!.size)
             else assertNull(snapshot)
             if (index == 149) assertEquals(48000, final!!.size)
         }
