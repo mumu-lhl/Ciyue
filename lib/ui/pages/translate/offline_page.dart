@@ -9,6 +9,8 @@ Future<String> translateOffline(
   bool pivot, {
   Future<String> Function(String, String, String) run = offlineText,
 }) async {
+  from = offlineCode(from);
+  to = offlineCode(to);
   final result = StringBuffer();
   for (final part in input.split(RegExp(r"(?<=\n)"))) {
     final text = part.trim();
