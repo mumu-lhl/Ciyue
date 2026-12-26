@@ -13,6 +13,7 @@ import "package:ciyue/ui/pages/translate/conversation_peer.dart";
 
 import "package:ciyue/services/conversation.dart";
 import "package:ciyue/services/lecture_queue.dart";
+import "package:ciyue/services/lecture_access.dart";
 import "package:ciyue/services/lecture_model.dart";
 import "package:ciyue/services/lecture_subtitles.dart";
 import "package:ciyue/core/app_globals.dart"
@@ -280,8 +281,69 @@ class _ConversationPageState extends State<ConversationPage>
     }
   }
 
-  Future<void> beginLecture(String from, {int? continueFrom}) async {
-    if (busy) return;
+  Future<void> beginLecture(String from, {bool? retryPlayback}) async {
+    final existing = lecture;
+    if (retryPlayback == null
+        ? busy
+        : existing == null || !playback || draining) {
+      return;
+    }
+    final targetPlayback = retryPlayback ?? playback;
+    final previous = generation;
+    final strings = AppLocalizations.of(context)!;
+    final accepted = await confirmLectureAccess(
+      current: () =>
+          mounted &&
+          previous == generation &&
+          lecture == existing &&
+          (existing == null ? !busy : !draining) &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          ModalRoute.of(context)?.isCurrent == true,
+      prompt: () => showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            targetPlayback ? strings.lecturePlayback : strings.lectureMicAccess,
+          ),
+          content: Text(
+            [
+              if (targetPlayback)
+                strings.lecturePlaybackHelp
+              else
+                strings.lectureMicConsent,
+              if (targetPlayback) strings.lecturePolicy,
+              if (!local) strings.lectureOnlineConsent,
+              if (existing != null) strings.lectureRestart,
+            ].join("\n\n"),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(strings.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                targetPlayback
+                    ? strings.lectureRequest
+                    : strings.lectureMicAllow,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!accepted || !mounted) return;
+    final continueFrom = existing == null ? null : previous;
+    if (existing != null) {
+      final retained = captions.toList();
+      stop();
+      setState(() {
+        playback = targetPlayback;
+        captions.addAll(retained);
+      });
+    }
     final id = ++generation;
     final l = AppLocalizations.of(context)!;
     setState(() => checking = true);
@@ -293,10 +355,33 @@ class _ConversationPageState extends State<ConversationPage>
         return;
       }
       if (!mounted || id != generation) return;
-      final allowed = await Permission.microphone.request().isGranted;
+      final permission = await Permission.microphone.request();
       if (!mounted || id != generation) return;
-      if (!allowed) {
-        report(l.conversationMicError);
+      if (!permission.isGranted) {
+        if (permission.isPermanentlyDenied) {
+          final settings = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(l.lectureMicAccess),
+              content: Text(l.lectureSettingsHelp),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(l.cancel),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(l.settings),
+                ),
+              ],
+            ),
+          );
+          if (settings == true && mounted && id == generation) {
+            await openAppSettings();
+          }
+        } else {
+          report(l.lectureSettingsHelp);
+        }
         return;
       }
       if ((floating || playback) && (support?.sdk ?? 0) >= 33) {
@@ -481,21 +566,19 @@ class _ConversationPageState extends State<ConversationPage>
             const LinearProgressIndicator()
           else
             Text(noAudio ? l.lectureSilent : l.conversationListening),
-          if (playback && !draining)
+          if (playback && !draining) ...[
+            if (noAudio) Text(l.lecturePolicy),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.refresh),
+              label: Text(l.lectureRetry),
+              onPressed: () => beginLecture(queue.from, retryPlayback: true),
+            ),
             OutlinedButton.icon(
               icon: const Icon(Icons.mic),
               label: Text(l.lectureUseMic),
-              onPressed: () {
-                final previous = generation;
-                final retained = captions.toList();
-                stop();
-                setState(() {
-                  playback = false;
-                  captions.addAll(retained);
-                });
-                unawaited(beginLecture(queue.from, continueFrom: previous));
-              },
+              onPressed: () => beginLecture(queue.from, retryPlayback: false),
             ),
+          ],
           if (draftCaption.isNotEmpty && !noAudio)
             Text(
               "$draftCaption…",
@@ -942,9 +1025,8 @@ class _ConversationPageState extends State<ConversationPage>
 
   void report(String? message) {
     if (message != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
