@@ -165,15 +165,14 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                                 if (session == id) channel.invokeMethod(event, id)
                             }
                         }
-                        val update = stream?.accept(frame, elapsed)
+                        val update = stream?.accept(frame, elapsed, previewAvailable = previewBusy.get() == 0)
                         if (stream != null && update == null) continue
                         val complete = frames?.push(frame)
                         val preview = update?.interim ?: (complete == null)
-                        if (preview) {
-                            if (previewBusy.get() != 0) continue
-                            if (update == null && (!backlog.isEmpty() ||
-                                android.os.SystemClock.elapsedRealtime() < resumePreviews.get())) continue
-                        } else if (!backlog.reserve()) continue
+                        if (!preview) {
+                            if (!backlog.reserve()) continue
+                        } else if (update == null && (previewBusy.get() != 0 || !backlog.isEmpty() ||
+                            android.os.SystemClock.elapsedRealtime() < resumePreviews.get())) continue
 
                         val samples = if (update == null) {
                             complete ?: frames?.preview() ?: continue

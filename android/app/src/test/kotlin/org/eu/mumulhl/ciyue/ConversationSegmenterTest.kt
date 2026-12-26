@@ -24,6 +24,17 @@ class ConversationSegmenterTest {
         assertEquals(1600, segmenter.finish()!!.size)
     }
 
+    @Test fun busyPreviewDoesNotConsumeTheNextHypothesisOrDelayFinals() {
+        val stream = StreamHypotheses()
+        assertEquals("A", stream.accept(300, false, true) { "A" }?.text)
+        assertNull(stream.accept(600, false, false) { error("busy preview was polled") })
+        assertEquals("B", stream.accept(620, false, true) { "B" }?.text)
+        assertNull(stream.accept(920, false, true) { "B" })
+        assertEquals(StreamCaption("B", false, 0, 940), stream.accept(940, true, false) { "B" })
+        assertEquals("B", stream.accept(1240, false, true) { "B" }?.text)
+        assertEquals(StreamCaption("tail", false, 940, 1300), stream.finish(1300) { "tail" })
+    }
+
     @Test fun slowTranslationsBoundFinalsAndSignalEachOverloadOnce() {
         var skipped = 0
         val backlog = CaptionBacklog { skipped++ }

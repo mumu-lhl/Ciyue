@@ -78,3 +78,30 @@ internal class ConversationSilence {
         return count == 300
     }
 }
+
+internal data class StreamCaption(val text: String, val interim: Boolean, val start: Long, val end: Long)
+
+internal class StreamHypotheses {
+    private var previous = ""
+    private var start = 0L
+    private var lastPoll = 0L
+
+    fun accept(end: Long, final: Boolean, previewAvailable: Boolean, read: () -> String): StreamCaption? {
+        if (!final && (!previewAvailable || end - lastPoll < 300)) return null
+        lastPoll = end
+        val text = read().trim()
+        if (!final && previous == text) return null
+        val result = StreamCaption(text, !final, start, end)
+        if (final) {
+            start = end
+            previous = ""
+        } else previous = text
+        return result
+    }
+
+    fun finish(end: Long, read: () -> String): StreamCaption? {
+        if (end <= start) return null
+        val text = read().trim()
+        return if (text.isEmpty()) null else StreamCaption(text, false, start, end)
+    }
+}

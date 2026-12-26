@@ -5,8 +5,6 @@ import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.Closeable
 
-internal data class StreamCaption(val text: String, val interim: Boolean, val start: Long, val end: Long)
-
 // One decoder consumes every frame. Querying the hypothesis never resets decoder state.
 internal class ConversationStream(path: String) : Closeable {
     private val model = Model(path)
@@ -16,29 +14,18 @@ internal class ConversationStream(path: String) : Closeable {
         model.close()
         throw error
     }
-    private var previous = ""
-    private var start = 0L
-    private var lastPoll = 0L
+    private val hypotheses = StreamHypotheses()
 
-    fun accept(frame: ShortArray, end: Long): StreamCaption? {
+    fun accept(frame: ShortArray, end: Long, previewAvailable: Boolean): StreamCaption? {
         val final = decoder.acceptWaveForm(frame, frame.size)
-        if (!final && end - lastPoll < 300) return null
-        lastPoll = end
-        val text = if (final) JSONObject(decoder.result).optString("text").trim()
-            else JSONObject(decoder.partialResult).optString("partial").trim()
-        if (!final && previous == text) return null
-        val result = StreamCaption(text, !final, start, end)
-        if (final) {
-            start = end
-            previous = ""
-        } else previous = text
-        return result
+        return hypotheses.accept(end, final, previewAvailable) {
+            if (final) JSONObject(decoder.result).optString("text")
+            else JSONObject(decoder.partialResult).optString("partial")
+        }
     }
 
-    fun finish(end: Long): StreamCaption? {
-        if (end <= start) return null
-        val text = JSONObject(decoder.finalResult).optString("text").trim()
-        return if (text.isEmpty()) null else StreamCaption(text, false, start, end)
+    fun finish(end: Long): StreamCaption? = hypotheses.finish(end) {
+        JSONObject(decoder.finalResult).optString("text")
     }
 
     override fun close() {
