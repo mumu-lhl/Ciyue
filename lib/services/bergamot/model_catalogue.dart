@@ -455,8 +455,8 @@ const modelCatalogue = <String, List<PackFile>>{
       name: "vocab.ruen.spm",
       url: "https://offline-translator.davidv.dev/translation/1/models/ru-en/next26_RSpwfHrcSUC_rKTnhOEXzw/exported/vocab.ruen.spm.gz",
       digest:
-          "93bdc941b16e523695c319f74778bca9fd8b75a25ad75020cdc98aef74cdc0fc",
-      bytes: 905257,
+          "de8af5f87e231ee4016cec4bb482e6b584cb1ca34dcb624fc7b8398f25bb35df",
+      bytes: 952371,
     ),
   ],
   "en-hi": [
@@ -655,15 +655,15 @@ const modelCatalogue = <String, List<PackFile>>{
       name: "lex.50.50.enta.s2t.bin",
       url: "https://offline-translator.davidv.dev/translation/1/models/en-ta/next26-nobcbpcc_RgO3iURPQH2EjhUm533NWA/exported/lex.50.50.enta.s2t.bin.gz",
       digest:
-          "1c8a503dd72f1c59e0ee0a231bda8acfba510e38f767039c1daedf21d2e84fc4",
-      bytes: 2862696,
+          "3a40b2175a114f3ca0ee5501c12e9636ef46f282304b041001f282baf4a5bc6f",
+      bytes: 2746824,
     ),
     (
       name: "vocab.enta.spm",
       url: "https://offline-translator.davidv.dev/translation/1/models/en-ta/next26-nobcbpcc_RgO3iURPQH2EjhUm533NWA/exported/vocab.enta.spm.gz",
       digest:
-          "52a02652818903c82d4f2dd680aa89ee8993eaad40c04d3496ef119cb75fb710",
-      bytes: 1090089,
+          "c4fd3cbcec4e7c8a80b7c0656092fb482b9f266b1e8c6cb171f81af394f0f899",
+      bytes: 1097357,
     ),
   ],
   "ta-en": [
