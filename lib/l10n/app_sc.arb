@@ -1261,5 +1261,9 @@
                 "type": "String"
             }
         }
-    }
+    },
+  "entryDirectionMenu": "Diretzione de su testu",
+  "entryDirectionAuto": "Automàtica",
+  "entryDirectionRtl": "De dereta a manca",
+  "entryDirectionLtr": "De manca a dereta"
 }

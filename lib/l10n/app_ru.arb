@@ -1030,5 +1030,9 @@
   "weekdayShortThu": "Чт",
   "weekdayShortFri": "Пт",
   "weekdayShortSat": "Сб",
-  "weekdayShortSun": "Вс"
+  "weekdayShortSun": "Вс",
+  "entryDirectionMenu": "Направление текста",
+  "entryDirectionAuto": "Автоматически",
+  "entryDirectionRtl": "Справа налево",
+  "entryDirectionLtr": "Слева направо"
 }

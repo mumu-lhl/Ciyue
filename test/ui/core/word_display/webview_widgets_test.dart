@@ -107,9 +107,9 @@ void main() {
 
     // Resource normalisation + link normalisation + app theme marker + font
     // fallback + the content zoom + the key bridge + the right click word
-    // selection + the selection highlight + the inert paging script; Dark
+    // selection + entry direction + the selection highlight + the inert paging script; Dark
     // Reader stays off.
-    expect(scripts, hasLength(9));
+    expect(scripts, hasLength(10));
     expect(
       scripts.every((script) => !script.source.contains("DarkReader.enable")),
       isTrue,
