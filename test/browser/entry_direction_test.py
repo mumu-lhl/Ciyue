@@ -74,6 +74,47 @@ class EntryDirectionTest(unittest.TestCase):
                 "e => e.style.unicodeBidi"), "plaintext")
             browser.close()
 
+    def test_independent_rtl_runs(self):
+        source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            page.set_content("""
+                <section>
+                  <aside>Bus [block]</aside>
+                  <div>فارسی <code>bus[i]</code></div>
+                  <pre>get(bus)</pre>
+                  <div><span dir="rtl">Bus [dir]</span></div>
+                  <div><span style="direction:rtl">Bus (css)</span></div>
+                  <div><bdi dir="rtl">Bus [bdi]</bdi></div>
+                  <bdo dir="rtl">Keep [override]</bdo>
+                  <code id="mixed">سلام [test]</code>
+                  <button><code>skip(x)</code></button>
+                </section>
+            """)
+            before = page.locator("section").text_content()
+            page.evaluate(source.replace('${jsonEncode(mode)}', '"rtl"'))
+            runs = page.locator("aside,div code,pre,div span,bdi")
+            self.assertEqual(runs.count(), 6)
+            for node in runs.all():
+                self.assertEqual(node.evaluate("e => e.style.unicodeBidi"), "plaintext")
+                positions = node.evaluate("""e => Array.from(e.textContent, (_, i) => {
+                    const r = new Range();
+                    r.setStart(e.firstChild, i);
+                    r.setEnd(e.firstChild, i + 1);
+                    return r.getBoundingClientRect().left;
+                })""")
+                self.assertEqual(positions, sorted(positions))
+            self.assertEqual(page.locator("section").text_content(), before)
+            self.assertEqual(page.locator("section,bdo,#mixed,button code").evaluate_all(
+                "nodes => nodes.map(n => n.style.unicodeBidi)"), [""] * 4)
+            code = page.locator("div code")
+            code.evaluate("e => e.firstChild.data = 'فارسی'")
+            self.assertEqual(code.evaluate("e => e.style.unicodeBidi"), "")
+            code.evaluate("e => e.innerHTML = '<b>get</b>(x)'")
+            self.assertEqual(code.evaluate("e => e.style.unicodeBidi"), "plaintext")
+            browser.close()
+
     def test_initial_and_inserted_content(self):
         source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
         with sync_playwright() as playwright:

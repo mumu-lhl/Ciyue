@@ -5,8 +5,10 @@ String entryDirectionScript(String mode) =>
     """
 (() => {
   const mode = ${jsonEncode(mode)};
-  const blocks = 'body,article,section,div,p,h1,h2,h3,h4,h5,h6,blockquote,li,ul,ol,dt,dd,td,th,figcaption';
-  const targets = mode === 'auto' ? blocks : blocks + ',[dir],[style],bdi,bdo';
+  const blocks = 'body,article,section,aside,main,header,footer,nav,figure,address,summary,details,div,p,h1,h2,h3,h4,h5,h6,blockquote,li,ul,ol,dt,dd,td,th,figcaption';
+  const targets = mode === 'auto' ? blocks : blocks + ',[dir],[style],bdi,bdo,pre,code';
+  const runs = blocks + ',pre,code,[dir],bdi';
+  const protectedContent = 'script,style,svg,math,textarea,button,[contenteditable],bdo';
   const excluded = 'pre,code,script,style,svg,math,textarea,button,[contenteditable]';
   const generated = new WeakSet();
   // Older Android WebViews can move the closing bracket of an English
@@ -19,23 +21,33 @@ String entryDirectionScript(String mode) =>
       inline.split(',').map(tag => ':not(' + tag + ')').join('');
   const adjusted = new WeakMap();
   function updateBrackets(el) {
-    if (!el || el.dir !== 'rtl' || !el.matches(blocks) ||
-        el.closest(excluded)) return;
+    if (!el || el.closest(protectedContent)) return;
+    const code = el.matches('pre,code');
+    if (!code && el.dir !== 'rtl') return;
     const text = el.querySelector(boundary) ? '' : el.textContent.trim();
-    const english = /^[A-Za-z]/.test(text) && !/[^ -~]/.test(text);
-    if (english && ((text.endsWith(']') && text.includes('[')) ||
-                    (text.endsWith(')') && text.includes('(')))) {
-      if (!adjusted.has(el)) adjusted.set(el, el.style.unicodeBidi);
+    const english = code
+        ? /[A-Za-z]/.test(text) && Array.from(text).every(c => c <= '~')
+        : /^[A-Za-z]/.test(text) && !/[^ -~]/.test(text);
+    const pair = (text.includes('[') && text.includes(']')) ||
+                 (text.includes('(') && text.includes(')'));
+    if (english && pair) {
+      if (!adjusted.has(el)) {
+        adjusted.set(el, [el.style.unicodeBidi, el.style.textAlign]);
+      }
       el.style.unicodeBidi = 'plaintext';
-      el.style.textAlign = 'right';
+      if (el.matches(blocks + ',pre')) el.style.textAlign = 'right';
     } else if (adjusted.has(el)) {
-      el.style.unicodeBidi = adjusted.get(el);
-      el.style.textAlign = 'start';
+      [el.style.unicodeBidi, el.style.textAlign] = adjusted.get(el);
       adjusted.delete(el);
     }
   }
   function apply(el) {
-    if (el.closest(excluded)) return;
+    // Code keeps its own dir, whitespace and contents. Resolve punctuation
+    // locally instead of treating it as part of the surrounding paragraph.
+    if (el.closest(excluded)) {
+      if (mode === 'rtl' && el.matches('pre,code')) updateBrackets(el);
+      return;
+    }
     if (mode === 'auto') {
       for (let node = el; node; node = node.parentElement) {
         if (node.style.direction || (node.hasAttribute('dir') && !generated.has(node))) return;
@@ -62,7 +74,7 @@ String entryDirectionScript(String mode) =>
       if (mode === 'rtl') {
         const target = record.target;
         const parent = target.nodeType === 1 ? target : target.parentElement;
-        if (parent) updateBrackets(parent.closest(blocks));
+        if (parent) updateBrackets(parent.closest(runs));
       }
     }
   }).observe(document.body, {childList: true, subtree: true, characterData: mode === 'rtl'});
