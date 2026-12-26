@@ -8,7 +8,10 @@ between Auto, RTL and LTR, then reopen the app to check persistence.
 Compare the closing punctuation with the native entry. In Auto the HTML
 paragraph has explicit RTL alignment. The CSS label reports whether Ciyue
 applied plaintext, and yellow marks generated isolation in the mixed line.
-Check the actual glyph order independently of these indicators. Record the
+These signals are independent. In forced LTR on WebView 66, the English
+paragraph shows "native CSS" while the mixed line still highlights the
+English segment. Check that both glosses read "An omnibus. [Colloq.]"
+with the closing bracket on the right. Record the
 provider with adb shell dumpsys webviewupdate. If software CPU emulation
 crashes during V8 startup, repeat on a hardware-accelerated AVD before
 attributing the crash to the entry script.
