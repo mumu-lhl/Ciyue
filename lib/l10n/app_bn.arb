@@ -637,5 +637,9 @@
   "vocabularyExtractCount": "প্রতি নিষ্কাশনে শব্দভাণ্ডার",
   "vocabularyPromptHelper": "চ্যাট থেকে শব্দভাণ্ডার বের করার প্রম্পট। ভেরিয়েবল: $count, $difficulty, $text",
   "vocabularyPromptTitle": "শব্দভাণ্ডার নিষ্কাশন প্রম্পট",
-  "wordQuiz": "শব্দ কুইজ"
+  "wordQuiz": "শব্দ কুইজ",
+  "entryDirectionMenu": "লেখার দিক",
+  "entryDirectionAuto": "স্বয়ংক্রিয়",
+  "entryDirectionRtl": "ডান থেকে বামে",
+  "entryDirectionLtr": "বাম থেকে ডানে"
 }

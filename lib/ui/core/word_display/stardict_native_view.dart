@@ -5,10 +5,13 @@ import "package:ciyue/ui/core/word_display/native_entry_translation.dart";
 import "dart:typed_data";
 
 import "package:ciyue/models/dictionary_lookup.dart";
+import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/repositories/stardict.dart";
 import "package:ciyue/services/stardict_html.dart";
 import "package:ciyue/ui/core/word_display/webview_helpers.dart";
 import "package:dict_reader/dict_reader.dart";
+import "package:flutter/gestures.dart" show TapGestureRecognizer;
+import "package:flutter/rendering.dart" show SelectedContent;
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart" as p;
 import "package:xml/xml.dart";
@@ -160,11 +163,25 @@ class _EntryBlockState extends State<_EntryBlock> {
   /// picture in place.
   final Map<String, Future<Uint8List?>> _resources = {};
 
+  final Map<String, TapGestureRecognizer> _krefRecognizers = {};
+
   Future<Uint8List?>? _resolveResource(String file) {
     final resolver = widget.resourceResolver;
     if (resolver == null) return null;
     return _resources.putIfAbsent(file, () => resolver(file));
   }
+
+  TapGestureRecognizer _krefRecognizer(String word) =>
+      _krefRecognizers.putIfAbsent(
+        word,
+        () => TapGestureRecognizer()
+          ..onTap = () => handleOpenWordNavigation(
+            context,
+            word,
+            newTab: false,
+            dictId: widget.dictId,
+          ),
+      );
 
   @override
   void didUpdateWidget(_EntryBlock oldWidget) {
@@ -175,12 +192,29 @@ class _EntryBlockState extends State<_EntryBlock> {
   }
 
   @override
+  void dispose() {
+    for (final recognizer in _krefRecognizers.values) {
+      recognizer.dispose();
+    }
+    _krefRecognizers.clear();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) => _buildEntry(context),
+    );
+  }
+
+  Widget _buildEntry(BuildContext context) {
     final renderer = _Renderer(
       context: context,
       resourceDirectory: widget.resourceDirectory,
       dictId: widget.dictId,
       resolveResource: _resolveResource,
+      krefRecognizer: _krefRecognizer,
       scale: widget.scale,
     );
     final blocks = <Widget>[];
@@ -222,6 +256,10 @@ class _Renderer {
   /// resolver and the loose `res/` directory is used instead.
   final Future<Uint8List?>? Function(String file)? resolveResource;
 
+  /// Returns the tap recognizer for an XDXF `kref` word. The owning entry
+  /// block keeps it alive so the whole line stays a single selectable.
+  final TapGestureRecognizer Function(String word) krefRecognizer;
+
   /// The body text and the headword both take it, and they are the base every
   /// inline size is derived from.
   final double scale;
@@ -230,6 +268,7 @@ class _Renderer {
     required this.context,
     required this.resourceDirectory,
     required this.dictId,
+    required this.krefRecognizer,
     this.resolveResource,
     this.scale = 1.0,
   });
@@ -262,9 +301,85 @@ class _Renderer {
   BoxConstraints get _imageConstraints =>
       BoxConstraints(maxHeight: 260 * scale, maxWidth: 320 * scale);
 
-  Widget paragraph(String text) => SelectableText(text, style: _body);
+  Widget paragraph(String text) => _text(text, _body);
 
-  Widget phonetic(String text) => SelectableText(text, style: _variant);
+  Widget _text(String text, TextStyle style) {
+    final lines = text.split(RegExp(r"\r\n?|\n|\u2029"));
+    if (lines.length == 1) {
+      return SizedBox(
+        width: double.infinity,
+        child: SelectableText(
+          text,
+          style: style,
+          textDirection: entryTextDirection(text, settings.entryDirection),
+        ),
+      );
+    }
+    return _selectableLines([
+      for (final line in lines) [TextSpan(text: line, style: style)],
+    ]);
+  }
+
+  Widget _rich(List<InlineSpan> spans) {
+    final lines = <List<InlineSpan>>[[]];
+    void append(InlineSpan span, TextStyle? inherited) {
+      if (span is! TextSpan) {
+        lines.last.add(span);
+        return;
+      }
+      final style = inherited?.merge(span.style) ?? span.style;
+      final parts = span.text?.split(RegExp(r"\r\n?|\n|\u2029"));
+      if (parts != null) {
+        for (var i = 0; i < parts.length; i++) {
+          if (i != 0) lines.add([]);
+          lines.last.add(
+            TextSpan(text: parts[i], style: style, recognizer: span.recognizer),
+          );
+        }
+      }
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        append(child, style);
+      }
+    }
+
+    for (final span in spans) {
+      append(span, null);
+    }
+    return _selectableLines(lines);
+  }
+
+  Widget _selectableLines(List<List<InlineSpan>> lines) => SelectionArea(
+    child: _SelectionGroup(
+      separateLines: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final line in lines) _richLine(line)],
+      ),
+    ),
+  );
+
+  Widget _richLine(List<InlineSpan> spans) {
+    final visible = spans.map((span) => span.toPlainText()).join();
+    final direction = entryTextDirection(visible, settings.entryDirection);
+    final empty = visible.isEmpty && spans.every((s) => s is TextSpan);
+    return _SelectionGroup(
+      emptyLine: empty,
+      child: Directionality(
+        textDirection: direction,
+        child: Text.rich(
+          // Empty paragraphs need a selectable fragment to retain their place.
+          empty
+              ? const TextSpan(text: _emptyLineMarker)
+              : TextSpan(children: spans),
+          style: _body,
+          textDirection: direction,
+        ),
+      ),
+    );
+  }
+
+  Widget phonetic(String text) => _text(text, _variant);
 
   // --- XDXF ---------------------------------------------------------------
 
@@ -279,7 +394,7 @@ class _Renderer {
     var spans = <InlineSpan>[];
     void flush() {
       if (spans.isEmpty) return;
-      widgets.add(SelectableText.rich(TextSpan(children: spans), style: _body));
+      widgets.add(_rich(spans));
       spans = <InlineSpan>[];
     }
 
@@ -288,9 +403,7 @@ class _Renderer {
         switch (node.name.local) {
           case "k":
             flush();
-            widgets.add(
-              SelectableText(node.innerText.trim(), style: _headword),
-            );
+            widgets.add(_text(node.innerText.trim(), _headword));
             continue;
           case "def":
             flush();
@@ -321,10 +434,7 @@ class _Renderer {
           left: BorderSide(color: _theme.colorScheme.primary, width: 2),
         ),
       ),
-      child: SelectableText.rich(
-        TextSpan(children: _xdxfSpans(node.children, _body)),
-        style: _body,
-      ),
+      child: _rich(_xdxfSpans(node.children, _body)),
     );
   }
 
@@ -395,24 +505,13 @@ class _Renderer {
           final word = node.innerText.trim();
           if (word.isNotEmpty) {
             spans.add(
-              WidgetSpan(
-                alignment: PlaceholderAlignment.baseline,
-                baseline: TextBaseline.alphabetic,
-                child: GestureDetector(
-                  onTap: () => handleOpenWordNavigation(
-                    context,
-                    word,
-                    newTab: false,
-                    dictId: dictId,
-                  ),
-                  child: Text(
-                    word,
-                    style: base.copyWith(
-                      color: _theme.colorScheme.primary,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
+              TextSpan(
+                text: word,
+                style: base.copyWith(
+                  color: _theme.colorScheme.primary,
+                  decoration: TextDecoration.underline,
                 ),
+                recognizer: krefRecognizer(word),
               ),
             );
           }
@@ -498,10 +597,7 @@ class _Renderer {
     } on XmlException {
       return paragraph(markup);
     }
-    return SelectableText.rich(
-      TextSpan(children: _pangoSpans(document.rootElement.children, _body)),
-      style: _body,
-    );
+    return _rich(_pangoSpans(document.rootElement.children, _body));
   }
 
   List<InlineSpan> _pangoSpans(List<XmlNode> nodes, TextStyle base) {
@@ -567,4 +663,86 @@ class _Renderer {
       _ => null,
     };
   }
+}
+
+// Group inline fragments before joining logical lines. Soft wraps and links
+// within a line must not introduce extra separators in the clipboard.
+class _SelectionGroup extends StatefulWidget {
+  const _SelectionGroup({
+    required this.child,
+    this.separateLines = false,
+    this.emptyLine = false,
+  });
+
+  final Widget child;
+  final bool separateLines;
+  final bool emptyLine;
+
+  @override
+  State<_SelectionGroup> createState() => _SelectionGroupState();
+}
+
+class _SelectionGroupState extends State<_SelectionGroup> {
+  late final StaticSelectionContainerDelegate delegate = widget.separateLines
+      ? _DefinitionSelectionDelegate()
+      : _LineSelectionDelegate(() => widget.emptyLine);
+
+  @override
+  Widget build(BuildContext context) =>
+      SelectionContainer(delegate: delegate, child: widget.child);
+
+  @override
+  void dispose() {
+    delegate.dispose();
+    super.dispose();
+  }
+}
+
+const _emptyLineMarker = "\u200B";
+
+class _LineSelectionDelegate extends StaticSelectionContainerDelegate {
+  _LineSelectionDelegate(this.isEmptyLine);
+
+  final bool Function() isEmptyLine;
+
+  @override
+  SelectedContent? getSelectedContent() {
+    final content = super.getSelectedContent();
+    if (content == null || !isEmptyLine()) return content;
+    return const SelectedContent(plainText: "");
+  }
+}
+
+class _DefinitionSelectionDelegate extends StaticSelectionContainerDelegate {
+  @override
+  SelectedContent? getSelectedContent() {
+    final buffer = StringBuffer();
+    int? previous;
+    for (var i = 0; i < selectables.length; i++) {
+      final selected = selectables[i].getSelectedContent();
+      if (selected == null) continue;
+      if (previous != null) buffer.write("\n" * (i - previous));
+      buffer.write(selected.plainText);
+      previous = i;
+    }
+    return previous == null
+        ? null
+        : SelectedContent(plainText: buffer.toString());
+  }
+}
+
+final _letter = RegExp(r"\p{L}", unicode: true);
+final _rtlLetter = RegExp(
+  r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]",
+  unicode: true,
+);
+
+/// Ignore leading punctuation, vowel marks and both Latin and Arabic digits.
+TextDirection entryTextDirection(String text, EntryDirection mode) {
+  if (mode == EntryDirection.rtl) return TextDirection.rtl;
+  if (mode == EntryDirection.ltr) return TextDirection.ltr;
+  final first = _letter.firstMatch(text)?.group(0);
+  return first != null && _rtlLetter.hasMatch(first)
+      ? TextDirection.rtl
+      : TextDirection.ltr;
 }

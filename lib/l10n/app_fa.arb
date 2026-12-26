@@ -1180,5 +1180,9 @@
   "weekdayShortThu": "پ",
   "weekdayShortFri": "ج",
   "weekdayShortSat": "ش",
-  "weekdayShortSun": "ی"
+  "weekdayShortSun": "ی",
+  "entryDirectionMenu": "جهت متن",
+  "entryDirectionAuto": "خودکار",
+  "entryDirectionRtl": "راست به چپ",
+  "entryDirectionLtr": "چپ به راست"
 }

@@ -18,6 +18,7 @@ import "package:ciyue/ui/core/word_display/desktop_context_menu_actions.dart";
 import "package:ciyue/ui/core/word_display/desktop_context_menu_script.dart";
 import "package:ciyue/ui/core/word_display/dictionary_selection_gesture_recognizer.dart";
 import "package:ciyue/ui/core/word_display/entry_anchor.dart";
+import "package:ciyue/ui/core/word_display/entry_direction_script.dart";
 import "package:ciyue/ui/core/word_display/entry_link_script.dart";
 import "package:ciyue/ui/core/word_display/entry_pager.dart";
 import "package:ciyue/ui/core/word_display/font_fallback_script.dart";
@@ -185,6 +186,7 @@ UnmodifiableListView<UserScript> dictionaryUserScripts({
   bool isDarkTheme = false,
   double contentScale = 1.0,
   bool? useBridge,
+  String entryDirection = "auto",
   bool tapToLookup = false,
   bool routeLocalAnchors = false,
   bool isDesktop = false,
@@ -249,6 +251,10 @@ UnmodifiableListView<UserScript> dictionaryUserScripts({
     UserScript(
       source: themeScript,
       injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+    ),
+    UserScript(
+      source: entryDirectionScript(entryDirection),
+      injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
     ),
     UserScript(
       source: fontFallbackScript(),
@@ -848,6 +854,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
       settings.dictionaryCustomCss,
       settings.dictionaryBackgroundColor,
       settings.contentScale,
+      settings.entryDirection,
       settings.tapToLookup,
       !isLightTheme,
       widget.isExpansion,
@@ -858,6 +865,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         background: settings.dictionaryBackgroundColor,
         isDarkTheme: !isLightTheme,
         contentScale: settings.contentScale,
+        entryDirection: settings.entryDirection.name,
         tapToLookup: settings.tapToLookup,
         routeLocalAnchors: widget.isExpansion,
       );
@@ -869,7 +877,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
       // creation. Keying on it rebuilds the view so the new theme is applied
       // instead of leaving the old document in the previous colour scheme.
       key: ValueKey(
-        "android-theme-${!isLightTheme}-tap-${settings.tapToLookup}",
+        "android-theme-${!isLightTheme}-tap-${settings.tapToLookup}-${settings.entryDirection.name}",
       ),
       initialUserScripts: _cachedUserScripts,
       initialData: _initialData(),
@@ -1440,7 +1448,7 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
           final darkReaderReady = useDarkReader && darkReaderSource.isNotEmpty;
           return InAppWebView(
             key: ValueKey(
-              "theme-${!isLightTheme}-dark-reader-$darkReaderReady-tap-${settings.tapToLookup}",
+              "theme-${!isLightTheme}-dark-reader-$darkReaderReady-tap-${settings.tapToLookup}-${settings.entryDirection.name}",
             ),
             // Mouse drags belong to the WebView (text selection); touch drags
             // only do so after a hold, otherwise an enclosing PageView is free
@@ -1457,6 +1465,7 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
               darkReaderSource: darkReaderSource,
               isDarkTheme: !isLightTheme,
               contentScale: settings.contentScale,
+              entryDirection: settings.entryDirection.name,
               tapToLookup: settings.tapToLookup,
               isDesktop: true,
               desktopContextMenu: useDesktopContextMenu,
@@ -1624,7 +1633,7 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
               );
               return InAppWebView(
                 key: ValueKey(
-                  "theme-${!isLightTheme}-dark-reader-$darkReaderReady-tap-${settings.tapToLookup}",
+                  "theme-${!isLightTheme}-dark-reader-$darkReaderReady-tap-${settings.tapToLookup}-${settings.entryDirection.name}",
                 ),
                 initialUserScripts: dictionaryUserScripts(
                   customCss: settings.dictionaryCustomCss,
@@ -1633,6 +1642,7 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
                   darkReaderSource: darkReaderSource,
                   isDarkTheme: !isLightTheme,
                   contentScale: settings.contentScale,
+                  entryDirection: settings.entryDirection.name,
                   tapToLookup: settings.tapToLookup,
                   isDesktop: true,
                   desktopContextMenu: useDesktopContextMenu,

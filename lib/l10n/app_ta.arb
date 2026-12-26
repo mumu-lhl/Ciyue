@@ -491,5 +491,9 @@
   "vocabularyExtractCount": "ஒரு பிரித்தெடுப்புக்கான சொற்கள்",
   "vocabularyPromptHelper": "அரட்டையிலிருந்து சொல்லகராதியைப் பிரித்தெடுப்பதற்கான தூண்டுதல். மாறிகள்: $count, $difficulty, $text",
   "vocabularyPromptTitle": "சொல்லகராதி பிரித்தெடுப்பு தூண்டுதல்",
-  "wordQuiz": "சொல் வினாடி வினா"
+  "wordQuiz": "சொல் வினாடி வினா",
+  "entryDirectionMenu": "உரைத் திசை",
+  "entryDirectionAuto": "தானாக",
+  "entryDirectionRtl": "வலமிருந்து இடம்",
+  "entryDirectionLtr": "இடமிருந்து வலம்"
 }
