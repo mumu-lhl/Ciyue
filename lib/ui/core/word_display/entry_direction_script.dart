@@ -6,7 +6,7 @@ String entryDirectionScript(String mode) =>
 (() => {
   const mode = ${jsonEncode(mode)};
   const blocks = 'body,article,section,aside,main,header,footer,nav,figure,address,summary,details,div,p,h1,h2,h3,h4,h5,h6,blockquote,li,ul,ol,dt,dd,td,th,figcaption';
-  const targets = mode === 'auto' ? blocks : blocks + ',[dir],[style],bdi,bdo,pre,code';
+  const targets = blocks + ',[dir],[style],bdi,bdo,pre,code';
   const runs = blocks + ',pre,code,[dir],bdi';
   const protectedContent = 'script,style,svg,math,textarea,button,[contenteditable],bdo';
   const excluded = 'pre,code,script,style,svg,math,textarea,button,[contenteditable]';
@@ -23,7 +23,14 @@ String entryDirectionScript(String mode) =>
   function updateBrackets(el) {
     if (!el || el.closest(protectedContent)) return;
     const code = el.matches('pre,code');
-    if (!code && el.dir !== 'rtl') return;
+    if (mode === 'auto') {
+      // Respect the nearest authored direction without changing dir or alignment.
+      let node = el;
+      while (node && !node.style.direction && !node.hasAttribute('dir')) {
+        node = node.parentElement;
+      }
+      if (!node || (node.style.direction || node.dir) !== 'rtl') return;
+    } else if (!code && el.dir !== 'rtl') return;
     const text = el.querySelector(boundary) ? '' : el.textContent.trim();
     const english = code
         ? /[A-Za-z]/.test(text) && Array.from(text).every(c => c <= '~')
@@ -35,13 +42,17 @@ String entryDirectionScript(String mode) =>
         adjusted.set(el, [el.style.unicodeBidi, el.style.textAlign]);
       }
       el.style.unicodeBidi = 'plaintext';
-      if (el.matches(blocks + ',pre')) el.style.textAlign = 'right';
+      if (mode === 'rtl' && el.matches(blocks + ',pre')) el.style.textAlign = 'right';
     } else if (adjusted.has(el)) {
       [el.style.unicodeBidi, el.style.textAlign] = adjusted.get(el);
       adjusted.delete(el);
     }
   }
   function apply(el) {
+    if (mode === 'auto') {
+      if (el.matches(runs) || el.style.direction) updateBrackets(el);
+      if (!el.matches(blocks)) return;
+    }
     // Code keeps its own dir, whitespace and contents. Resolve punctuation
     // locally instead of treating it as part of the surrounding paragraph.
     if (el.closest(excluded)) {
@@ -71,12 +82,16 @@ String entryDirectionScript(String mode) =>
   new MutationObserver(records => {
     for (const record of records) {
       record.addedNodes.forEach(scan);
-      if (mode === 'rtl') {
+      if (mode !== 'ltr') {
         const target = record.target;
         const parent = target.nodeType === 1 ? target : target.parentElement;
-        if (parent) updateBrackets(parent.closest(runs));
+        let run = parent;
+        while (run && !run.matches(runs) && !run.style.direction) {
+          run = run.parentElement;
+        }
+        updateBrackets(run);
       }
     }
-  }).observe(document.body, {childList: true, subtree: true, characterData: mode === 'rtl'});
+  }).observe(document.body, {childList: true, subtree: true, characterData: mode !== 'ltr'});
 })();
 """;

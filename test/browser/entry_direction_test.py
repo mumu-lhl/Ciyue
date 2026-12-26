@@ -74,6 +74,27 @@ class EntryDirectionTest(unittest.TestCase):
                 "e => e.style.unicodeBidi"), "plaintext")
             browser.close()
 
+    def test_auto_preserves_explicit_direction_and_alignment(self):
+        source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            page.set_content("""
+                <section dir="rtl"><p style="text-align:center">Bus [block]</p>
+                <span dir="rtl">Bus [dir]</span><bdi dir="rtl">Bus [bdi]</bdi>
+                <span style="direction:rtl">Bus (css)</span>
+                <code>bus[i]</code><span dir="ltr">Bus [ltr]</span></section>
+            """)
+            page.evaluate(source.replace('${jsonEncode(mode)}', '"auto"'))
+            self.assertEqual(page.locator("section > *").evaluate_all(
+                "nodes => nodes.map(n => n.style.unicodeBidi)"), ["plaintext"] * 5 + [""])
+            self.assertEqual(page.locator("p").evaluate("e => e.style.textAlign"), "center")
+            self.assertEqual(page.locator("bdi").get_attribute("dir"), "rtl")
+            css = page.locator("span:not([dir])")
+            css.evaluate("e => e.firstChild.data = 'فارسی'")
+            self.assertEqual(css.evaluate("e => e.style.unicodeBidi"), "")
+            browser.close()
+
     def test_independent_rtl_runs(self):
         source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
         with sync_playwright() as playwright:
