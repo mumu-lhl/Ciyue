@@ -5,7 +5,15 @@ import "package:flutter_test/flutter_test.dart";
 
 void main() {
   test("automatic entry direction uses the first letter, not digits", () {
-    for (final text in ["۱۲. فارسی", "(العربية)", "שלום", "اردو", "1. سلام hello"]) {
+    for (final text in [
+      "۱۲. فارسی",
+      "(العربية)",
+      "שלום",
+      "اردو",
+      "\u{1E900}",
+      "\u{10D00}",
+      "1. سلام hello",
+    ]) {
       expect(entryTextDirection(text, EntryDirection.auto), TextDirection.rtl);
     }
     for (final text in ["English فارسی", "…word", "123", ""]) {

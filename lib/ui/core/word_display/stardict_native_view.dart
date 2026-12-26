@@ -260,16 +260,19 @@ class _Renderer {
 
   Widget _text(String text, TextStyle style) {
     final lines = text.split(RegExp(r"\r\n?|\n|\u2029"));
-    Widget line(String value) => SizedBox(
-      width: double.infinity,
-      child: SelectableText(
-        value,
-        style: style,
-        textDirection: entryTextDirection(value, settings.entryDirection),
-      ),
-    );
-    if (lines.length == 1) return line(text);
-    return Column(mainAxisSize: MainAxisSize.min, children: lines.map(line).toList());
+    if (lines.length == 1) {
+      return SizedBox(
+        width: double.infinity,
+        child: SelectableText(
+          text,
+          style: style,
+          textDirection: entryTextDirection(text, settings.entryDirection),
+        ),
+      );
+    }
+    return _selectableLines([
+      for (final line in lines) [TextSpan(text: line, style: style)],
+    ]);
   }
 
   Widget _rich(List<InlineSpan> spans) {
@@ -295,22 +298,25 @@ class _Renderer {
     for (final span in spans) {
       append(span, null);
     }
-    if (lines.length == 1) return _richLine(spans);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: lines.map(_richLine).toList(),
-    );
+    return _selectableLines(lines);
   }
 
+  Widget _selectableLines(List<List<InlineSpan>> lines) => SelectionArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: lines.map(_richLine).toList(),
+    ),
+  );
+
   Widget _richLine(List<InlineSpan> spans) {
-    final span = TextSpan(children: spans);
-    return SizedBox(
-      width: double.infinity,
-      child: SelectableText.rich(
-        span,
-        style: _body,
-        textDirection: entryTextDirection(span.toPlainText(), settings.entryDirection),
-      ),
+    final visible = spans
+        .map((span) => span is _KrefSpan ? span.word : span.toPlainText())
+        .join();
+    return Text.rich(
+      TextSpan(children: spans),
+      style: _body,
+      textDirection: entryTextDirection(visible, settings.entryDirection),
     );
   }
 
@@ -338,9 +344,7 @@ class _Renderer {
         switch (node.name.local) {
           case "k":
             flush();
-            widgets.add(
-              _text(node.innerText.trim(), _headword),
-            );
+            widgets.add(_text(node.innerText.trim(), _headword));
             continue;
           case "def":
             flush();
@@ -442,7 +446,8 @@ class _Renderer {
           final word = node.innerText.trim();
           if (word.isNotEmpty) {
             spans.add(
-              WidgetSpan(
+              _KrefSpan(
+                word,
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
                 child: GestureDetector(
@@ -613,9 +618,20 @@ class _Renderer {
   }
 }
 
+class _KrefSpan extends WidgetSpan {
+  const _KrefSpan(
+    this.word, {
+    required super.child,
+    required super.alignment,
+    required super.baseline,
+  });
+
+  final String word;
+}
+
 final _letter = RegExp(r"\p{L}", unicode: true);
 final _rtlLetter = RegExp(
-  r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]",
+  r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]",
   unicode: true,
 );
 

@@ -707,5 +707,9 @@
   "wheelGesture": "Gesto con la rueda (mantén el botón izquierdo y gira la rueda)",
   "gestureActionOff": "Desactivado",
   "gestureActionDictionaryTabs": "Cambiar de pestaña de diccionario",
-  "gestureActionWordTabs": "Cambiar de pestaña de palabra"
+  "gestureActionWordTabs": "Cambiar de pestaña de palabra",
+  "entryDirectionMenu": "Dirección del texto",
+  "entryDirectionAuto": "Automática",
+  "entryDirectionRtl": "De derecha a izquierda",
+  "entryDirectionLtr": "De izquierda a derecha"
 }

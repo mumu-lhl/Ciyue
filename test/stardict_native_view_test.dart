@@ -1,10 +1,14 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/ui/core/word_display/stardict_native_view.dart";
 import "package:dict_reader/dict_reader.dart";
 import "package:material_ui/material_ui.dart";
 import "package:flutter_test/flutter_test.dart";
+
+import "package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart";
+import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
 
 /// A 20x10 two-tone PNG.
 ///
@@ -16,6 +20,12 @@ final _testPng = base64Decode(
 );
 
 void main() {
+  setUpAll(() async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    await initPrefs();
+  });
+
   Future<void> pumpEntries(
     WidgetTester tester,
     List<StardictNativeEntry> entries, {
@@ -55,6 +65,35 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets("mixed lines share selection and use visible link text", (
+    tester,
+  ) async {
+    await pumpEntries(tester, [
+      StardictNativeEntry(
+        headword: "example",
+        fields: [
+          StarDictField(
+            "x",
+            text: "<xdxf><def><kref>שלום</kref> English\nSecond</def></xdxf>",
+          ),
+        ],
+      ),
+    ]);
+    final lines = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(SelectionArea),
+            matching: find.byType(Text),
+          ),
+        )
+        .where((text) => text.textSpan != null);
+    expect(lines.map((line) => line.textDirection), [
+      TextDirection.rtl,
+      TextDirection.ltr,
+    ]);
+    expect(find.byType(SelectionArea), findsOneWidget);
+  });
 
   testWidgets("renders an XDXF article natively", (tester) async {
     await pumpEntries(tester, [

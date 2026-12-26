@@ -1876,5 +1876,9 @@
   "unfilteredBrowser": "在瀏覽器中打開（不使用過濾）",
   "@unfilteredBrowser": {},
   "updateLocalAds": "更新本地列表",
-  "@updateLocalAds": {}
+  "@updateLocalAds": {},
+  "entryDirectionMenu": "文字方向",
+  "entryDirectionAuto": "自動",
+  "entryDirectionRtl": "從右到左",
+  "entryDirectionLtr": "從左到右"
 }

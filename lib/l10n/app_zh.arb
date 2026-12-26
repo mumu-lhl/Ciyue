@@ -1876,5 +1876,9 @@
   "vocabularyDifficultyUncommonAcademicIdiomatic": "生僻、学术或习语",
   "@vocabularyDifficultyUncommonAcademicIdiomatic": {},
   "windowsPersianVoiceMissing": "未找到波斯语语音。请安装波斯语 Windows 语音，或在「音频设置」中下载 eSpeak NG。",
-  "@windowsPersianVoiceMissing": {}
+  "@windowsPersianVoiceMissing": {},
+  "entryDirectionMenu": "文本方向",
+  "entryDirectionAuto": "自动",
+  "entryDirectionRtl": "从右到左",
+  "entryDirectionLtr": "从左到右"
 }
