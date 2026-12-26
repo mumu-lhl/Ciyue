@@ -77,8 +77,9 @@ class _EntryTranslationState extends State<EntryTranslation> {
         final texts = await web.evaluateJavascript(
           source: "$collectEntryText($selected)",
         );
-        if (texts is! List || texts.isEmpty || texts.length > 200)
+        if (texts is! List || texts.isEmpty || texts.length > 200) {
           throw StateError("No entry text");
+        }
         final cache = <String, String>{};
         final values = <String>[];
         var remaining = 32000;
@@ -96,11 +97,12 @@ class _EntryTranslationState extends State<EntryTranslation> {
       }
       if (mounted) Navigator.pop(context);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           busy = false;
           failed = true;
         });
+      }
     }
   }
 

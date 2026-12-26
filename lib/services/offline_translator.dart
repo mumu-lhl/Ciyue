@@ -20,8 +20,9 @@ Future<String> offlineText(String text, String from, String to) async {
     "to": offlineCode(to),
     "text": text,
   });
-  if (output == null || output.trim().isEmpty)
+  if (output == null || output.trim().isEmpty) {
     throw StateError("Empty translation");
+  }
   return output;
 }
 
@@ -67,9 +68,10 @@ class OfflineSetup extends StatelessWidget {
             try {
               await offlineChannel.invokeMethod<void>("models");
             } catch (_) {
-              if (context.mounted)
+              if (context.mounted) {
                 ScaffoldMessenger.of(context)
                     .showSnackBar(SnackBar(content: Text(l.offlineNotice)));
+              }
             }
           },
         ),
