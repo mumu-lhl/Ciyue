@@ -143,6 +143,64 @@ void main() {
     }
   });
 
+  test("malformed Babylon language fields are ignored", () async {
+    final dir = Directory.systemTemp.createTempSync();
+    try {
+      final source = File("${dir.path}/malformed.bgl");
+      final output = "${dir.path}/out";
+      // Empty and nine-byte payloads for source and target language fields.
+      final malformed = [
+        [0x63, 0, 0x07],
+        [0x63, 0, 0x08],
+        [0xf3, 0, 0x07, ...List.filled(8, 0), 0x0b],
+        [0xf3, 0, 0x08, ...List.filled(8, 0), 0x0b],
+      ];
+      for (final (metadata, text, bytes) in [
+        (
+          [0x73, 0, 0x1a, 0x4d, 0x73, 0, 0x1b, 0x4d],
+          "سلام",
+          [0xd3, 0xe1, 0xc7, 0xe3],
+        ),
+        ([0x83, 0, 17, 128, 0], "سلام", utf8.encode("سلام")),
+        (
+          [0xa3, 0, 0x1a, 0, 0, 0, 0, 0xa3, 0, 0x1b, 0, 0, 0, 0],
+          "café",
+          [0x63, 0x61, 0x66, 0xe9],
+        ),
+      ]) {
+        for (final toEnglish in [false, true]) {
+          final record = toEnglish
+              ? [bytes.length, ...bytes, 0, 1, 97]
+              : [1, 97, 0, bytes.length, ...bytes];
+          source.writeAsBytesSync([
+            18,
+            52,
+            0,
+            2,
+            0,
+            6,
+            ...gzip.encode([
+              ...[1, record.length, ...record],
+              ...malformed.expand((field) => field),
+              ...metadata,
+            ]),
+          ]);
+          await convertBgl(source.path, output, "malformed");
+          final reader = StarDictReader("$output/glossary");
+          try {
+            await reader.init();
+            final (word, definition) = toEnglish ? (text, "a") : ("a", text);
+            expect((await reader.lookup(word)).single.content, definition);
+          } finally {
+            await reader.close();
+          }
+        }
+      }
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
   test("invalid Babylon headers leave no conversion directory", () async {
     final dir = Directory.systemTemp.createTempSync();
     try {
