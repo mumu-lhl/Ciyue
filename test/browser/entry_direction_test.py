@@ -8,6 +8,23 @@ from playwright.sync_api import sync_playwright
 SOURCE = Path(__file__).resolve().parents[2] / "lib/ui/core/word_display/entry_direction_script.dart"
 
 
+def run_legacy(page, source):
+    # Simulate only the probe's inverted closing bracket. Keep actual layout
+    # measurements for the dictionary entries under test.
+    page.evaluate("""() => {
+        const measure = Range.prototype.getBoundingClientRect;
+        Range.prototype.getBoundingClientRect = function () {
+            const node = this.startContainer;
+            if (node.parentElement.style.visibility === 'hidden' &&
+                    node.data === 'An omnibus. [Colloq.]') {
+                return {width: 8, top: 0, left: this.startOffset ? 0 : 10};
+            }
+            return measure.call(this);
+        };
+    }""")
+    page.evaluate(source)
+
+
 class EntryDirectionTest(unittest.TestCase):
     def test_english_brackets_in_forced_rtl(self):
         source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
@@ -15,7 +32,7 @@ class EntryDirectionTest(unittest.TestCase):
             browser = playwright.chromium.launch()
             page = browser.new_page()
             page.set_content("<p>An omnibus. [Colloq.]</p><p>English [فارسی]</p>")
-            page.evaluate(source.replace('${jsonEncode(mode)}', '"rtl"'))
+            run_legacy(page, source.replace('${jsonEncode(mode)}', '"rtl"'))
             gloss = page.locator("p").first
             self.assertEqual(gloss.inner_text(), "An omnibus. [Colloq.]")
             self.assertEqual(gloss.get_attribute("dir"), "rtl")
@@ -49,7 +66,7 @@ class EntryDirectionTest(unittest.TestCase):
                 <p>English <b>[فارسی]</b></p>
                 <p>English <bdi>[Latin]</bdi></p>
             """)
-            page.evaluate(source.replace('${jsonEncode(mode)}', '"rtl"'))
+            run_legacy(page, source.replace('${jsonEncode(mode)}', '"rtl"'))
             gloss = page.locator("p").first
             self.assertEqual(gloss.evaluate("e => e.style.unicodeBidi"), "plaintext")
             self.assertEqual(gloss.inner_text(), "An omnibus. [Colloq.]")
@@ -85,7 +102,7 @@ class EntryDirectionTest(unittest.TestCase):
                 <span style="direction:rtl">Bus (css)</span>
                 <code>bus[i]</code><span dir="ltr">Bus [ltr]</span></section>
             """)
-            page.evaluate(source.replace('${jsonEncode(mode)}', '"auto"'))
+            run_legacy(page, source.replace('${jsonEncode(mode)}', '"auto"'))
             self.assertEqual(page.locator("section > *").evaluate_all(
                 "nodes => nodes.map(n => n.style.unicodeBidi)"), ["plaintext"] * 5 + [""])
             self.assertEqual(page.locator("p").evaluate("e => e.style.textAlign"), "center")
@@ -114,7 +131,7 @@ class EntryDirectionTest(unittest.TestCase):
                 </section>
             """)
             before = page.locator("section").text_content()
-            page.evaluate(source.replace('${jsonEncode(mode)}', '"rtl"'))
+            run_legacy(page, source.replace('${jsonEncode(mode)}', '"rtl"'))
             runs = page.locator("aside,div code,pre,div span,div > bdi")
             self.assertEqual(runs.count(), 6)
             for node in runs.all():
@@ -151,7 +168,7 @@ class EntryDirectionTest(unittest.TestCase):
                 """)
                 before = page.locator("body").text_content()
                 overrides = page.locator("bdo").evaluate_all("els => els.map(e => e.outerHTML)")
-                page.evaluate(source.replace('${jsonEncode(mode)}', json.dumps(mode)))
+                run_legacy(page, source.replace('${jsonEncode(mode)}', json.dumps(mode)))
                 self.assertEqual(overrides, page.locator("bdo").evaluate_all(
                     "els => els.map(e => e.outerHTML)"))
                 self.assertEqual(page.locator("body").text_content(), before)
@@ -177,6 +194,34 @@ class EntryDirectionTest(unittest.TestCase):
                 self.assertEqual(page.locator("a bdi").count(), 1)
                 self.assertEqual(page.locator("a").text_content(), "معنی [bus]")
                 page.close()
+            browser.close()
+
+    def test_correct_or_unmeasurable_layout_skips_legacy_changes(self):
+        source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            for measurement in ("native", "zero", "error"):
+                with self.subTest(measurement=measurement):
+                    page = browser.new_page()
+                    page.set_content("""
+                        <p>An omnibus. [Colloq.]</p><p>معنی (bus)</p>
+                        <bdo dir="ltr">Bus [ABC]</bdo>
+                    """)
+                    if measurement == "zero":
+                        page.evaluate("void (Range.prototype.getBoundingClientRect = () => new DOMRect())")
+                    if measurement == "error":
+                        page.evaluate("""void (Range.prototype.getBoundingClientRect = () => {
+                            throw new Error('no layout');
+                        })""")
+                    page.evaluate(source.replace('${jsonEncode(mode)}', '"rtl"'))
+                    page.evaluate("""document.body.insertAdjacentHTML('beforeend',
+                        '<p>اتوبوس [bus]</p><p>Bus (noun)</p>')""")
+                    self.assertEqual(page.locator("p").evaluate_all(
+                        "els => els.map(e => [e.dir, e.style.unicodeBidi])"),
+                        [["rtl", ""]] * 4)
+                    self.assertEqual(page.locator("bdi, div").count(), 0)
+                    self.assertEqual(page.locator("bdo").get_attribute("dir"), "ltr")
+                    page.close()
             browser.close()
 
     def test_initial_and_inserted_content(self):

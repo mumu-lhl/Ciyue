@@ -5,6 +5,35 @@ String entryDirectionScript(String mode) =>
     """
 (() => {
   const mode = ${jsonEncode(mode)};
+  if (!document.body) return;
+  // Legacy WebViews can put a closing bracket before the first Latin
+  // glyph in an RTL paragraph. Require that specific visual inversion.
+  function needsBracketFix() {
+    const probe = document.createElement('div');
+    try {
+      probe.style.cssText = 'all:initial;position:fixed;top:0;left:0;' +
+          'visibility:hidden;pointer-events:none;white-space:nowrap;' +
+          'direction:rtl;unicode-bidi:isolate;font:16px monospace';
+      probe.textContent = 'An omnibus. [Colloq.]';
+      document.body.appendChild(probe);
+      const text = probe.firstChild;
+      const range = document.createRange();
+      function rect(index) {
+        range.setStart(text, index);
+        range.setEnd(text, index + 1);
+        return range.getBoundingClientRect();
+      }
+      const first = rect(0);
+      const last = rect(text.length - 1);
+      return first.width > 0 && last.width > 0 &&
+          last.top === first.top && last.left < first.left;
+    } catch (_) {
+      return false;
+    } finally {
+      probe.remove();
+    }
+  }
+  const legacyBrackets = needsBracketFix();
   const blocks = 'body,article,section,aside,main,header,footer,nav,figure,address,summary,details,div,p,h1,h2,h3,h4,h5,h6,blockquote,li,ul,ol,dt,dd,td,th,figcaption';
   const targets = blocks + ',[dir],[style],bdi,bdo,pre,code';
   const runs = blocks + ',pre,code,[dir],bdi';
@@ -21,7 +50,7 @@ String entryDirectionScript(String mode) =>
       inline.split(',').map(tag => ':not(' + tag + ')').join('');
   const adjusted = new WeakMap();
   function updateBrackets(el) {
-    if (!el || el.closest(protectedContent)) return;
+    if (!legacyBrackets || !el || el.closest(protectedContent)) return;
     const code = el.matches('pre,code');
     if (mode === 'auto') {
       // Respect the nearest authored direction without changing dir or alignment.
@@ -121,22 +150,22 @@ String entryDirectionScript(String mode) =>
     if (mode === 'rtl') updateBrackets(el);
   }
   function scan(root) {
-    if (root.nodeType === 3) return isolatePairs(root);
+    if (legacyBrackets && root.nodeType === 3) return isolatePairs(root);
     if (root.nodeType !== 1 || isolated.has(root)) return;
     if (root.matches(targets)) apply(root);
     root.querySelectorAll(targets).forEach(apply);
+    if (!legacyBrackets) return;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
     nodes.forEach(isolatePairs);
   }
-  if (!document.body) return;
   scan(document.body);
   new MutationObserver(records => {
     for (const record of records) {
       if (record.type === 'characterData') isolatePairs(record.target);
       record.addedNodes.forEach(scan);
-      if (mode !== 'ltr') {
+      if (legacyBrackets && mode !== 'ltr') {
         const target = record.target;
         const parent = target.nodeType === 1 ? target : target.parentElement;
         let run = parent;
@@ -146,6 +175,6 @@ String entryDirectionScript(String mode) =>
         updateBrackets(run);
       }
     }
-  }).observe(document.body, {childList: true, subtree: true, characterData: true});
+  }).observe(document.body, {childList: true, subtree: true, characterData: legacyBrackets});
 })();
 """;
