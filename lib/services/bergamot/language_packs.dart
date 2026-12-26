@@ -66,6 +66,11 @@ Future<void> removePair(String pair) async {
   }
 }
 
+// Keep the worker closure outside installPairs. Its surrounding scope holds
+// the download token, callbacks and UI state, which cannot cross isolates.
+Future<void> _extractInBackground(String source, String destination) =>
+    Isolate.run(() => _unpackRuntime(source, destination));
+
 Future<void> _unpackRuntime(String source, String destination) async {
   final archive = TarDecoder().decodeBytes(
     gzip.decode(await File(source).readAsBytes()),
@@ -127,7 +132,7 @@ Future<void> installPairs(
       if (!await _matches(tgz, runtimeDigest)) {
         throw const FormatException("Invalid runtime");
       }
-      await Isolate.run(() => _unpackRuntime(tgz.path, work.path));
+      await _extractInBackground(tgz.path, work.path);
       for (final name in runtimeFiles.keys) {
         final script = File(p.join(work.path, name));
         if (!await _matches(script, runtimeFiles[name]!)) {
