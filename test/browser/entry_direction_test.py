@@ -115,7 +115,7 @@ class EntryDirectionTest(unittest.TestCase):
             """)
             before = page.locator("section").text_content()
             page.evaluate(source.replace('${jsonEncode(mode)}', '"rtl"'))
-            runs = page.locator("aside,div code,pre,div span,bdi")
+            runs = page.locator("aside,div code,pre,div span,div > bdi")
             self.assertEqual(runs.count(), 6)
             for node in runs.all():
                 self.assertEqual(node.evaluate("e => e.style.unicodeBidi"), "plaintext")
@@ -134,6 +134,49 @@ class EntryDirectionTest(unittest.TestCase):
             self.assertEqual(code.evaluate("e => e.style.unicodeBidi"), "")
             code.evaluate("e => e.innerHTML = '<b>get</b>(x)'")
             self.assertEqual(code.evaluate("e => e.style.unicodeBidi"), "plaintext")
+            browser.close()
+
+    def test_mixed_script_pairs_and_authored_overrides(self):
+        source = SOURCE.read_text(encoding="utf-8").split('"""')[1]
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            for mode in ("auto", "rtl", "ltr"):
+                page = browser.new_page()
+                page.set_content("""
+                    <p>اتوبوس Bus [Colloq.]</p><p>معنی (bus)</p><p>Bus [اتوبوس]</p>
+                    <p>مثال <bdo dir="ltr">Bus [<em>ABC</em>]</bdo></p>
+                    <p>Bus <bdo dir="rtl">سلام</bdo></p>
+                    <p><a href="#bus">اتوبوس (bus)</a></p>
+                    <textarea>مثال (bus)</textarea>
+                """)
+                before = page.locator("body").text_content()
+                overrides = page.locator("bdo").evaluate_all("els => els.map(e => e.outerHTML)")
+                page.evaluate(source.replace('${jsonEncode(mode)}', json.dumps(mode)))
+                self.assertEqual(overrides, page.locator("bdo").evaluate_all(
+                    "els => els.map(e => e.outerHTML)"))
+                self.assertEqual(page.locator("body").text_content(), before)
+                self.assertEqual(page.locator("textarea").inner_html(), "مثال (bus)")
+                self.assertEqual(page.locator("a").get_attribute("href"), "#bus")
+                for i, rtl in enumerate([False, False, True]):
+                    coords = page.locator("p").nth(i).evaluate("""p => {
+                        const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+                        const xs = [];
+                        while (walk.nextNode()) {
+                            const n = walk.currentNode;
+                            for (let j = 0; j < n.length; ++j) {
+                                const r = new Range();
+                                r.setStart(n, j);
+                                r.setEnd(n, j + 1);
+                                xs.push(r.getBoundingClientRect().left);
+                            }
+                        }
+                        return xs.slice(p.textContent.search(/[[(]/));
+                    }""")
+                    self.assertEqual(coords, sorted(coords, reverse=rtl))
+                page.locator("a").evaluate("e => e.textContent = 'معنی [bus]'")
+                self.assertEqual(page.locator("a bdi").count(), 1)
+                self.assertEqual(page.locator("a").text_content(), "معنی [bus]")
+                page.close()
             browser.close()
 
     def test_initial_and_inserted_content(self):
