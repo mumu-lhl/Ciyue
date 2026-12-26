@@ -24,16 +24,18 @@ String speedKey(String? tag) => "neuralSpeed_${voiceLanguage(tag)}";
 
 void extractVoice(String name, String file, String target) {
   final bytes = File(file).readAsBytesSync();
-  if (sha256.convert(bytes).toString() != voices[name])
+  if (sha256.convert(bytes).toString() != voices[name]) {
     throw const FormatException("Checksum");
+  }
   final tar = BZip2Decoder().decodeBytes(
     bytes,
     maxOutputSize: 150 * 1024 * 1024,
   );
   final root = "vits-piper-$name-int8/";
   for (final entry in TarDecoder().decodeBytes(tar)) {
-    if (!entry.isFile || entry.isSymbolicLink || !entry.name.startsWith(root))
+    if (!entry.isFile || entry.isSymbolicLink || !entry.name.startsWith(root)) {
       continue;
+    }
     final relative = entry.name.substring(root.length);
     final dest = p.normalize(p.join(target, relative));
     if (!p.isWithin(target, dest)) throw const FormatException("Invalid path");
@@ -77,8 +79,9 @@ Uint8List synthesize(String path, String text, double speed) {
             filename: file.path,
             samples: audio.samples,
             sampleRate: audio.sampleRate,
-          ))
+          )) {
         throw StateError("Audio");
+      }
       return file.readAsBytesSync();
     } finally {
       tmp.deleteSync(recursive: true);

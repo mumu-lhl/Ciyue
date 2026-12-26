@@ -273,8 +273,9 @@ class AudioModel extends ChangeNotifier {
           label: word,
           requestGeneration: generation,
         );
-        if (generation != _speechGeneration)
+        if (generation != _speechGeneration) {
           return PronunciationResult.cancelled;
+        }
         if (played) return PronunciationResult.tts;
       }
     }
