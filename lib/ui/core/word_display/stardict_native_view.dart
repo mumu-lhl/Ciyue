@@ -1,4 +1,7 @@
 import "dart:io";
+
+import "package:ciyue/ui/core/word_display/native_entry_translation.dart";
+
 import "dart:typed_data";
 
 import "package:ciyue/models/dictionary_lookup.dart";
@@ -84,6 +87,16 @@ class StardictEntryListView extends StatelessWidget {
     this.scale = 1.0,
   });
 
+  Widget _translationFor(StardictNativeEntry entry) {
+    final text = entry.fields
+        .map((field) => entryPlainText(field.type, field.text))
+        .where((value) => value.isNotEmpty)
+        .join("\n");
+    return text.isEmpty
+        ? const SizedBox.shrink()
+        : NativeEntryTranslation(text, key: ValueKey((entry.headword, text)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final content = Column(
@@ -99,6 +112,7 @@ class StardictEntryListView extends StatelessWidget {
             resourceResolver: resourceResolver,
             scale: scale,
           ),
+          if (Platform.isAndroid) _translationFor(entries[i]),
         ],
       ],
     );

@@ -13,7 +13,6 @@ import androidx.core.view.WindowCompat
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.MethodChannel
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrPermissions
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrService
 import org.eu.mumulhl.ciyue.screenocr.ScreenOcrSettings
