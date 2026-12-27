@@ -7,8 +7,10 @@ import "package:ciyue/core/providers.dart";
 import "package:ciyue/models/ai/ai.dart";
 import "package:ciyue/repositories/ai_prompts.dart";
 import "package:ciyue/repositories/settings.dart";
+import "package:ciyue/services/ai.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/pages/settings/ai_settings/model_setting.dart";
+import "package:ciyue/ui/pages/settings/ai_settings/provider_setting.dart";
 import "package:ciyue/ui/pages/settings/ai_settings/selection_modal.dart";
 import "package:ciyue/viewModels/ai_settings_view_model.dart";
 import "package:ciyue/viewModels/home.dart";
@@ -132,6 +134,56 @@ void main() {
       expect(find.text("${locale.fetchModelsSuccess} (2)"), findsOneWidget);
     },
   );
+
+  testWidgets("GMI Cloud prefills DeepSeek and keeps a custom model", (
+    tester,
+  ) async {
+    settings.aiProvider = "deepseek";
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Column(children: [ProviderSetting(), ModelSetting()]),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text("DeepSeek"));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, "GMI");
+    await tester.pump();
+    await tester.tap(find.text("GMI Cloud"));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(ModelSetting));
+    final viewModel = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(aiSettingsViewModelProvider);
+    expect(viewModel.provider, "gmicloud");
+    expect(viewModel.model, "deepseek-ai/DeepSeek-V4.1-Flash");
+    expect(viewModel.currentModels.single.originName, viewModel.model);
+    expect(find.byIcon(Icons.sync), findsNothing);
+    expect(isAiProviderConfigured("gmicloud"), isFalse);
+
+    viewModel.setApiKey("test-key");
+    expect(isAiProviderConfigured("gmicloud"), isTrue);
+    await tester.enterText(find.byType(TextFormField), "my-deepseek-override");
+    viewModel.setProvider("deepseek");
+    await tester.pump();
+    expect(viewModel.model, isEmpty);
+    expect(viewModel.apiKey, isEmpty);
+    expect(find.byIcon(Icons.sync), findsOneWidget);
+    viewModel.setProvider("gmicloud");
+    expect(viewModel.model, "my-deepseek-override");
+    viewModel.setModel("");
+    viewModel.setProvider("deepseek");
+    viewModel.setProvider("gmicloud");
+    expect(viewModel.model, isEmpty);
+    expect(isAiProviderConfigured("gmicloud"), isFalse);
+  });
 
   testWidgets("showSelectionModal filters models with search bar", (
     tester,

@@ -7,6 +7,11 @@ abstract class ModelInfo with _$ModelInfo {
   const factory ModelInfo(String originName, String shownName) = _ModelInfo;
 }
 
+const gmiCloudDefaultModel = ModelInfo(
+  "deepseek-ai/DeepSeek-V4.1-Flash",
+  "DeepSeek V4.1 Flash",
+);
+
 @freezed
 abstract class ModelProvider with _$ModelProvider {
   const factory ModelProvider({
