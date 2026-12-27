@@ -13,7 +13,7 @@ import "package:ciyue/ui/pages/translate/conversation_peer.dart";
 
 import "package:ciyue/services/conversation.dart";
 import "package:ciyue/core/app_globals.dart"
-    show mainDatabase, dictionaryListDao;
+    show mainDatabase, dictionaryListDao, prefs;
 import "package:ciyue/database/app/daos.dart" show PersonalDictionaryDao;
 import "package:ciyue/models/dictionary_lookup.dart" show DictionaryType;
 import "package:ciyue/services/lookup_keys.dart" show normalizePersonalHeadword;
@@ -56,8 +56,12 @@ class _ConversationPageState extends State<ConversationPage>
   void select(SpeechModel size, bool enabled) {
     if (size == SpeechModel.shenava) {
       persian = enabled;
+      unawaited(prefs.setBool("conversationShenava", enabled));
     } else {
       whisper = enabled ? size : null;
+      unawaited(
+        prefs.setString("conversationWhisper", whisper?.name ?? "system"),
+      );
     }
     if (!allowMic) automatic = false;
   }
@@ -71,7 +75,16 @@ class _ConversationPageState extends State<ConversationPage>
     try {
       final path = (await getApplicationSupportDirectory()).path;
       if (!mounted) return;
-      setState(() => modelRoot = path);
+      final initial = installedSpeechDefaults(
+        path,
+        whisperChoice: prefs.getString("conversationWhisper"),
+        useShenava: prefs.getBool("conversationShenava"),
+      );
+      setState(() {
+        modelRoot = path;
+        whisper = initial.whisper;
+        persian = initial.persian;
+      });
     } catch (_) {
       if (mounted) {
         report(AppLocalizations.of(context)!.conversationInstallError);
@@ -417,7 +430,6 @@ class _ConversationPageState extends State<ConversationPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(loadModels());
     channel.setMethodCallHandler((call) async {
       if (mounted && call.method == "peer") {
         peer.currentState?.message(call.arguments as String);
@@ -529,6 +541,10 @@ class _ConversationPageState extends State<ConversationPage>
         support = info;
         packs.clear();
       });
+      if (info.sdk >= 31 && modelRoot == null) {
+        await loadModels();
+        if (!mounted || id != generation) return;
+      }
       if (info.packs && local && whisper == null) {
         for (final lang in fields.keys) {
           try {
@@ -553,7 +569,8 @@ class _ConversationPageState extends State<ConversationPage>
         id != generation ||
         !warn ||
         info.localMic ||
-        whisper != null) {
+        whisper != null ||
+        persian) {
       return;
     }
     final l = AppLocalizations.of(context)!;

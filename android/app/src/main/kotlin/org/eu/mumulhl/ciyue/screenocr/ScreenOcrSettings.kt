@@ -29,6 +29,7 @@ object ScreenOcrSettings {
         CHINESE("chinese"),
         JAPANESE("japanese"),
         KOREAN("korean"),
+        PERSIAN("persian"),
         DEVANAGARI("devanagari");
 
         companion object {
