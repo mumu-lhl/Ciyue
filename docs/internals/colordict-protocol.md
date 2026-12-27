@@ -5,7 +5,9 @@ When you select a word in a reader such as [Moon+ Reader](https://www.moondownlo
 **Dictionary**, the reader hands [Ciyue](https://github.com/mumu-lhl/Ciyue) the word
 together with a small piece of **popup geometry**. Ciyue uses it to place a
 half-screen window on the side of the screen that does not cover the selected
-word. This path does not use Android's standard
+word — the intended behavior on both sides, though whether the popup actually
+avoids the selection depends on the geometry the reader reports. This path does
+not use Android's standard
 [`ACTION_PROCESS_TEXT`](https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT);
 it uses an older, undocumented convention that is still widespread among Android
 readers: the **ColorDict Intent protocol**.

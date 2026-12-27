@@ -1,6 +1,6 @@
 # ColorDict 协议与选区避让
 
-当你在[静读天下](https://www.moondownload.com/)、[FBReader](https://github.com/geometer/FBReaderJ) 等阅读器里选中一个词、点「词典」，阅读器会把词和一小段**弹窗几何**一起发给[词悦](https://github.com/mumu-lhl/Ciyue)，词悦据此把半屏窗口放在不遮挡选中词的另一侧。这条通路走的不是 Android 标准的
+当你在[静读天下](https://www.moondownload.com/)、[FBReader](https://github.com/geometer/FBReaderJ) 等阅读器里选中一个词、点「词典」，阅读器会把词和一小段**弹窗几何**一起发给[词悦](https://github.com/mumu-lhl/Ciyue)，词悦据此把半屏窗口放到不遮挡选中词的位置——这是双方的预期行为，但是否真能避开选中词取决于阅读器上报的几何是否正确。这条通路走的不是 Android 标准的
 [`ACTION_PROCESS_TEXT`](https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT)，
 而是一个更老、没有正式文档、却在阅读器圈沿用至今的约定：**ColorDict Intent 协议**。
 
