@@ -635,10 +635,8 @@ class _EnginesState extends ConsumerState<TTSEngines>
       final selected = settings.ttsEngine;
       if (!busy && selected == companionPackage && engines.contains(selected)) {
         final languages = await flutterTts.getLanguages as List;
-        if (!mounted || revision != request || busy ||
-            settings.ttsEngine != selected) {
-          return;
-        }
+        if (!mounted || revision != request) return;
+        if (busy || settings.ttsEngine != selected) return;
         ttsLanguages
           ..clear()
           ..addAll(languages.whereType<String>().toList()..sort());
