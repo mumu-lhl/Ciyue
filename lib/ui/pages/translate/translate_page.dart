@@ -1,5 +1,6 @@
 import "dart:io";
 
+import "package:ciyue/ui/pages/translate/conversation_page.dart";
 import "package:ciyue/ui/pages/translate/offline_page.dart";
 
 import "dart:async";
@@ -56,6 +57,17 @@ class _AiTranslatePageState extends State<AiTranslatePage> {
         return Scaffold(
           appBar: AppBar(
             actions: <Widget>[
+              if (Platform.isAndroid)
+                IconButton(
+                  icon: const Icon(Icons.record_voice_over_outlined),
+                  tooltip: AppLocalizations.of(context)!.conversationTitle,
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ConversationPage(),
+                    ),
+                  ),
+                ),
               if (Platform.isAndroid)
                 IconButton(
                   icon: const Icon(Icons.offline_bolt_outlined),
