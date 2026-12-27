@@ -139,6 +139,12 @@ dependencies {
     // ONNX Runtime (MIT), shared with sherpa_onnx 2.0.4 (ORT API 28).
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
 
+    // Flutter plugins bring older test libraries into the debug runtime.
+    // AGP resolves instrumentation dependencies consistently with that runtime.
+    constraints {
+        add("debugImplementation", "androidx.test:runner:1.6.2")
+        add("debugImplementation", "junit:junit:4.13.2")
+    }
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("junit:junit:4.13.2")
