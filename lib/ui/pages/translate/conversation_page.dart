@@ -51,10 +51,18 @@ class _ConversationPageState extends State<ConversationPage>
   String? modelRoot;
   SpeechModel? whisper;
   bool persian = false;
+  SpeechSession? _speech;
+
+  void _releaseSpeech() {
+    unawaited(_speech?.close());
+    _speech = null;
+  }
+
   final history = ConversationHistory();
   bool canStart(String language) => allowMic || (language == "fa" && persian);
   void select(SpeechModel size, bool enabled) {
     if (size == SpeechModel.shenava) {
+      if (!enabled) _releaseSpeech();
       persian = enabled;
       unawaited(prefs.setBool("conversationShenava", enabled));
     } else {
@@ -445,10 +453,10 @@ class _ConversationPageState extends State<ConversationPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if ((state == AppLifecycleState.paused ||
-            state == AppLifecycleState.hidden) &&
-        busy) {
-      stop();
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (busy) stop();
+      _releaseSpeech();
     }
     if (state == AppLifecycleState.resumed &&
         !busy &&
@@ -474,6 +482,7 @@ class _ConversationPageState extends State<ConversationPage>
 
   @override
   void dispose() {
+    _releaseSpeech();
     WidgetsBinding.instance.removeObserver(this);
     channel.setMethodCallHandler(null);
     cancel();
@@ -675,7 +684,7 @@ class _ConversationPageState extends State<ConversationPage>
         if (!mounted || id != generation || data == null) return "";
         setState(() => partial = l.conversationProcessing);
         final pcm = Int16List.view(Uint8List.fromList(data).buffer);
-        final result = await decodeSpeech(
+        final result = await (_speech ??= SpeechSession()).decodeSpeech(
           modelDir(model ?? SpeechModel.shenava),
           pcm,
           detect && model != null ? "" : from,
