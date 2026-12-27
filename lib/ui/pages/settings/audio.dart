@@ -631,6 +631,18 @@ class _EnginesState extends ConsumerState<TTSEngines>
     final request = ++revision;
     try {
       final engines = engineNames(await flutterTts.getEngines as List);
+      if (!mounted || revision != request) return;
+      final selected = settings.ttsEngine;
+      if (!busy && selected == companionPackage && engines.contains(selected)) {
+        final languages = await flutterTts.getLanguages as List;
+        if (!mounted || revision != request || busy ||
+            settings.ttsEngine != selected) {
+          return;
+        }
+        ttsLanguages
+          ..clear()
+          ..addAll(languages.whereType<String>().toList()..sort());
+      }
       if (mounted && revision == request) {
         setState(() {
           ttsEngines = engines;
@@ -644,6 +656,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
 
   Future<void> choose(String? id) async {
     if (id == null || busy || !ttsEngines.contains(id)) return;
+    revision++;
     setState(() {
       busy = true;
       failed = false;
@@ -672,8 +685,17 @@ class _EnginesState extends ConsumerState<TTSEngines>
   Future<void> installVoice(String model) async {
     const channel = MethodChannel("ciyue/voiceInstall");
     try {
-      final ok = await channel.invokeMethod<bool>("install", model);
-      if (mounted) setState(() => failed = ok != true);
+      final status = await channel.invokeMethod<String>("install", model);
+      if (!mounted) return;
+      if (status == "conflict") {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context)!.voiceConflict)),
+        );
+      } else if (status == "installed") {
+        await refresh();
+      } else if (status != "cancelled") {
+        setState(() => failed = true);
+      }
     } catch (_) {
       if (mounted) setState(() => failed = true);
     }
@@ -721,13 +743,13 @@ class _EnginesState extends ConsumerState<TTSEngines>
         if (engines.contains(companionPackage))
           Wrap(
             children: [
-              for (final model in const [
-                "fa_IR-gyro-medium",
-                "en_US-ryan-medium",
+              for (final (model, label) in [
+                ("fa_IR-gyro-medium", l.downloadGyro),
+                ("en_US-ryan-medium", l.downloadRyan),
               ])
                 TextButton.icon(
                   icon: const Icon(Icons.download),
-                  label: Text(model),
+                  label: Text(label),
                   onPressed: busy ? null : () => installVoice(model),
                 ),
             ],

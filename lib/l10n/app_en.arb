@@ -1,4 +1,7 @@
 {
+  "downloadGyro": "Download Persian voice (Gyro)",
+  "downloadRyan": "Download English voice (Ryan)",
+  "voiceConflict": "Another voice is installed for this language. To switch, remove it in SherpaTTS (Ciyue), then retry.",
   "dictionaryDnsOff": "DNS off · Local filter only",
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "DNS over HTTPS",

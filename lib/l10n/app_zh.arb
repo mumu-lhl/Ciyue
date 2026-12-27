@@ -1,4 +1,7 @@
 {
+  "downloadGyro": "下载波斯语语音（Gyro）",
+  "downloadRyan": "下载英语语音（Ryan）",
+  "voiceConflict": "该语言已安装其他语音。若要更换，请在 SherpaTTS (Ciyue) 中移除原语音后重试。",
   "dictionaryDnsOff": "关闭 DNS，仅使用本地过滤",
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "加密 DNS（HTTPS）",

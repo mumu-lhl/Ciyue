@@ -125,10 +125,27 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var voiceInstall: io.flutter.plugin.common.MethodChannel.Result? = null
+
+    private fun finishVoiceInstall(status: String) {
+        val callback = voiceInstall
+        voiceInstall = null
+        callback?.success(status)
+    }
+
     override fun onActivityResult(
         requestCode: Int, resultCode: Int, data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7301) {
+            finishVoiceInstall(when (resultCode) {
+                RESULT_OK -> "installed"
+                RESULT_FIRST_USER -> "conflict"
+                RESULT_CANCELED -> "cancelled"
+                else -> "failed"
+            })
+            return
+        }
 
         // Handled separately from the copy flows below: cancellation must
         // also complete the pending MethodChannel result (with null), so
@@ -247,6 +264,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        finishVoiceInstall("cancelled")
         if (::configurator.isInitialized) {
             configurator.dispose()
         }
@@ -264,18 +282,19 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 val model = call.arguments as? String
-                if (model !in setOf("fa_IR-gyro-medium", "en_US-ryan-medium")) {
-                    result.success(false)
+                if (voiceInstall != null || model !in setOf("fa_IR-gyro-medium", "en_US-ryan-medium")) {
+                    result.success("failed")
                     return@setMethodCallHandler
                 }
                 val request = Intent().setClassName(
                     "org.woheller69.ttsengine.ciyue",
                     "com.k2fsa.sherpa.onnx.tts.engine.ManageLanguagesActivity"
                 ).putExtra("ciyue.model", model)
-                result.success(runCatching {
+                voiceInstall = result
+                runCatching {
                     // The engine verifies callingPackage before starting a download.
                     startActivityForResult(request, 7301)
-                }.isSuccess)
+                }.onFailure { finishVoiceInstall("failed") }
             }
     }
 
