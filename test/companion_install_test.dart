@@ -10,6 +10,24 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:flutter_tts/flutter_tts.dart";
 import "package:material_ui/material_ui.dart";
+import "package:shared_preferences/shared_preferences.dart";
+
+class _EmptyPrefs extends Fake implements SharedPreferencesWithCache {
+  @override
+  bool? getBool(String key) => null;
+
+  @override
+  int? getInt(String key) => null;
+
+  @override
+  double? getDouble(String key) => null;
+
+  @override
+  String? getString(String key) => null;
+
+  @override
+  List<String>? getStringList(String key) => null;
+}
 
 class _Speech extends Fake implements FlutterTts {
   late Future<List<String>> languages;
@@ -26,6 +44,7 @@ void main() {
   const channel = MethodChannel("ciyue/voiceInstall");
 
   setUpAll(() {
+    prefs = _EmptyPrefs();
     flutterTts = speech;
   });
 
