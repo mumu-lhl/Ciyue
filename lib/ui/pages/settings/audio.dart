@@ -641,6 +641,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
         ttsLanguages
           ..clear()
           ..addAll(languages.whereType<String>().toList()..sort());
+        settings.refresh();
       }
       if (mounted && revision == request) {
         setState(() {
@@ -654,7 +655,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
   }
 
   Future<void> choose(String? id) async {
-    if (id == null || busy || !ttsEngines.contains(id)) return;
+    if (id == null || busy || installing || !ttsEngines.contains(id)) return;
     revision++;
     setState(() {
       busy = true;
@@ -668,6 +669,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
       ttsLanguages
         ..clear()
         ..addAll(languages.whereType<String>().toList()..sort());
+      settings.refresh();
       final language = settings.ttsLanguage;
       if (language != null && ttsLanguages.contains(language)) {
         await flutterTts.setLanguage(language);
@@ -743,7 +745,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
             for (final id in engines)
               DropdownMenuItem(value: id, child: Text(engineLabel(id))),
           ],
-          onChanged: busy ? null : choose,
+          onChanged: locked ? null : choose,
         ),
         if (busy) const LinearProgressIndicator(),
         if (failed) Text(l.ttsEngineError),

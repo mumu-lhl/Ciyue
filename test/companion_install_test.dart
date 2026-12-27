@@ -4,6 +4,7 @@ import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/android_speech.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/ui/core/app_dropdown.dart";
 import "package:ciyue/ui/pages/settings/audio.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -13,6 +14,9 @@ import "package:material_ui/material_ui.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 class _EmptyPrefs extends Fake implements SharedPreferencesWithCache {
+  @override
+  Future<void> setString(String key, String value) async {}
+
   @override
   bool? getBool(String key) => null;
 
@@ -33,6 +37,18 @@ class _Speech extends Fake implements FlutterTts {
   late Future<List<String>> languages;
 
   @override
+  Future<int> setEngine(String engine) async => 1;
+
+  @override
+  Future<int> setPitch(double pitch) async => 1;
+
+  @override
+  Future<int> setSpeechRate(double rate) async => 1;
+
+  @override
+  Future<int> stop() async => 1;
+
+  @override
   Future<List<String>> get getEngines async => [companionPackage, "other"];
 
   @override
@@ -47,6 +63,10 @@ void main() {
     prefs = _EmptyPrefs();
     flutterTts = speech;
   });
+
+  AppDropdown<String> dropdown(WidgetTester tester) {
+    return tester.widget<AppDropdown<String>>(find.byType(AppDropdown<String>));
+  }
 
   Future<void> open(WidgetTester tester) async {
     settings.ttsEngine = companionPackage;
@@ -78,6 +98,7 @@ void main() {
     });
     await tester.tap(find.text("Download Persian voice (Gyro)"));
     await tester.pump();
+    expect(dropdown(tester).onChanged, isNull);
     final buttons = find.byWidgetPredicate((w) => w is TextButton);
     Iterable<TextButton> all() => tester.widgetList<TextButton>(buttons);
     expect(all().where((b) => b.onPressed == null), hasLength(2));
@@ -85,9 +106,24 @@ void main() {
     result.complete("installed");
     await tester.pumpAndSettle();
     expect(all().where((b) => b.onPressed == null), isEmpty);
+    expect(dropdown(tester).onChanged, isNotNull);
     final add = find.byIcon(Icons.add);
     await tester.ensureVisible(add);
     await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.text("fa"), findsOneWidget);
+  });
+
+  testWidgets("resume shows the first installed language", (tester) async {
+    await open(tester);
+    settings.ttsLanguage = null;
+    speech.languages = Future.value([]);
+    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.pumpAndSettle();
+    expect(find.text("fa"), findsNothing);
+    speech.languages = Future.value(["fa"]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(find.text("fa"), findsOneWidget);
   });
@@ -98,12 +134,16 @@ void main() {
     speech.languages = pending.future;
     await tester.tap(find.byIcon(Icons.refresh));
     await tester.pump();
-    settings.ttsEngine = "other";
-    ttsLanguages
-      ..clear()
-      ..add("de");
-    pending.complete(["fa"]);
+    speech.languages = Future.value(["de"]);
+    dropdown(tester).onChanged!("other");
     await tester.pumpAndSettle();
     expect(ttsLanguages, ["de"]);
+    speech.languages = Future.value(["en-US"]);
+    dropdown(tester).onChanged!(companionPackage);
+    await tester.pumpAndSettle();
+    expect(settings.ttsEngine, companionPackage);
+    pending.complete(["fa"]);
+    await tester.pumpAndSettle();
+    expect(ttsLanguages, ["en-US"]);
   });
 }
