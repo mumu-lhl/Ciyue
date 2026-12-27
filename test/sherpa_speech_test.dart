@@ -1,3 +1,4 @@
+import "package:ciyue/services/android_speech.dart";
 import "package:ciyue/services/tts.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -15,5 +16,66 @@ void main() {
     final spoken = persianSpeechText(text);
     expect(spoken, "یِکْ کتاب اَست. یکشنبه، استاد، یِک، keyboard");
     expect(persianSpeechText(spoken), spoken);
+  });
+
+  test("rate compensation applies only to SherpaTTS on Android", () {
+    expect(sherpaRate(0.5, 1.3), lessThan(0.5));
+    expect(
+      playbackSpeechRateFor(
+        isAndroid: true,
+        engine: sherpaPackage,
+        rate: 0.5,
+        pitch: 1.3,
+      ),
+      sherpaRate(0.5, 1.3),
+    );
+    for (final input in [
+      (isAndroid: true, engine: "com.google.android.tts"),
+      (isAndroid: true, engine: null),
+      (isAndroid: false, engine: sherpaPackage),
+    ]) {
+      expect(
+        playbackSpeechRateFor(
+          isAndroid: input.isAndroid,
+          engine: input.engine,
+          rate: 0.5,
+          pitch: 1.3,
+        ),
+        0.5,
+      );
+    }
+  });
+
+  test("Persian normalization applies only to SherpaTTS on Android", () {
+    const text = "يك کتاب است";
+    const spoken = "یِکْ کتاب اَست";
+    for (final language in ["fa", "fa-IR", "fa_IR", "fas", "FA"]) {
+      expect(
+        playbackTextFor(
+          isAndroid: true,
+          engine: sherpaPackage,
+          language: language,
+          text: text,
+        ),
+        spoken,
+        reason: language,
+      );
+    }
+    for (final input in [
+      (isAndroid: true, engine: "com.google.android.tts", language: "fa-IR"),
+      (isAndroid: true, engine: sherpaPackage, language: "en-US"),
+      (isAndroid: true, engine: sherpaPackage, language: null),
+      (isAndroid: false, engine: sherpaPackage, language: "fa-IR"),
+    ]) {
+      expect(
+        playbackTextFor(
+          isAndroid: input.isAndroid,
+          engine: input.engine,
+          language: input.language,
+          text: text,
+        ),
+        text,
+      );
+    }
   });
 }
