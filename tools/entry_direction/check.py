@@ -125,14 +125,65 @@ def check_mode(version, mode):
     time.sleep(1)
     shell(f"input tap 216 {MODES[mode]}")
     time.sleep(2)
+    verify_render(version, mode, mode)
+
+
+def verify_render(version, mode, label):
     for _ in range(10):
         screen = screenshot()
-        screen.save(OUT / f"{mode}.png")
+        screen.save(OUT / f"{label}.png")
         errors = compare(screen, version, mode)
         if not errors:
             return
         time.sleep(1)
-    raise AssertionError(f"{mode}: {errors}")
+    raise AssertionError(f"{label}: {errors}")
+
+
+def open_entry(version, prefix=""):
+    # Wait for the history row instead of tapping during the Flutter splash.
+    def home_ready():
+        screen = screenshot()
+        screen.save(OUT / f"{prefix}home.png")
+        return sum(screen.crop((94, 250, 138, 282)).convert("L").histogram()[:100]) > 30
+
+    wait_for(home_ready, "bus in search history", timeout=120)
+    pids = shell(f"pidof {PACKAGE} || true").split()
+    if not pids:
+        raise RuntimeError("Ciyue exited before opening the entry")
+    pid = pids[0]
+    shell("input tap 112 265")
+    expected = f"Loading com.android.webview version {version} ("
+    wait_for(lambda: expected in adb("logcat", "-d", f"--pid={pid}", "-s", "WebViewFactory:I"),
+             "WebViewFactory in Ciyue", timeout=120)
+
+    def entry_ready():
+        screen = screenshot()
+        screen.save(OUT / f"{prefix}initial.png")
+        return sum(screen.crop((10, 435, 308, 480)).convert("L").histogram()[:100]) > 100
+
+    wait_for(entry_ready, "native definition", timeout=120)
+    return pid
+
+
+def guard_session(version, pid, active):
+    problems = []
+    if not active():
+        problems.append(f"WebView provider changed (expected {version}, see provider.txt)")
+    if pid not in shell(f"pidof {PACKAGE} || true").split():
+        problems.append(f"Ciyue exited or restarted (expected PID {pid})")
+    if problems:
+        raise AssertionError("; ".join(problems))
+
+
+def check_restart(version, pid, active):
+    shell(f"am force-stop {PACKAGE}")
+    launch()
+    new_pid = open_entry(version, "restart-")
+    if new_pid == pid:
+        raise AssertionError("Ciyue retained the original PID after force-stop")
+    # LTR is the last selected mode. Reopening must not touch the menu.
+    verify_render(version, "ltr", "restart-ltr")
+    guard_session(version, new_pid, active)
 
 
 def main(version):
@@ -143,25 +194,7 @@ def main(version):
 
     wait_for(active, version)
     seed()
-    # Wait for the history row instead of tapping during the Flutter splash.
-    def home_ready():
-        screen = screenshot()
-        screen.save(OUT / "home.png")
-        return sum(screen.crop((94, 250, 138, 282)).convert("L").histogram()[:100]) > 30
-
-    wait_for(home_ready, "bus in search history", timeout=120)
-    pid = shell(f"pidof {PACKAGE}").split()[0]
-    shell("input tap 112 265")
-    expected = f"Loading com.android.webview version {version} ("
-    wait_for(lambda: expected in adb("logcat", "-d", f"--pid={pid}", "-s", "WebViewFactory:I"),
-             "WebViewFactory in Ciyue", timeout=120)
-
-    def entry_ready():
-        screen = screenshot()
-        screen.save(OUT / "initial.png")
-        return sum(screen.crop((10, 435, 308, 480)).convert("L").histogram()[:100]) > 100
-
-    wait_for(entry_ready, "native definition", timeout=120)
+    pid = open_entry(version)
     failures = []
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         for mode in MODES:
@@ -173,8 +206,17 @@ def main(version):
                 status = "FAIL"
             print(version, mode, status, flush=True)
             print(f"- WebView {version} / {mode}: {status}", file=summary, flush=True)
-    if failures or not active() or pid not in shell(f"pidof {PACKAGE}").split():
-        raise SystemExit(f"Entry checks failed: {failures}")
+        try:
+            guard_session(version, pid, active)
+            if not failures:
+                check_restart(version, pid, active)
+                print(f"- WebView {version} / LTR after restart: PASS", file=summary)
+        except (AssertionError, RuntimeError, subprocess.SubprocessError) as exc:
+            failures.append(str(exc))
+        if failures:
+            reason = "; ".join(failures)
+            print(f"- WebView {version} / FAIL: {reason}", file=summary)
+            raise SystemExit(f"Entry checks failed: {reason}")
 
 
 if __name__ == "__main__":

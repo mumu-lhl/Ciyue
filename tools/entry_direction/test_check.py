@@ -1,12 +1,34 @@
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from PIL import Image
 
-from check import MODES, compare
+from check import MODES, check_restart, compare, guard_session
 
 
 class DirectionCheckTest(unittest.TestCase):
+    @patch("check.shell", return_value="123")
+    def test_provider_change(self, shell):
+        with self.assertRaisesRegex(AssertionError, "provider changed"):
+            guard_session("83", "123", lambda: False)
+
+    @patch("check.shell", return_value="")
+    def test_process_exit(self, shell):
+        with self.assertRaisesRegex(AssertionError, "PID 123"):
+            guard_session("83", "123", lambda: True)
+
+    @patch("check.shell", return_value="456")
+    @patch("check.open_entry", return_value="456")
+    @patch("check.verify_render")
+    def test_restart_reads_ltr_without_selecting_it(self, render, entry, shell):
+        check_restart("83", "123", lambda: True)
+        render.assert_called_once_with("83", "ltr", "restart-ltr")
+        self.assertFalse(any("input tap" in c.args[0] for c in shell.call_args_list))
+        render.side_effect = AssertionError("lost direction")
+        with self.assertRaisesRegex(AssertionError, "lost direction"):
+            check_restart("83", "123", lambda: True)
+
     def references(self):
         for family in ("66", "83"):
             for mode in MODES:

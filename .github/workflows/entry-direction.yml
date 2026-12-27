@@ -2,26 +2,18 @@ name: Android entry direction
 on:
   workflow_dispatch:
     inputs:
-      accept_preview_license:
-        description: Accept the Android SDK Preview License for the API 28 test image
+      accept_api28_preview_license:
+        description: Accept the Android SDK Preview License to install the API 28 image and run all four diagnostics
         type: boolean
+        required: true
         default: false
-  push:
-    paths:
-      - .github/workflows/entry-direction.yml
-      - tools/entry_direction/**
-      - tools/make_direction_fixtures.py
 
 permissions:
   contents: read
 
 jobs:
   apk:
-    # Fork owners can explicitly opt in for a single push.
-    if: >-
-      inputs.accept_preview_license ||
-      (github.event.repository.fork && github.actor == github.repository_owner &&
-       contains(github.event.head_commit.message, '[accept-api28-test-license]'))
+    if: inputs.accept_api28_preview_license
     uses: ./.github/workflows/android-build.yml
     with:
       flutter_version: 3.50.3
@@ -41,13 +33,18 @@ jobs:
       matrix:
         webview: ['66.0.3359.158', '83.0.4103.120', '101.0.4951.61', '113.0.5672.136']
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: DirectionAPK
           path: apk
+      - uses: actions/cache@v6
+        if: matrix.webview != '66.0.3359.158'
+        with:
+          path: provider.apk
+          key: webview-${{ matrix.webview }}-${{ hashFiles('tools/entry_direction/provider.py') }}
       - name: Prepare disposable Android 9 emulator
         run: |
           sudo apt-get update -qq
@@ -59,7 +56,7 @@ jobs:
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "system-images;android-28;default;x86_64" <<< y
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "system-images;android-28;default;x86_64" <<< y
           "$ANDROID_HOME/emulator/emulator" -no-window -version
       - name: Test Auto, RTL and LTR inside Ciyue
         env:

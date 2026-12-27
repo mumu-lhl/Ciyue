@@ -3,7 +3,7 @@
 
 Run python3 tools/make_direction_fixtures.py OUTPUT_DIR with a new directory.
 Import both books into an otherwise empty group and look up "bus". Switch
-between Auto, RTL and LTR, then reopen the app to check persistence.
+from Auto to RTL to LTR, then restart the app and verify LTR on "bus".
 
 Compare the closing punctuation with the native entry. In Auto the HTML
 paragraph has explicit RTL alignment. The CSS label reports whether Ciyue

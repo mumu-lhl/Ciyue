@@ -24,6 +24,11 @@ IMAGES = {
 
 def extract(major, output):
     revision, start, length, digest = IMAGES[major]
+    if output.is_file():
+        with output.open("rb") as cached:
+            if hashlib.file_digest(cached, "sha256").hexdigest() == digest:
+                return
+        output.unlink()
     url = ("https://dl.google.com/android/repository/sys-img/android/"
            f"x86_64-{revision}.zip")
     with tempfile.TemporaryDirectory() as tmp:
