@@ -1,4 +1,12 @@
-"""Exercise the paired StarDict books on a disposable, rooted API 28 AVD."""
+"""Exercise the paired StarDict books on a disposable, rooted API 28 AVD.
+
+Snapshot diagnostic, not a permanent CI gate: the pixel rows, tap coordinates,
+182px content offset, package name and dictionary_list.sqlite schema below are
+pinned to Ciyue Full Dev `99003bc` (Flutter 3.50.3) on an API 28 x86_64 AVD at
+400x760 / 200 dpi. UI, font, menu or DB schema changes require re-recording the
+reference PNGs in this directory. Triggered manually via
+.github/workflows/entry-direction.yml.
+"""
 import io
 import os
 import subprocess

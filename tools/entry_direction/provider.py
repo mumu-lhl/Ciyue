@@ -11,7 +11,9 @@ from dissect.extfs import ExtFS
 from dissect.util.stream import RangeStream
 
 # SDK revision, product extent (start and length in 512-byte sectors relative
-# to super), SHA-256 of the APK. These offsets apply only to these revisions.
+# to super), SHA-256 of the APK. These offsets are pinned to these exact AOSP
+# system images for the manual entry-direction diagnostic (API 28 / Flutter
+# 3.50.3 baseline) and apply only to these revisions.
 IMAGES = {
     "83": ("30_r11", 2318336, 517024,
            "feb78c88510ae408e659a815bf82695282c5a83b7748634437d7456520d5d484"),
