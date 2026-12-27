@@ -1,3 +1,7 @@
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import com.android.build.api.variant.FilterConfiguration.FilterType.*
 import java.util.Properties
 import java.io.FileInputStream
@@ -165,4 +169,64 @@ androidComponents {
             output.versionCode.set(flutter.versionCode * 10000 + abiCode * 1000)
         }
     }
+}
+
+// Keep the pinned model cache outside build/ so flutter clean and offline
+// rebuilds can reuse it. Only verified files enter the generated asset tree.
+abstract class BundlePersianOcr : DefaultTask() {
+    @get:OutputDirectory abstract val output: DirectoryProperty
+    @get:Internal abstract val cache: DirectoryProperty
+    @get:Input abstract val offline: Property<Boolean>
+    @get:Input abstract val sources: MapProperty<String, String>
+
+    @TaskAction
+    fun bundle() {
+        for ((name, spec) in sources.get()) {
+            val (path, digest) = spec.split("#")
+            val file = cache.file(digest).get().asFile
+            fun verified(candidate: File): Boolean {
+                if (!candidate.isFile) return false
+                val hash = MessageDigest.getInstance("SHA-256")
+                candidate.inputStream().use { input ->
+                    val block = ByteArray(65536)
+                    while (true) {
+                        val size = input.read(block)
+                        if (size < 0) break
+                        hash.update(block, 0, size)
+                    }
+                }
+                return hash.digest().joinToString("") { "%02x".format(it) } == digest
+            }
+            if (!verified(file)) {
+                check(!offline.get()) { "Missing verified OCR model. Populate $file with $path" }
+                file.parentFile.mkdirs()
+                val temp = File.createTempFile("ocr", ".part", file.parentFile)
+                try {
+                    val connection = URI("https://huggingface.co/$path").toURL().openConnection()
+                    connection.connectTimeout = 30000
+                    connection.readTimeout = 120000
+                    connection.getInputStream().use { input ->
+                        temp.outputStream().use { input.copyTo(it) }
+                    }
+                    check(verified(temp)) { "SHA-256 mismatch for $name" }
+                    Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                } finally {
+                    temp.delete()
+                }
+            }
+            file.copyTo(output.file("ketab/$name").get().asFile, overwrite = true)
+        }
+    }
+}
+
+val bundlePersianOcr = tasks.register<BundlePersianOcr>("bundlePersianOcr") {
+    output.set(layout.buildDirectory.dir("generated/ketabAssets"))
+    cache.set(gradle.gradleUserHomeDir.resolve("caches/ciyue-ocr"))
+    offline.set(gradle.startParameter.isOffline)
+    sources.put("det.onnx", "PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/2ba1506c0380b8f0b03dd142459aac66d4421f6c/inference.onnx#193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8")
+    sources.put("rec.onnx", "iw4p/ketab-ocr/resolve/0aad2d7444c142b433e19ddf7c2f62520db8bd1b/models/v10.onnx#98208e30cc78d10baa4db833f6152904b70ff36d9690fb96dc310ae23e15d144")
+}
+
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(bundlePersianOcr, BundlePersianOcr::output)
 }
