@@ -8,12 +8,21 @@ import "package:crypto/crypto.dart";
 import "package:sherpa_onnx/sherpa_onnx.dart" as sherpa;
 
 enum SpeechModel {
-  shenava("45847bbd09aa895770e94a1eedb0866e357b60679155ffd05dc21e480d5c4d3b"),
-  tiny("c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1"),
-  small("486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6");
+  shenava(
+    "Shenava Koochik · 95 MiB",
+    "45847bbd09aa895770e94a1eedb0866e357b60679155ffd05dc21e480d5c4d3b",
+  ),
+  tiny(
+    "Tiny · 111 MiB",
+    "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
+  ),
+  small(
+    "Small · 610 MiB",
+    "486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6",
+  );
 
-  const SpeechModel(this.digest);
-  final String digest;
+  const SpeechModel(this.label, this.digest);
+  final String label, digest;
   String get model => this == shenava
       ? "sherpa-onnx-nemo-ctc-fa-shenava-koochik-v1.0-non-streaming-int8-2026-06-26"
       : "sherpa-onnx-whisper-$name";
@@ -122,21 +131,13 @@ Future<void> installSpeechModel(
   }
 }
 
-({String text, String language}) recognizeSpeech(
+typedef SpeechResult = ({String text, String language});
+
+sherpa.OfflineRecognizer _openModel(
   String dir,
-  Int16List pcm,
   String language, {
   bool persian = false,
 }) {
-  final model = _openModel(dir, language, persian);
-  try {
-    return _recognize(model, pcm, persian);
-  } finally {
-    model.free();
-  }
-}
-
-sherpa.OfflineRecognizer _openModel(String dir, String language, bool persian) {
   sherpa.initBindings();
   return sherpa.OfflineRecognizer(
     sherpa.OfflineRecognizerConfig(
@@ -165,11 +166,11 @@ sherpa.OfflineRecognizer _openModel(String dir, String language, bool persian) {
   );
 }
 
-({String text, String language}) _recognize(
+SpeechResult _decode(
   sherpa.OfflineRecognizer model,
-  Int16List pcm,
-  bool persian,
-) {
+  Int16List pcm, {
+  bool persian = false,
+}) {
   final st = model.createStream();
   try {
     final samples = Float32List(pcm.length);
@@ -182,6 +183,153 @@ sherpa.OfflineRecognizer _openModel(String dir, String language, bool persian) {
     return (text: r.text.trim(), language: persian ? "fa" : r.lang);
   } finally {
     st.free();
+  }
+}
+
+Future<SpeechResult> _whisper(String dir, Int16List pcm, String language) =>
+    Isolate.run(() {
+      final model = _openModel(dir, language);
+      try {
+        return _decode(model, pcm);
+      } finally {
+        model.free();
+      }
+    });
+
+// Keep native handles on their owning isolate. Each utterance still gets
+// its own stream, so no audio or recognition state crosses turn boundaries.
+Future<void> _shenava((SendPort, String) args) async {
+  final (reply, dir) = args;
+  final requests = ReceivePort();
+  sherpa.OfflineRecognizer? model;
+  try {
+    model = _openModel(dir, "fa", persian: true);
+    reply.send(requests.sendPort);
+    await for (final pcm in requests) {
+      if (pcm == null) break;
+      reply.send(_decode(model, pcm as Int16List, persian: true));
+    }
+  } catch (error, stack) {
+    reply.send((error.toString(), stack.toString()));
+  } finally {
+    requests.close();
+    model?.free();
+  }
+}
+
+class _Worker {
+  final _port = ReceivePort();
+  late final _events = StreamIterator<dynamic>(_port);
+  SendPort? _requests;
+
+  Future<Object> _next() async {
+    if (!await _events.moveNext() || _events.current == null) {
+      throw StateError("Shenava worker exited");
+    }
+    final Object value = _events.current;
+    if (value case (final String message, final String stack)) {
+      Error.throwWithStackTrace(
+        StateError(message),
+        StackTrace.fromString(stack),
+      );
+    }
+    return value;
+  }
+
+  Future<void> prepare(String dir) async {
+    if (_requests == null) {
+      await Isolate.spawn(_shenava, (
+        _port.sendPort,
+        dir,
+      ), onExit: _port.sendPort);
+      _requests = await _next() as SendPort;
+    }
+  }
+
+  Future<SpeechResult> decode(String dir, Int16List pcm) async {
+    await prepare(dir);
+    _requests!.send(pcm);
+    return await _next() as SpeechResult;
+  }
+
+  void close() {
+    _requests?.send(null);
+    _port.close();
+    unawaited(_events.cancel());
+  }
+}
+
+class SpeechSession {
+  // Bound native memory even if the conversation page stays open.
+  Timer? _idle;
+  _Worker? _worker;
+  String? _path;
+  Future<void> _tail = Future.value();
+  bool _closed = false;
+
+  _Worker _acquire(String path) {
+    _idle?.cancel();
+    if (_path != path) _release();
+    _path = path;
+    return _worker ??= _Worker();
+  }
+
+  // Overlap cold startup with microphone capture. A failed preload is
+  // retried by decodeSpeech, where the UI can report a persistent error.
+  Future<void> preparePersian(String path) {
+    return _tail = _tail.then((_) async {
+      if (_closed) return;
+      try {
+        await _acquire(path).prepare(path);
+        _idle = Timer(const Duration(minutes: 2), _release);
+      } catch (_) {
+        _release();
+      }
+    });
+  }
+
+  Future<SpeechResult> decodeSpeech(
+    String dir,
+    Int16List pcm,
+    String language, {
+    String? persianDir,
+  }) {
+    if (_closed) return Future.error(StateError("Speech session closed"));
+    final turn = _tail.then((_) async {
+      if (_closed) throw StateError("Speech session closed");
+      if (language != "fa" || persianDir == null) {
+        final draft = await _whisper(dir, pcm, language);
+        if (language.isNotEmpty ||
+            draft.language != "fa" ||
+            persianDir == null) {
+          return draft;
+        }
+      }
+      if (_closed) throw StateError("Speech session closed");
+      final worker = _acquire(persianDir);
+      try {
+        final result = await worker.decode(persianDir, pcm);
+        _idle = Timer(const Duration(minutes: 2), _release);
+        return result;
+      } catch (_) {
+        _release();
+        rethrow;
+      }
+    });
+    _tail = turn.then<void>((_) {}, onError: (Object _) {});
+    return turn;
+  }
+
+  void _release() {
+    _idle?.cancel();
+    _worker?.close();
+    _worker = null;
+  }
+
+  Future<void> close() async {
+    _closed = true;
+    await _tail;
+    _release();
   }
 }
 
@@ -236,13 +384,13 @@ class LectureDecoder {
 
   static Future<void> _serve((SendPort, String, String, bool) args) async {
     final (reply, dir, language, persian) = args;
-    final model = _openModel(dir, language, persian);
+    final model = _openModel(dir, language, persian: persian);
     final input = ReceivePort();
     try {
       reply.send(input.sendPort);
       await for (final samples in input) {
         if (samples == null) break;
-        reply.send(_recognize(model, samples as Int16List, persian).text);
+        reply.send(_decode(model, samples as Int16List, persian: persian).text);
       }
     } finally {
       input.close();
@@ -250,19 +398,3 @@ class LectureDecoder {
     }
   }
 }
-
-Future<({String text, String language})> decodeSpeech(
-  String dir,
-  Int16List pcm,
-  String language, {
-  String? persianDir,
-}) => Isolate.run(() {
-  if (language == "fa" && persianDir != null) {
-    return recognizeSpeech(persianDir, pcm, "fa", persian: true);
-  }
-  final draft = recognizeSpeech(dir, pcm, language);
-  if (language.isEmpty && draft.language == "fa" && persianDir != null) {
-    return recognizeSpeech(persianDir, pcm, "fa", persian: true);
-  }
-  return draft;
-});

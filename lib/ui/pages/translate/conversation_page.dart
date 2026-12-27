@@ -63,10 +63,18 @@ class _ConversationPageState extends State<ConversationPage>
   String? modelRoot;
   SpeechModel? whisper;
   bool persian = false;
+  SpeechSession? _speech;
+
+  void _releaseSpeech() {
+    unawaited(_speech?.close());
+    _speech = null;
+  }
+
   final history = ConversationHistory();
   bool canStart(String language) => allowMic || (language == "fa" && persian);
   void select(SpeechModel size, bool enabled) {
     if (size == SpeechModel.shenava) {
+      if (!enabled) _releaseSpeech();
       persian = enabled;
       unawaited(prefs.setBool("conversationShenava", enabled));
     } else {
@@ -974,11 +982,10 @@ class _ConversationPageState extends State<ConversationPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if ((state == AppLifecycleState.paused ||
-            state == AppLifecycleState.hidden) &&
-        busy &&
-        !(lecture != null && (floating || playback))) {
-      stop();
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (busy && !(lecture != null && (floating || playback))) stop();
+      _releaseSpeech();
     }
     if (state == AppLifecycleState.resumed &&
         !busy &&
@@ -1013,6 +1020,7 @@ class _ConversationPageState extends State<ConversationPage>
 
   @override
   void dispose() {
+    _releaseSpeech();
     WidgetsBinding.instance.removeObserver(this);
     lectureChannel.setMethodCallHandler(null);
     channel.setMethodCallHandler(null);
@@ -1203,6 +1211,13 @@ class _ConversationPageState extends State<ConversationPage>
         final model = whisper;
         final usePersian = persian && from == "fa";
         if (model == null && !usePersian) return audio("listen", from);
+        if (usePersian && (!detect || model == null)) {
+          unawaited(
+            (_speech ??= SpeechSession()).preparePersian(
+              modelDir(SpeechModel.shenava),
+            ),
+          );
+        }
         final data = await channel
             .invokeMethod<Uint8List>("capture")
             .timeout(
@@ -1215,7 +1230,7 @@ class _ConversationPageState extends State<ConversationPage>
         if (!mounted || id != generation || data == null) return "";
         setState(() => partial = l.conversationProcessing);
         final pcm = Int16List.view(Uint8List.fromList(data).buffer);
-        final result = await decodeSpeech(
+        final result = await (_speech ??= SpeechSession()).decodeSpeech(
           modelDir(model ?? SpeechModel.shenava),
           pcm,
           detect && model != null ? "" : from,
