@@ -5,11 +5,11 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/android_speech.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/pages/settings/audio.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:flutter_tts/flutter_tts.dart";
+import "package:material_ui/material_ui.dart";
 
 class _Speech extends Fake implements FlutterTts {
   late Future<List<String>> languages;
