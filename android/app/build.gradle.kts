@@ -140,6 +140,12 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
     implementation("com.alphacephei:vosk-android:0.3.75")
 
+    // Flutter plugins bring older test libraries into the debug runtime.
+    // AGP resolves instrumentation dependencies consistently with that runtime.
+    constraints {
+        add("debugImplementation", "androidx.test:runner:1.6.2")
+        add("debugImplementation", "junit:junit:4.13.2")
+    }
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("junit:junit:4.13.2")
