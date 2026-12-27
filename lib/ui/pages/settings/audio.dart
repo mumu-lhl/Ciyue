@@ -660,7 +660,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
       if (language != null && ttsLanguages.contains(language)) {
         await flutterTts.setLanguage(language);
       }
-      await flutterTts.setSpeechRate(settings.ttsSpeechRate);
+      await flutterTts.setSpeechRate(playbackSpeechRate);
       await flutterTts.setPitch(settings.ttsPitch);
     } catch (_) {
       if (mounted) setState(() => failed = true);
@@ -1156,7 +1156,7 @@ class _TTSSpeechControlsState extends State<TTSSpeechControls> {
             // utterance, so there is no live instance to update;
             // flutter_tts is never touched on Linux.
             if (!Platform.isLinux) {
-              await flutterTts.setSpeechRate(value);
+              await flutterTts.setSpeechRate(playbackSpeechRate);
             }
           },
         ),
@@ -1170,6 +1170,9 @@ class _TTSSpeechControlsState extends State<TTSSpeechControls> {
           onChangeEnd: (value) async {
             await settings.setTTSPitch(value);
             if (!Platform.isLinux) {
+              if (Platform.isAndroid) {
+                await flutterTts.setSpeechRate(playbackSpeechRate);
+              }
               await flutterTts.setPitch(value);
             }
           },
@@ -1197,7 +1200,7 @@ class _TTSSpeechControlsState extends State<TTSSpeechControls> {
                 return;
               }
               await applyTtsSettings(flutterTts);
-              await flutterTts.speak(text);
+              await flutterTts.speak(playbackText(text));
             },
           ),
         ),

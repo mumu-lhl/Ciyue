@@ -103,5 +103,5 @@ Future<void> playSoundOfWord(
     await TtsHelper.toggleSpeak(word);
     return;
   }
-  await flutterTts.speak(word);
+  await flutterTts.speak(playbackText(word));
 }

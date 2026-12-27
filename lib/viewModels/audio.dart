@@ -11,6 +11,7 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/mdd_reader_pool.dart";
 import "package:ciyue/services/online_pronunciation.dart";
+import "package:ciyue/services/tts.dart" show playbackText;
 import "package:ciyue/services/windows_pronunciation.dart";
 import "package:ciyue/services/zip_archive_reader.dart";
 import "package:lingvo_audio/lingvo_audio.dart";
@@ -353,7 +354,7 @@ class AudioModel extends ChangeNotifier {
 
     try {
       _setupTtsHandlers();
-      final result = await flutterTts.speak(word);
+      final result = await flutterTts.speak(playbackText(word));
       if (Platform.isAndroid && result == 0) {
         _onPlaybackComplete();
         return PronunciationResult.unavailable;

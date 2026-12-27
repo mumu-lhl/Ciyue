@@ -1,5 +1,6 @@
 import "dart:async";
 import "dart:io";
+import "dart:math" as math;
 import "dart:typed_data";
 
 import "package:audioplayers/audioplayers.dart";
@@ -9,6 +10,35 @@ import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/windows_pronunciation.dart";
 import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:flutter_tts/flutter_tts.dart";
+
+bool get _sherpa =>
+    Platform.isAndroid && settings.ttsEngine == "org.woheller69.ttsengine";
+
+/// Sherpa resamples pitch after synthesis. Its generation speed is nonlinear,
+/// so the built-in compensation leaves a residual tempo change on Piper.
+/// Limit the correction outside the calibrated range to avoid extreme rates.
+double sherpaRate(double rate, double pitch) {
+  final factor = math.pow(pitch.clamp(0.75, 1.3), -0.52);
+  return (rate * factor).clamp(0.1, 1.0).toDouble();
+}
+
+double get playbackSpeechRate => _sherpa
+    ? sherpaRate(settings.ttsSpeechRate, settings.ttsPitch)
+    : settings.ttsSpeechRate;
+
+String persianSpeechText(String text) {
+  final normalized = text.replaceAll("ي", "ی").replaceAll("ك", "ک");
+  return normalized.replaceAllMapped(
+    RegExp(r"(^|[\s،؛«])(یک|است)(?=$|[\s،؛»؟.!])"),
+    (m) => "${m[1]}${m[2] == "یک" ? "یِکْ" : "اَست"}",
+  );
+}
+
+String playbackText(String text) {
+  if (!_sherpa) return text;
+  final lang = settings.ttsLanguage?.toLowerCase().split(RegExp("[-_]")).first;
+  return lang == "fa" || lang == "fas" ? persianSpeechText(text) : text;
+}
 
 /// Applies the user's TTS settings (engine, language, speech rate, pitch)
 /// to a flutter_tts instance. Used at startup for the shared instance and
@@ -22,7 +52,7 @@ Future<void> applyTtsSettings(FlutterTts tts) async {
   if (settings.ttsLanguage != null) {
     await tts.setLanguage(settings.ttsLanguage!);
   }
-  await tts.setSpeechRate(settings.ttsSpeechRate);
+  await tts.setSpeechRate(playbackSpeechRate);
   await tts.setPitch(settings.ttsPitch);
 }
 
@@ -188,7 +218,7 @@ class TtsHelper {
       await _prepare();
       if (_generation != generation) return;
       _speaking = clean;
-      final result = await flutterTts.speak(clean);
+      final result = await flutterTts.speak(playbackText(clean));
       if (result == 0 && _generation == generation) {
         _speaking = null;
         onUnavailable?.call();
