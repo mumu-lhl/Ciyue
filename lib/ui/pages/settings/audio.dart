@@ -607,6 +607,7 @@ class TTSEngines extends ConsumerStatefulWidget {
 class _EnginesState extends ConsumerState<TTSEngines>
     with WidgetsBindingObserver {
   bool busy = false, failed = false;
+  bool installing = false;
   int revision = 0;
 
   @override
@@ -681,6 +682,11 @@ class _EnginesState extends ConsumerState<TTSEngines>
   }
 
   Future<void> installVoice(String model) async {
+    if (busy || installing) return;
+    setState(() {
+      installing = true;
+      failed = false;
+    });
     const channel = MethodChannel("ciyue/voiceInstall");
     try {
       final status = await channel.invokeMethod<String>("install", model);
@@ -696,6 +702,8 @@ class _EnginesState extends ConsumerState<TTSEngines>
       }
     } catch (_) {
       if (mounted) setState(() => failed = true);
+    } finally {
+      if (mounted) setState(() => installing = false);
     }
   }
 
@@ -721,6 +729,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
     ref.watch(settingsProvider);
     final engines = engineNames(ttsEngines);
     final installed = engines.contains(sherpaPackage);
+    final locked = busy || installing;
     final l = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -748,7 +757,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
                 TextButton.icon(
                   icon: const Icon(Icons.download),
                   label: Text(label),
-                  onPressed: busy ? null : () => installVoice(model),
+                  onPressed: locked ? null : () => installVoice(model),
                 ),
             ],
           ),
