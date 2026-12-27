@@ -4,7 +4,7 @@
 [`ACTION_PROCESS_TEXT`](https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT)，
 而是一个更老、没有正式文档、却在阅读器圈沿用至今的约定：**ColorDict Intent 协议**。
 
-[悬浮窗使用指南](../guide/reading-mode)说明了怎么用；本页解释这套协议*为什么*长这样、几何参数*从哪来*，以及实现一个兼容的阅读器或辞典端*必须*（和*不必*）做什么。
+[悬浮窗常见问题](../guide/faq)说明了怎么设置和使用；本页解释这套协议*为什么*长这样、几何参数*从哪来*，以及实现一个兼容的阅读器或辞典端*必须*（和*不必*）做什么。
 
 ## 协议长什么样
 
@@ -48,9 +48,11 @@
 - **[FBReader（开源版 FBReaderJ）](https://github.com/geometer/FBReaderJ)**：用 `PopupFrameMetric(metrics, selectionTop, selectionBottom)` 比较选区上下余量，
   取较大一侧、减去一点边距，再夹在 `minHeight` 和 `maxHeight`（不超过屏高 2/3）之间。
 
-耐人寻味的是，这两家对 `EXTRA_GRAVITY` 的理解**正好相反**：FBReader 里「窗口放底部」写 `Gravity.BOTTOM`，
-而静读天下选区在上半屏（窗口也在上方）时写 `Gravity.TOP`。但因为辞典端各自按自己理解的语义摆窗，
-最终用户看到的都是「窗口避开选中词」。这正是**没有正式规范、靠实现之间互相收敛**的事实标准的典型样子。
+耐人寻味的是，这两家对 `EXTRA_GRAVITY` 的理解**并不一致**：FBReader 里「窗口放底部」写 `Gravity.BOTTOM`，
+而据外部资料静读天下在选区位于上半屏时写 `Gravity.TOP`（该映射未在本仓库中验证）。辞典端不会针对阅读器做反转：
+词悦对 `Gravity.TOP` 只是把请求的可用带贴顶、对 `Gravity.BOTTOM` 贴底，再按用户设置的弹窗位置在带内对齐。
+因此按上面描述的 `TOP` 映射并不能保证避让——贴顶的带若足够高、延伸到选区所在位置，仍会盖住选中词。
+这正是**没有正式规范、靠实现之间松散收敛**的事实标准的典型样子。
 
 ### 辞典端如何接住
 
@@ -64,7 +66,7 @@
   有几何则进 `HALF` 半屏模式，没有则退化成 `TRANSPARENT` 居中卡片。
   `ColorDict.geometry()` 把 `EXTRA_GRAVITY` 按垂直方向归一到 `TOP`/`BOTTOM`，并读取正数宽高与四边距；
   `FloatingWindowActivity.applyWindowLayout()` 在窗口**创建时**就用 `Window.setLayout/setGravity` 定好尺寸，
-  再按 `readPanelFraction` 设一个上限，避免阅读器请求撑满整屏。
+  再按 `readPanelFraction` 把尺寸限制到用户配置的宽高比例（该比例最高可调到 1.0，因此并不保证弹窗一定非全屏）。
   转发给浮窗 Activity 时，`forwardGeometry()` 只拷贝几何相关的键，避免无关 extra 影响布局。
 
 词悦有意**不使用**阅读器报来的四边 margin：主流阅读器（如静读天下）固定四边报 `4`，

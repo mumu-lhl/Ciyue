@@ -10,9 +10,10 @@ word. This path does not use Android's standard
 it uses an older, undocumented convention that is still widespread among Android
 readers: the **ColorDict Intent protocol**.
 
-The [reading mode guide](../guide/reading-mode) covers how to use the floating
-window. This page explains *why* the protocol looks the way it does, *where* the
-geometry parameters came from, and what a compatible reader or dictionary app
+The [floating window FAQ](../guide/faq) covers how to set up and use the
+floating window. This page explains *why* the protocol looks the way it does,
+*where* the geometry parameters came from, and what a compatible reader or
+dictionary app
 *must* (and *need not*) implement.
 
 ## What the protocol looks like
@@ -74,11 +75,15 @@ the window accordingly. Two representative implementations:
 
 Tellingly, the two readers **disagree on the meaning of `EXTRA_GRAVITY`**:
 FBReader writes `Gravity.BOTTOM` for "place the window at the bottom", while
-Moon+ Reader writes `Gravity.TOP` when the selection is in the upper half (and
-the window is also up top). Yet because each dictionary app places the window
-according to its own interpretation, users see the same result in both cases —
-the window avoids the selected word. This is characteristic of a *de facto*
-standard that converges through implementations rather than a specification.
+Moon+ Reader reportedly writes `Gravity.TOP` when the selection is in the upper
+half — a mapping that is not verified in this repository. Dictionary apps do not
+invert gravity per reader: Ciyue anchors the requested band at the top for
+`Gravity.TOP` and at the bottom for `Gravity.BOTTOM`, then aligns the popup
+inside that band according to the user's popup position. Under the `TOP` mapping
+described above, avoidance is therefore not guaranteed: a top-anchored band tall
+enough to reach the selection can still cover it. This is characteristic of a
+*de facto* standard that converges loosely through implementations rather than
+a specification.
 
 ### How dictionary apps pick it up
 
@@ -98,8 +103,10 @@ lay out its window accordingly:
   `ColorDict.geometry()` normalizes `EXTRA_GRAVITY` to `TOP`/`BOTTOM` along the
   vertical axis and reads positive width/height and the four margins.
   `FloatingWindowActivity.applyWindowLayout()` sets the size with
-  `Window.setLayout/setGravity` **when the window is created**, then caps it via
-  `readPanelFraction` so an oversized reader request cannot fill the whole screen.
+  `Window.setLayout/setGravity` **when the window is created**, then limits it
+  to the user's configured panel fractions via `readPanelFraction` (which may be
+  set as high as 1.0, so this does not by itself guarantee a non-full-screen
+  popup).
   When forwarding the intent to the floating Activity, `forwardGeometry()` copies
   only geometry-related keys so unrelated extras cannot affect the layout.
 
