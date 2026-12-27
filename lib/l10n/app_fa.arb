@@ -1,7 +1,9 @@
 {
   "downloadGyro": "دانلود صدای فارسی (Gyro)",
   "downloadRyan": "دانلود صدای انگلیسی (Ryan)",
-  "voiceConflict": "صدای دیگری برای این زبان نصب است. برای تغییر، آن را در SherpaTTS (Ciyue) حذف کنید و دوباره تلاش کنید.",
+  "voiceConflict": "صدای فعلی این زبان جایگزین شود؟ صدای قبلی فقط پس از دانلود موفق صدای جدید حذف می‌شود.",
+  "replaceVoice": "جایگزینی صدا",
+  "voiceUpdateRequired": "برای جایگزینی صدا، SherpaTTS (Ciyue) را به‌روز کنید.",
   "dictionaryDnsOff": "DNS خاموش · فقط فیلتر محلی",
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "DNS روی HTTPS",

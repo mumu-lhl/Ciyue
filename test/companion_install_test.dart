@@ -114,6 +114,33 @@ void main() {
     expect(find.text("fa"), findsOneWidget);
   });
 
+  testWidgets("only explicit confirmation replaces the voice", (tester) async {
+    await open(tester);
+    final calls = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return call.method == "install" ? "conflict:17:old" : "installed";
+    });
+    final download = find.text("Download Persian voice (Gyro)");
+    await tester.tap(download);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Cancel"));
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(1));
+    await tester.tap(download);
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(2));
+    await tester.tap(find.text("Replace voice"));
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(3));
+    expect(calls.last.method, "replace");
+    expect(calls.last.arguments, {
+      "model": "fa_IR-gyro-medium",
+      "previous": "17:old",
+    });
+  });
+
   testWidgets("resume shows the first installed language", (tester) async {
     await open(tester);
     settings.ttsLanguage = null;

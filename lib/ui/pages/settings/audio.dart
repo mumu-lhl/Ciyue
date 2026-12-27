@@ -683,7 +683,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
     }
   }
 
-  Future<void> installVoice(String model) async {
+  Future<void> installVoice(String model, String label) async {
     if (busy || installing) return;
     setState(() {
       installing = true;
@@ -691,13 +691,43 @@ class _EnginesState extends ConsumerState<TTSEngines>
     });
     const channel = MethodChannel("ciyue/voiceInstall");
     try {
-      final status = await channel.invokeMethod<String>("install", model);
+      var status = await channel.invokeMethod<String>("install", model);
       if (!mounted) return;
-      if (status == "conflict") {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.voiceConflict)),
+      if (status == "unsupported") {
+        final message = AppLocalizations.of(context)!.voiceUpdateRequired;
+        final messenger = ScaffoldMessenger.of(context);
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+        return;
+      }
+      const prefix = "conflict:";
+      if (status != null && status.startsWith(prefix)) {
+        final previous = status.substring(prefix.length);
+        final l = AppLocalizations.of(context)!;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(label),
+            content: Text(l.voiceConflict),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(l.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(l.replaceVoice),
+              ),
+            ],
+          ),
         );
-      } else if (status == "installed") {
+        if (!mounted || confirmed != true) return;
+        status = await channel.invokeMethod<String>("replace", {
+          "model": model,
+          "previous": previous,
+        });
+        if (!mounted) return;
+      }
+      if (status == "installed") {
         await refresh();
       } else if (status != "cancelled") {
         setState(() => failed = true);
@@ -759,7 +789,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
                 TextButton.icon(
                   icon: const Icon(Icons.download),
                   label: Text(label),
-                  onPressed: locked ? null : () => installVoice(model),
+                  onPressed: locked ? null : () => installVoice(model, label),
                 ),
             ],
           ),

@@ -140,7 +140,8 @@ class MainActivity : FlutterActivity() {
         if (requestCode == 7301) {
             finishVoiceInstall(when (resultCode) {
                 RESULT_OK -> "installed"
-                RESULT_FIRST_USER -> "conflict"
+                RESULT_FIRST_USER -> data?.getStringExtra("ciyue.previous")
+                    ?.let { "conflict:$it" } ?: "unsupported"
                 RESULT_CANCELED -> "cancelled"
                 else -> "failed"
             })
@@ -277,11 +278,17 @@ class MainActivity : FlutterActivity() {
         configurator.configure(flutterEngine)
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ciyue/voiceInstall")
             .setMethodCallHandler { call, result ->
-                if (call.method != "install") {
+                val replacing = call.method == "replace"
+                if (!replacing && call.method != "install") {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
-                val model = call.arguments as? String
+                val model = if (replacing) call.argument<String>("model") else call.arguments as? String
+                val previous = if (replacing) call.argument<String>("previous") else null
+                if (replacing && previous.isNullOrBlank()) {
+                    result.success("failed")
+                    return@setMethodCallHandler
+                }
                 if (voiceInstall != null || model !in setOf("fa_IR-gyro-medium", "en_US-ryan-medium")) {
                     result.success("failed")
                     return@setMethodCallHandler
@@ -290,6 +297,7 @@ class MainActivity : FlutterActivity() {
                     "org.woheller69.ttsengine.ciyue",
                     "com.k2fsa.sherpa.onnx.tts.engine.ManageLanguagesActivity"
                 ).putExtra("ciyue.model", model)
+                if (replacing) request.putExtra("ciyue.previous", previous)
                 voiceInstall = result
                 runCatching {
                     // The engine verifies callingPackage before starting a download.
