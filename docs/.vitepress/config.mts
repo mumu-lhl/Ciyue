@@ -53,6 +53,7 @@ export default defineConfig({
               { text: 'Overview', link: '/internals/' },
               { text: 'Dictionary Link Schemes', link: '/internals/dictionary-link-schemes' },
               { text: 'How Word-Form Lookup Works', link: '/internals/word-forms' },
+              { text: 'The ColorDict Protocol', link: '/internals/colordict-protocol' },
             ]
           }
         ],
@@ -104,6 +105,7 @@ export default defineConfig({
               { text: '总览', link: '/zh/internals/' },
               { text: '词典链接 Scheme 原理', link: '/zh/internals/dictionary-link-schemes' },
               { text: '词形还原的实现', link: '/zh/internals/word-forms' },
+              { text: 'ColorDict 协议与选区避让', link: '/zh/internals/colordict-protocol' },
             ]
           }
         ],
