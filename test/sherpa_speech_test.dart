@@ -18,6 +18,15 @@ void main() {
     expect(persianSpeechText(spoken), spoken);
   });
 
+  test("Persian speech handles standalone words around punctuation", () {
+    expect(persianSpeechText("(یک) است: «یک»"), "(یِکْ) اَست: «یِکْ»");
+    expect(persianSpeechText("است:"), "اَست:");
+    expect(persianSpeechText("(یک)"), "(یِکْ)");
+    // Compounds and existing vowel marks stay intact next to punctuation.
+    expect(persianSpeechText("(یکشنبه) استاد:"), "(یکشنبه) استاد:");
+    expect(persianSpeechText("(یِکْ)"), "(یِکْ)");
+  });
+
   test("rate compensation applies only to SherpaTTS on Android", () {
     expect(sherpaRate(0.5, 1.3), lessThan(0.5));
     expect(

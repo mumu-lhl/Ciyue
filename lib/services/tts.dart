@@ -40,7 +40,7 @@ double get playbackSpeechRate => playbackSpeechRateFor(
 String persianSpeechText(String text) {
   final normalized = text.replaceAll("ي", "ی").replaceAll("ك", "ک");
   return normalized.replaceAllMapped(
-    RegExp(r"(^|[\s،؛«])(یک|است)(?=$|[\s،؛»؟.!])"),
+    RegExp(r"(^|[\s\p{P}])(یک|است)(?=$|[\s\p{P}])", unicode: true),
     (m) => "${m[1]}${m[2] == "یک" ? "یِکْ" : "اَست"}",
   );
 }
