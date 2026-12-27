@@ -1,6 +1,7 @@
 package org.eu.mumulhl.ciyue.screenocr
 
 import android.content.Context
+import android.content.res.AssetManager
 import io.flutter.util.PathUtils
 import java.io.File
 import org.json.JSONArray
@@ -38,8 +39,13 @@ object ScreenOcrSettings {
         }
     }
 
-    /** A downloaded OCR model directory and the scripts it recognizes. */
-    data class ActiveModel(val directory: File, val scripts: Set<String>)
+    data class ActiveModel(
+        val directory: File,
+        val scripts: Set<String>,
+        val assets: AssetManager? = null,
+    ) {
+        fun open(name: String) = assets?.open("ketab/$name") ?: File(directory, name).inputStream()
+    }
 
     private val REQUIRED_MODEL_FILES = listOf("det.onnx", "rec.onnx", "keys.txt")
 
@@ -53,11 +59,13 @@ object ScreenOcrSettings {
      */
     fun activeModels(context: Context): List<ActiveModel> {
         val raw = read(context, MODELS_FILE)
-        if (raw != null) {
-            val parsed = parseActiveModels(raw)
-            if (parsed != null) return parsed
-        }
-        return listOfNotNull(legacyActiveModel(context))
+        val selected = raw?.let(::parseActiveModels) ?: listOfNotNull(legacyActiveModel(context))
+        // Respect installed models. Explicit Persian selection can also use
+        // the bundled reader alongside a different installed script.
+        if (selected.isNotEmpty() && (script(context) != Script.PERSIAN ||
+                selected.any { Script.PERSIAN.value in it.scripts })) return selected
+        val bundled = ActiveModel(File("ketab"), setOf(Script.PERSIAN.value), context.assets)
+        return selected + bundled
     }
 
     fun hasActiveModel(context: Context): Boolean = activeModels(context).isNotEmpty()
@@ -76,6 +84,7 @@ object ScreenOcrSettings {
             append(model.directory.path)
             append(':')
             append(model.scripts.sorted().joinToString(","))
+            if (model.assets != null) continue
             for (name in REQUIRED_MODEL_FILES) {
                 val file = File(model.directory, name)
                 append(':')

@@ -1284,7 +1284,7 @@
   "screenOcrScriptChinese": "چینی",
   "screenOcrScriptJapanese": "ژاپنی",
   "screenOcrScriptKorean": "کره‌ای",
-  "screenOcrScriptPersian": "فارسی (مدل عربی PP-OCR)",
+  "screenOcrScriptPersian": "فارسی",
   "screenOcrScriptDevanagari": "دِواناگری",
   "screenOcrPermissionMissing": "برای راه‌اندازی دکمهٔ شناور، مجوز نمایش روی برنامه‌های دیگر را بدهید.",
   "screenOcrStartFailed": "دکمهٔ شناور فعال نیست. آن را خاموش و دوباره روشن کنید.",

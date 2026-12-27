@@ -21,9 +21,7 @@ import kotlin.math.roundToInt
  * Offline text recognition backed by PaddleOCR's PP-OCR models (Apache-2.0)
  * running on ONNX Runtime (MIT).
  *
- * The models are downloaded from the Resource Store and live in a directory
- * with `det.onnx`, `rec.onnx`, and `keys.txt`, so recognition works without a
- * network at capture time and the APK stays small. Detection is shared by
+ * Models come from the APK or a local Resource Store directory. Detection is shared by
  * every writing system; the recognition sessions of all enabled models run on
  * the same detected crops and the most confident line wins. This lets models
  * for different scripts work together on the same screenshot instead of
@@ -94,17 +92,21 @@ class OcrEngine(
                 try {
                     if (det == null) {
                         det = createSession(
-                            File(model.directory, DETECTION_FILE),
+                            model.open(DETECTION_FILE),
                             options,
                         )
                     }
                     rec = createSession(
-                        File(model.directory, RECOGNITION_FILE),
+                        model.open(RECOGNITION_FILE),
                         options,
                     )
-                    val characters = readCharacters(
-                        File(model.directory, KEYS_FILE),
-                    )
+                    val characters = if (model.assets != null) {
+                        val json = model.open("alphabet.json").bufferedReader().use { it.readText() }
+                        val alphabet = org.json.JSONArray(json)
+                        List(alphabet.length()) { alphabet.getString(it) }
+                    } else {
+                        readCharacters(File(model.directory, KEYS_FILE))
+                    }
                     loaded += Recognizer(
                         session = rec,
                         inputName = rec.inputNames.first(),
@@ -494,10 +496,10 @@ class OcrEngine(
             max(32, ((value + 16) / 32) * 32)
 
         fun createSession(
-            file: File,
+            input: java.io.InputStream,
             options: OrtSession.SessionOptions,
         ): OrtSession {
-            val bytes = file.readBytes()
+            val bytes = input.use { it.readBytes() }
             return OrtEnvironment.getEnvironment().createSession(bytes, options)
         }
 
