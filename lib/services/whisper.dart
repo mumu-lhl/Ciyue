@@ -227,7 +227,7 @@ class _Worker {
       throw StateError("Shenava worker exited");
     }
     final Object value = _events.current;
-    if (value case (String message, String stack)) {
+    if (value case (final String message, final String stack)) {
       Error.throwWithStackTrace(
         StateError(message),
         StackTrace.fromString(stack),
