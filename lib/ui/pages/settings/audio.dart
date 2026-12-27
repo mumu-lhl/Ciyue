@@ -669,6 +669,16 @@ class _EnginesState extends ConsumerState<TTSEngines>
     }
   }
 
+  Future<void> installVoice(String model) async {
+    const channel = MethodChannel("ciyue/voiceInstall");
+    try {
+      final ok = await channel.invokeMethod<bool>("install", model);
+      if (mounted) setState(() => failed = ok != true);
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
   Future<void> manage(bool installed) async {
     try {
       const channel = MethodChannel("org.eu.mumulhl.ciyue");
@@ -708,6 +718,20 @@ class _EnginesState extends ConsumerState<TTSEngines>
         ),
         if (busy) const LinearProgressIndicator(),
         if (failed) Text(l.ttsEngineError),
+        if (engines.contains(companionPackage))
+          Wrap(
+            children: [
+              for (final model in const [
+                "fa_IR-gyro-medium",
+                "en_US-ryan-medium",
+              ])
+                TextButton.icon(
+                  icon: const Icon(Icons.download),
+                  label: Text(model),
+                  onPressed: busy ? null : () => installVoice(model),
+                ),
+            ],
+          ),
         Text(l.sherpaTtsHelp),
         Wrap(
           children: [

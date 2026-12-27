@@ -1,5 +1,7 @@
 const sherpaPackage = "org.woheller69.ttsengine";
 
+const companionPackage = "org.woheller69.ttsengine.ciyue";
+
 List<String> engineNames(Iterable<dynamic> engines) => engines
     .whereType<String>()
     .where((id) => id.trim().isNotEmpty)
@@ -10,6 +12,7 @@ String? selectedEngine(List<String> installed, String? saved) =>
     installed.contains(saved) ? saved : null;
 
 String engineLabel(String name) {
+  if (name == companionPackage) return "SherpaTTS (Ciyue)";
   if (name == sherpaPackage) return "SherpaTTS";
   return name
       .replaceFirst(RegExp(r"^com\."), "")

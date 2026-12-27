@@ -257,6 +257,26 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         ensureConfigurator()
         configurator.configure(flutterEngine)
+        io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ciyue/voiceInstall")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "install") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val model = call.arguments as? String
+                if (model !in setOf("fa_IR-gyro-medium", "en_US-ryan-medium")) {
+                    result.success(false)
+                    return@setMethodCallHandler
+                }
+                val request = Intent().setClassName(
+                    "org.woheller69.ttsengine.ciyue",
+                    "com.k2fsa.sherpa.onnx.tts.engine.ManageLanguagesActivity"
+                ).putExtra("ciyue.model", model)
+                result.success(runCatching {
+                    // The engine verifies callingPackage before starting a download.
+                    startActivityForResult(request, 7301)
+                }.isSuccess)
+            }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

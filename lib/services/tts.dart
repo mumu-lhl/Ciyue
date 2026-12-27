@@ -13,7 +13,7 @@ import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:flutter_tts/flutter_tts.dart";
 
 bool useSherpaPlayback(bool isAndroid, String? engine) =>
-    isAndroid && engine == sherpaPackage;
+    isAndroid && (engine == sherpaPackage || engine == companionPackage);
 
 /// Sherpa resamples pitch after synthesis. Its generation speed is nonlinear,
 /// so the built-in compensation leaves a residual tempo change on Piper.
