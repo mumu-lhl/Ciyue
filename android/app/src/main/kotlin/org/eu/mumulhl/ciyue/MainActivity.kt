@@ -133,10 +133,77 @@ class MainActivity : FlutterActivity() {
         callback?.success(status)
     }
 
+    private var voiceResult: io.flutter.plugin.common.MethodChannel.Result? = null
+
+    private fun finishVoice(ok: Boolean) {
+        val callback = voiceResult
+        voiceResult = null
+        callback?.success(ok)
+    }
+
+    private fun pickVoiceApk() {
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/vnd.android.package-archive")
+        startActivityForResult(picker, 7303)
+    }
+
+    private fun stageVoiceApk(uri: Uri) {
+        Thread {
+            val directory = File(cacheDir, "voice-installer").apply { mkdirs() }
+            val apk = File(directory, "companion.apk")
+            val request = runCatching {
+                require(uri.scheme == "content")
+                contentResolver.openInputStream(uri)!!.use { input ->
+                    apk.outputStream().use { output ->
+                        val buffer = ByteArray(65536)
+                        var total = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            require(total <= 256L * 1024 * 1024)
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+                val info = packageManager.getPackageArchiveInfo(apk.path, 0)
+                require(info?.packageName == "org.woheller69.ttsengine.ciyue")
+                val source = androidx.core.content.FileProvider.getUriForFile(
+                    this, "$packageName.voiceinstaller", apk
+                )
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(source, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            }.getOrNull()
+            runOnUiThread {
+                if (request == null || isFinishing || isDestroyed ||
+                    runCatching { startActivityForResult(request, 7304) }.isFailure
+                ) finishVoice(false)
+            }
+        }.start()
+    }
+
     override fun onActivityResult(
         requestCode: Int, resultCode: Int, data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            7304 -> return finishVoice(resultCode == RESULT_OK)
+            7302 -> {
+                if (Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
+                    runCatching { pickVoiceApk() }.onFailure { finishVoice(false) }
+                } else finishVoice(false)
+                return
+            }
+            7303 -> {
+                val source = data?.data
+                if (resultCode == RESULT_OK && source != null) stageVoiceApk(source)
+                else finishVoice(false)
+                return
+            }
+        }
         if (requestCode == 7301) {
             finishVoiceInstall(when (resultCode) {
                 RESULT_OK -> "installed"
@@ -265,6 +332,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        finishVoice(false)
         finishVoiceInstall("cancelled")
         if (::configurator.isInitialized) {
             configurator.dispose()
@@ -278,6 +346,29 @@ class MainActivity : FlutterActivity() {
         configurator.configure(flutterEngine)
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ciyue/voiceInstall")
             .setMethodCallHandler { call, result ->
+                val supported = packageManager.resolveContentProvider(
+                    "$packageName.voiceinstaller", 0
+                ) != null
+                if (call.method == "supported") {
+                    result.success(supported)
+                    return@setMethodCallHandler
+                }
+                if (voiceResult != null || voiceInstall != null) {
+                    result.error("busy", "Installation in progress", null)
+                    return@setMethodCallHandler
+                }
+                if (call.method == "apk" && supported) {
+                    voiceResult = result
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                            startActivityForResult(Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            ), 7302)
+                        } else pickVoiceApk()
+                    }.onFailure { finishVoice(false) }
+                    return@setMethodCallHandler
+                }
                 val replacing = call.method == "replace"
                 if (!replacing && call.method != "install") {
                     result.notImplemented()

@@ -63,6 +63,26 @@ String playbackText(String text) => playbackTextFor(
   text: text,
 );
 
+/// Use the predominant script only for the two companion languages.
+/// Keep the user's selection for ties, numbers and other writing systems.
+String? companionLanguage(String text) {
+  final fa = RegExp(r"[ء-غف-يپچژگکیآ]").allMatches(text).length;
+  final en = RegExp("[a-zA-Z]").allMatches(text).length;
+  if (fa == en) return null;
+  return fa > en ? "fa" : "en";
+}
+
+Future<dynamic> speakWithVoice(String text) async {
+  if (!Platform.isAndroid || settings.ttsEngine != companionPackage) {
+    return flutterTts.speak(playbackText(text));
+  }
+  final language = companionLanguage(text) ?? settings.ttsLanguage;
+  if (language != null && await flutterTts.setLanguage(language) != 1) {
+    return 0;
+  }
+  return flutterTts.speak(language == "fa" ? persianSpeechText(text) : text);
+}
+
 /// Applies the user's TTS settings (engine, language, speech rate, pitch)
 /// to a flutter_tts instance. Used at startup for the shared instance and
 /// by [TtsHelper] so learning features speak with the same voice settings
@@ -241,7 +261,7 @@ class TtsHelper {
       await _prepare();
       if (_generation != generation) return;
       _speaking = clean;
-      final result = await flutterTts.speak(playbackText(clean));
+      final result = await speakWithVoice(clean);
       if (result == 0 && _generation == generation) {
         _speaking = null;
         onUnavailable?.call();

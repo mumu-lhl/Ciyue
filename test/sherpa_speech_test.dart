@@ -3,6 +3,14 @@ import "package:ciyue/services/tts.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("companion selects a voice without changing ambiguous input", () {
+    expect(companionLanguage("این یک متن فارسی است ۱۲"), "fa");
+    expect(companionLanguage("English text ۱۲"), "en");
+    expect(companionLanguage("سلام hi"), "fa");
+    expect(companionLanguage("۱۲۳!"), isNull);
+    expect(companionLanguage("中文"), isNull);
+  });
+
   test("Sherpa rate is neutral at normal pitch and stays bounded", () {
     expect(sherpaRate(0.5, 1), 0.5);
     expect(sherpaRate(0.5, 1.3), lessThan(0.5));

@@ -628,10 +628,30 @@ class _EnginesState extends ConsumerState<TTSEngines>
     if (state == AppLifecycleState.resumed) unawaited(refresh());
   }
 
+  bool apkSupported = false;
+
+  Future<void> installApk() async {
+    if (installing || busy) return;
+    setState(() => installing = true);
+    try {
+      const channel = MethodChannel("ciyue/voiceInstall");
+      await channel.invokeMethod<bool>("apk");
+      if (mounted) await refresh();
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    } finally {
+      if (mounted) setState(() => installing = false);
+    }
+  }
+
   Future<void> refresh() async {
     final request = ++revision;
     try {
       final engines = engineNames(await flutterTts.getEngines as List);
+      const channel = MethodChannel("ciyue/voiceInstall");
+      final supported =
+          Platform.isAndroid &&
+          await channel.invokeMethod<bool>("supported") == true;
       if (!mounted || revision != request) return;
       final selected = settings.ttsEngine;
       if (!busy && selected == companionPackage && engines.contains(selected)) {
@@ -645,6 +665,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
       }
       if (mounted && revision == request) {
         setState(() {
+          apkSupported = supported;
           ttsEngines = engines;
           failed = false;
         });
@@ -729,6 +750,10 @@ class _EnginesState extends ConsumerState<TTSEngines>
       }
       if (status == "installed") {
         await refresh();
+        if (mounted && settings.ttsEngine != companionPackage) {
+          installing = false;
+          await choose(companionPackage);
+        }
       } else if (status != "cancelled") {
         setState(() => failed = true);
       }
@@ -779,6 +804,13 @@ class _EnginesState extends ConsumerState<TTSEngines>
         ),
         if (busy) const LinearProgressIndicator(),
         if (failed) Text(l.ttsEngineError),
+        if (apkSupported)
+          TextButton.icon(
+            key: const ValueKey("voice-apk"),
+            onPressed: locked ? null : installApk,
+            icon: const Icon(Icons.install_mobile),
+            label: Text(l.companionApk),
+          ),
         if (engines.contains(companionPackage))
           Wrap(
             children: [
@@ -1285,7 +1317,7 @@ class _TTSSpeechControlsState extends State<TTSSpeechControls> {
                 return;
               }
               await applyTtsSettings(flutterTts);
-              await flutterTts.speak(playbackText(text));
+              await speakWithVoice(text);
             },
           ),
         ),
