@@ -175,6 +175,32 @@ void main() {
       expect(TranslationSourcesConfig.loadOrder(), expected);
     });
 
+    test("adding Bergamot migrates only the legacy AI-first default", () async {
+      final registry = allTranslationSources
+          .where((s) => s.id != offlineSource.id)
+          .toList();
+      final legacy = [
+        for (final s in registry)
+          if (s.isAi) s.id,
+        for (final s in registry)
+          if (!s.isAi && !s.requiresConfig) s.id,
+        for (final s in registry)
+          if (!s.isAi && s.requiresConfig) s.id,
+      ];
+      registry.insert(registry.indexWhere((s) => s.isAi), offlineSource);
+      await TranslationSourcesConfig.saveOrder(legacy);
+      expect(
+        TranslationSourcesConfig.loadOrder(registry: registry),
+        registry.map((s) => s.id).toList(),
+      );
+      final custom = [legacy[1], legacy.first, ...legacy.skip(2)];
+      await TranslationSourcesConfig.saveOrder(custom);
+      expect(TranslationSourcesConfig.loadOrder(registry: registry), [
+        ...custom,
+        offlineSource.id,
+      ]);
+    });
+
     test("old default saved before MartLLM migrates", () async {
       // The exact order an existing user saved with 13 AI providers.
       const saved = [
