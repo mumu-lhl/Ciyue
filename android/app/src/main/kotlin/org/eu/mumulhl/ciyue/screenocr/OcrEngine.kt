@@ -344,13 +344,14 @@ class OcrEngine(
             classes,
             recognizer.characters,
         )
-        val text = PaddlePostprocess.lineText(decoded)
+        val order = OcrTextScript.readingOrder(decoded.map { it.text }, recognizer.scripts)
+        val text = order.joinToString("") { decoded[it].text }
         if (text.isBlank() || !OcrTextScript.hasWordCharacter(text)) return null
         val confidence = decoded.map { it.confidence }.average().toFloat()
         if (confidence < MIN_CONFIDENCE) return null
 
         val cells = PaddlePostprocess.charQuads(quad, decoded, timeSteps)
-        val elements = decoded.indices
+        val elements = order
             .filter { decoded[it].text.isNotBlank() }
             .map { index ->
                 val cell = cells.getOrNull(index)

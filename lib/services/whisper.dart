@@ -59,6 +59,25 @@ Future<void> unpackSpeechModel(String path, SpeechModel size) async {
   await file.delete();
 }
 
+// Only use models the user has already installed. An explicit switch to
+// system recognition must survive reopening the conversation.
+({SpeechModel? whisper, bool persian}) installedSpeechDefaults(
+  String root, {
+  String? whisperChoice,
+  bool? useShenava,
+}) {
+  bool ready(SpeechModel size) => hasSpeechModel("$root/${size.model}", size);
+  final selected = switch (whisperChoice) {
+    null || "small" => SpeechModel.small,
+    "tiny" => SpeechModel.tiny,
+    _ => null,
+  };
+  return (
+    whisper: selected != null && ready(selected) ? selected : null,
+    persian: (useShenava ?? true) && ready(SpeechModel.shenava),
+  );
+}
+
 bool hasSpeechModel(String path, SpeechModel size) =>
     size.files.every((name) => File("$path/$name").existsSync());
 

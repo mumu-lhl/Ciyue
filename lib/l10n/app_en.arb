@@ -2108,6 +2108,8 @@
   "@screenOcrScriptJapanese": {},
   "screenOcrScriptKorean": "Korean",
   "@screenOcrScriptKorean": {},
+  "screenOcrScriptPersian": "Persian (Arabic PP-OCR)",
+  "@screenOcrScriptPersian": {},
   "screenOcrScriptDevanagari": "Devanagari",
   "@screenOcrScriptDevanagari": {},
   "screenOcrPermissionMissing": "Grant the display-over-other-apps permission to start the floating button.",
