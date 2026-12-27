@@ -293,10 +293,12 @@ class SpeechSession {
     Int16List pcm,
     String language, {
     String? persianDir,
+    bool Function()? isCancelled,
   }) {
     if (_closed) return Future.error(StateError("Speech session closed"));
     final turn = _tail.then((_) async {
       if (_closed) throw StateError("Speech session closed");
+      if (isCancelled?.call() == true) throw StateError("Turn cancelled");
       if (language != "fa" || persianDir == null) {
         final draft = await _whisper(dir, pcm, language);
         if (language.isNotEmpty ||
@@ -306,6 +308,7 @@ class SpeechSession {
         }
       }
       if (_closed) throw StateError("Speech session closed");
+      if (isCancelled?.call() == true) throw StateError("Turn cancelled");
       final worker = _acquire(persianDir);
       try {
         final result = await worker.decode(persianDir, pcm);

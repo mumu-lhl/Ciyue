@@ -17,7 +17,9 @@ internal object OcrTextScript {
         val indices = labels.indices.toList()
         if ("persian" !in scripts || labels.isEmpty()) return indices
         val visual = labels.joinToString("")
-        if (detect(visual) != "persian") return indices
+        if (visual.codePoints().noneMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.ARABIC }) {
+            return indices
+        }
         val bidi = java.text.Bidi(visual, java.text.Bidi.DIRECTION_RIGHT_TO_LEFT)
         val order = indices.toTypedArray()
         var offset = 0

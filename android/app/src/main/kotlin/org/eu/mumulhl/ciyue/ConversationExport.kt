@@ -48,7 +48,21 @@ internal class ConversationExport(private val activity: Activity, messenger: Bin
     }
 
     fun complete(code: Int, data: Intent?) {
-        val request = pending ?: return
+        val request = pending
+        if (request == null) {
+            // The picker can outlive the activity. Only remove a confirmed empty document.
+            val uri = data?.data ?: return
+            if (code == Activity.RESULT_OK && android.provider.DocumentsContract.isDocumentUri(activity, uri)) {
+                thread {
+                    runCatching {
+                        val resolver = activity.contentResolver
+                        val size = resolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+                        if (size == 0L) android.provider.DocumentsContract.deleteDocument(resolver, uri)
+                    }
+                }
+            }
+            return
+        }
         pending = null
         if (code != Activity.RESULT_OK) return request.reply.success(false)
         val uri = data?.data ?: return request.reply.error("uri", null, null)

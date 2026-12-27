@@ -695,6 +695,7 @@ class _ConversationPageState extends State<ConversationPage>
           modelDir(model ?? SpeechModel.shenava),
           pcm,
           detect && model != null ? "" : from,
+          isCancelled: () => !mounted || id != generation,
           persianDir: persian ? modelDir(SpeechModel.shenava) : null,
         );
         if (detect) source = result.language;

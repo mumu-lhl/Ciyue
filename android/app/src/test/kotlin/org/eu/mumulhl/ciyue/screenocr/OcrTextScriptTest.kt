@@ -8,6 +8,13 @@ import org.junit.Test
 
 class OcrTextScriptTest {
     @Test
+    fun `persian order is independent of cyrillic tokenization`() {
+        val visual = "Я باتک".map { it.toString() }
+        val order = OcrTextScript.readingOrder(visual, setOf("persian", "cyrillic"))
+        assertEquals("کتاب Я", order.joinToString("") { visual[it] })
+    }
+
+    @Test
     fun `persian labels retain their visual coordinates and embedded runs`() {
         val visual = "2026 باتک Ciyue".map { it.toString() }
         val order = OcrTextScript.readingOrder(visual, setOf("persian"))
