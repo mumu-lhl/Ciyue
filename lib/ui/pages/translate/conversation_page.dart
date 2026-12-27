@@ -672,6 +672,13 @@ class _ConversationPageState extends State<ConversationPage>
         final model = whisper;
         final usePersian = persian && from == "fa";
         if (model == null && !usePersian) return audio("listen", from);
+        if (usePersian && (!detect || model == null)) {
+          unawaited(
+            (_speech ??= SpeechSession()).preparePersian(
+              modelDir(SpeechModel.shenava),
+            ),
+          );
+        }
         final data = await channel
             .invokeMethod<Uint8List>("capture")
             .timeout(

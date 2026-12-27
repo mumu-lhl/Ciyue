@@ -203,10 +203,10 @@ Future<void> _shenava((SendPort, String) args) async {
   final requests = ReceivePort();
   sherpa.OfflineRecognizer? model;
   try {
+    model = _openModel(dir, "fa", persian: true);
     reply.send(requests.sendPort);
     await for (final pcm in requests) {
       if (pcm == null) break;
-      model ??= _openModel(dir, "fa", persian: true);
       reply.send(_decode(model, pcm as Int16List, persian: true));
     }
   } catch (error, stack) {
@@ -236,7 +236,7 @@ class _Worker {
     return value;
   }
 
-  Future<SpeechResult> decode(String dir, Int16List pcm) async {
+  Future<void> prepare(String dir) async {
     if (_requests == null) {
       await Isolate.spawn(_shenava, (
         _port.sendPort,
@@ -244,6 +244,10 @@ class _Worker {
       ), onExit: _port.sendPort);
       _requests = await _next() as SendPort;
     }
+  }
+
+  Future<SpeechResult> decode(String dir, Int16List pcm) async {
+    await prepare(dir);
     _requests!.send(pcm);
     return await _next() as SpeechResult;
   }
@@ -263,6 +267,27 @@ class SpeechSession {
   Future<void> _tail = Future.value();
   bool _closed = false;
 
+  _Worker _acquire(String path) {
+    _idle?.cancel();
+    if (_path != path) _release();
+    _path = path;
+    return _worker ??= _Worker();
+  }
+
+  // Overlap cold startup with microphone capture. A failed preload is
+  // retried by decodeSpeech, where the UI can report a persistent error.
+  Future<void> preparePersian(String path) {
+    return _tail = _tail.then((_) async {
+      if (_closed) return;
+      try {
+        await _acquire(path).prepare(path);
+        _idle = Timer(const Duration(minutes: 2), _release);
+      } catch (_) {
+        _release();
+      }
+    });
+  }
+
   Future<SpeechResult> decodeSpeech(
     String dir,
     Int16List pcm,
@@ -281,10 +306,7 @@ class SpeechSession {
         }
       }
       if (_closed) throw StateError("Speech session closed");
-      _idle?.cancel();
-      if (_path != persianDir) _release();
-      _path = persianDir;
-      final worker = _worker ??= _Worker();
+      final worker = _acquire(persianDir);
       try {
         final result = await worker.decode(persianDir, pcm);
         _idle = Timer(const Duration(minutes: 2), _release);

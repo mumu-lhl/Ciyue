@@ -23,6 +23,9 @@ Future<void> main(List<String> args) async {
   final session = SpeechSession();
   final results = <int, String>{};
   try {
+    final load = Stopwatch()..start();
+    await session.preparePersian(dir);
+    stdout.writeln("prepare ms=${load.elapsedMilliseconds}");
     for (final i in [1, 0, 1, 0, 1, 1]) {
       final pcm = _samples("$dir/test_wavs/$i.wav");
       final watch = Stopwatch()..start();
