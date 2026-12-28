@@ -148,13 +148,92 @@ class MainActivity : FlutterActivity() {
         startActivityForResult(picker, 7303)
     }
 
-    private fun stageVoiceApk(uri: Uri) {
+    private val voicePackage = "org.woheller69.ttsengine.ciyue"
+    private val voiceFeed = "https://github.com/Graveyard9988/Ciyue/releases/download/voice-preview-36/"
+    private var onlineVoice = false
+
+    private fun remoteStream(name: String): java.io.InputStream {
+        val connection = java.net.URL(voiceFeed + name).openConnection() as javax.net.ssl.HttpsURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 45000
+        require(connection.responseCode == 200 && connection.url.protocol == "https")
+        return connection.inputStream
+    }
+
+    private fun digestHex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+
+    @Suppress("DEPRECATION")
+    private fun installedVoice() = try {
+        packageManager.getPackageInfo(voicePackage, android.content.pm.PackageManager.GET_SIGNATURES)
+    } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+        null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun checkVoice(apk: File, version: Int?) {
+        val flags = if (Build.VERSION.SDK_INT >= 28)
+            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        else android.content.pm.PackageManager.GET_SIGNATURES
+        val info = requireNotNull(packageManager.getPackageArchiveInfo(apk.path, flags))
+        require(info.packageName == voicePackage)
+        val installed = installedVoice()
+        val signers = if (Build.VERSION.SDK_INT >= 28) {
+            val signing = requireNotNull(info.signingInfo)
+            require(!signing.hasMultipleSigners())
+            signing.signingCertificateHistory
+        } else info.signatures
+        require(!signers.isNullOrEmpty())
+        if (installed != null) {
+            val current = if (Build.VERSION.SDK_INT >= 28) {
+                packageManager.getPackageInfo(voicePackage, flags).signingInfo?.apkContentsSigners
+            } else installed.signatures
+            if (current?.size != 1 || !signers.contains(current.first())) {
+                throw SecurityException("voice signer mismatch")
+            }
+            require(info.versionCode > installed.versionCode)
+        }
+        if (version != null) {
+            require(info.versionCode == version)
+            require(signers.any {
+                digestHex(java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray())) ==
+                    "b405bd540867b971f17ca78da1a85d8fc818f41e956fee4f80cf4514ce3727c1"
+            })
+        }
+    }
+
+    private fun beginVoiceInstall() {
+        if (onlineVoice) stageVoiceApk(null) else pickVoiceApk()
+    }
+
+    private fun stageVoiceApk(uri: Uri?) {
         Thread {
             val directory = File(cacheDir, "voice-installer").apply { mkdirs() }
             val apk = File(directory, "companion.apk")
             val request = runCatching {
-                require(uri.scheme == "content")
-                contentResolver.openInputStream(uri)!!.use { input ->
+                val metadata = if (uri == null) {
+                    remoteStream("voice.json").use {
+                        val buffer = ByteArray(4097)
+                        var count = 0
+                        while (count < buffer.size) {
+                            val n = it.read(buffer, count, buffer.size - count)
+                            if (n < 0) break
+                            count += n
+                        }
+                        require(count in 1..4096)
+                        org.json.JSONObject(String(buffer, 0, count))
+                    }
+                } else null
+                val version = metadata?.getInt("version")
+                if (version != null && (installedVoice()?.versionCode ?: 0) >= version) {
+                    runOnUiThread { finishVoice(true) }
+                    return@Thread
+                }
+                val hash = java.security.MessageDigest.getInstance("SHA-256")
+                val stream = if (uri == null) remoteStream("sherpa.apk") else {
+                    require(uri.scheme == "content")
+                    requireNotNull(contentResolver.openInputStream(uri))
+                }
+                stream.use { input ->
                     apk.outputStream().use { output ->
                         val buffer = ByteArray(65536)
                         var total = 0L
@@ -163,12 +242,13 @@ class MainActivity : FlutterActivity() {
                             if (n < 0) break
                             total += n
                             require(total <= 256L * 1024 * 1024)
+                            hash.update(buffer, 0, n)
                             output.write(buffer, 0, n)
                         }
                     }
                 }
-                val info = packageManager.getPackageArchiveInfo(apk.path, 0)
-                require(info?.packageName == "org.woheller69.ttsengine.ciyue")
+                if (metadata != null) require(digestHex(hash.digest()) == metadata.getString("sha256"))
+                checkVoice(apk, version)
                 val source = androidx.core.content.FileProvider.getUriForFile(
                     this, "$packageName.voiceinstaller", apk
                 )
@@ -176,6 +256,14 @@ class MainActivity : FlutterActivity() {
                     .setDataAndType(source, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            }.onFailure { error ->
+                if (error is SecurityException && error.message == "voice signer mismatch") {
+                    runOnUiThread {
+                        voiceResult?.error("signature", "Incompatible companion", null)
+                        voiceResult = null
+                    }
+                    return@Thread
+                }
             }.getOrNull()
             runOnUiThread {
                 if (request == null || isFinishing || isDestroyed ||
@@ -193,7 +281,7 @@ class MainActivity : FlutterActivity() {
             7304 -> return finishVoice(resultCode == RESULT_OK)
             7302 -> {
                 if (Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
-                    runCatching { pickVoiceApk() }.onFailure { finishVoice(false) }
+                    runCatching { beginVoiceInstall() }.onFailure { finishVoice(false) }
                 } else finishVoice(false)
                 return
             }
@@ -349,6 +437,22 @@ class MainActivity : FlutterActivity() {
                 val supported = packageManager.resolveContentProvider(
                     "$packageName.voiceinstaller", 0
                 ) != null
+                if (call.method == "language") {
+                    val text = (call.arguments as? String).orEmpty().take(2048)
+                    Thread {
+                        val code = runCatching {
+                            if (Build.VERSION.SDK_INT < 29 || text.isBlank()) return@runCatching null
+                            val manager = getSystemService(android.view.textclassifier.TextClassificationManager::class.java)
+                            val query = android.view.textclassifier.TextLanguage.Request.Builder(text).build()
+                            val answer = manager?.textClassifier?.detectLanguage(query) ?: return@runCatching null
+                            if (answer.localeHypothesisCount == 0) return@runCatching null
+                            val locale = answer.getLocale(0)
+                            locale.language.takeIf { answer.getConfidenceScore(locale) >= 0.75f }
+                        }.getOrNull()
+                        runOnUiThread { result.success(code) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
                 if (call.method == "supported") {
                     result.success(supported)
                     return@setMethodCallHandler
@@ -357,7 +461,8 @@ class MainActivity : FlutterActivity() {
                     result.error("busy", "Installation in progress", null)
                     return@setMethodCallHandler
                 }
-                if (call.method == "apk" && supported) {
+                if ((call.method == "apk" || call.method == "online") && supported) {
+                    onlineVoice = call.method == "online"
                     voiceResult = result
                     runCatching {
                         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
@@ -365,7 +470,7 @@ class MainActivity : FlutterActivity() {
                                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:$packageName")
                             ), 7302)
-                        } else pickVoiceApk()
+                        } else beginVoiceInstall()
                     }.onFailure { finishVoice(false) }
                     return@setMethodCallHandler
                 }

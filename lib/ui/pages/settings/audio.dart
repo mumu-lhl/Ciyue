@@ -5,7 +5,7 @@ import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/models/audio.dart";
 import "package:ciyue/services/audio.dart";
 import "package:ciyue/services/android_speech.dart";
-import "package:flutter/services.dart" show MethodChannel;
+import "package:flutter/services.dart" show MethodChannel, PlatformException;
 import "package:ciyue/services/linux_tts.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/toast.dart";
@@ -629,14 +629,26 @@ class _EnginesState extends ConsumerState<TTSEngines>
   }
 
   bool apkSupported = false;
+  bool autoChecked = false;
+  bool get autoVoice => prefs.getBool("autoVoiceUpdate") ?? false;
 
-  Future<void> installApk() async {
+  Future<void> installApk({bool online = false}) async {
     if (installing || busy) return;
     setState(() => installing = true);
     try {
       const channel = MethodChannel("ciyue/voiceInstall");
-      await channel.invokeMethod<bool>("apk");
+      final ok = await channel.invokeMethod<bool>(online ? "online" : "apk");
       if (mounted) await refresh();
+      if (mounted && ok != true) setState(() => failed = true);
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      if (error.code == "signature") {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context)!.voiceSignature)),
+        );
+      } else {
+        setState(() => failed = true);
+      }
     } catch (_) {
       if (mounted) setState(() => failed = true);
     } finally {
@@ -669,6 +681,15 @@ class _EnginesState extends ConsumerState<TTSEngines>
           ttsEngines = engines;
           failed = false;
         });
+        if (!autoChecked &&
+            supported &&
+            autoVoice &&
+            engines.contains(companionPackage) &&
+            !busy &&
+            !installing) {
+          autoChecked = true;
+          unawaited(installApk(online: true));
+        }
       }
     } catch (_) {
       if (mounted && revision == request) setState(() => failed = true);
@@ -804,13 +825,32 @@ class _EnginesState extends ConsumerState<TTSEngines>
         ),
         if (busy) const LinearProgressIndicator(),
         if (failed) Text(l.ttsEngineError),
-        if (apkSupported)
+        if (apkSupported) ...[
+          TextButton.icon(
+            key: const ValueKey("voice-online"),
+            onPressed: locked ? null : () => installApk(online: true),
+            icon: const Icon(Icons.cloud_download),
+            label: Text(l.voiceOnline),
+          ),
+          SwitchListTile(
+            title: Text(l.voiceAuto),
+            value: autoVoice,
+            onChanged: locked
+                ? null
+                : (value) async {
+                    await prefs.setBool("autoVoiceUpdate", value);
+                    if (!mounted) return;
+                    setState(() => autoChecked = value);
+                    if (value) await installApk(online: true);
+                  },
+          ),
           TextButton.icon(
             key: const ValueKey("voice-apk"),
             onPressed: locked ? null : installApk,
             icon: const Icon(Icons.install_mobile),
             label: Text(l.companionApk),
           ),
+        ],
         if (engines.contains(companionPackage))
           Wrap(
             children: [

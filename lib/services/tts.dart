@@ -10,6 +10,7 @@ import "package:ciyue/services/android_speech.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/windows_pronunciation.dart";
 import "package:flutter/foundation.dart" show visibleForTesting;
+import "package:flutter/services.dart" show MethodChannel;
 import "package:flutter_tts/flutter_tts.dart";
 
 bool useSherpaPlayback(bool isAndroid, String? engine) =>
@@ -63,20 +64,72 @@ String playbackText(String text) => playbackTextFor(
   text: text,
 );
 
-/// Use the predominant script only for the two companion languages.
-/// Keep the user's selection for ties, numbers and other writing systems.
-String? companionLanguage(String text) {
-  final fa = RegExp(r"[ء-غف-يپچژگکیآ]").allMatches(text).length;
-  final en = RegExp("[a-zA-Z]").allMatches(text).length;
+/// Prefer the on-device classifier. Short dictionary entries often have
+/// low confidence, so use lexical evidence before falling back to script.
+String? companionLanguage(String text, {String? detected}) {
+  if (detected != null) {
+    return switch (detected) {
+      "fa" || "en" => detected,
+      _ => null,
+    };
+  }
+  final clean = text
+      .replaceAll(
+        RegExp(r'https?://\S+|www\.\S+|\S+@\S+', caseSensitive: false),
+        ' ',
+      )
+      .toLowerCase();
+  final words = RegExp(r'\p{L}+', unicode: true).allMatches(clean);
+  var fa = 0, en = 0;
+  for (final match in words) {
+    final word = match[0]!;
+    if (RegExp(r'[ةىأإؤ]|^(هذا|هذه|ذلك|الذي|التي|في|على|كيف|مرحبا|العربية)$')
+        .hasMatch(word)) {
+      return null;
+    }
+    if (RegExp(r'[پچژگکی]|^(سلام|است|امروز|من|ما|از|را|در|به|با|خوب)$')
+        .hasMatch(word)) {
+      fa += 4;
+    } else if (RegExp(r'^[ء-غف-يآ]+$').hasMatch(word)) {
+      fa++;
+    } else if (RegExp(r'^[a-z]+$').hasMatch(word)) {
+      en +=
+          const {
+            'the',
+            'is',
+            'are',
+            'this',
+            'that',
+            'hello',
+            'and',
+            'you',
+          }.contains(word)
+          ? 3
+          : 1;
+    }
+  }
   if (fa == en) return null;
   return fa > en ? "fa" : "en";
+}
+
+Future<String?> _voiceLanguage(String text) async {
+  const channel = MethodChannel("ciyue/voiceInstall");
+  String? detected;
+  try {
+    detected = await channel
+        .invokeMethod<String>("language", text)
+        .timeout(const Duration(milliseconds: 600));
+  } on Exception {
+    // Pre-Android 10 and devices without a language model use local rules.
+  }
+  return companionLanguage(text, detected: detected);
 }
 
 Future<dynamic> speakWithVoice(String text) async {
   if (!Platform.isAndroid || settings.ttsEngine != companionPackage) {
     return flutterTts.speak(playbackText(text));
   }
-  final language = companionLanguage(text) ?? settings.ttsLanguage;
+  final language = await _voiceLanguage(text) ?? settings.ttsLanguage;
   if (language != null && await flutterTts.setLanguage(language) != 1) {
     return 0;
   }

@@ -659,6 +659,7 @@ const preferencesAllowList = <String>{
   "linuxTtsVoice",
   "ttsSpeechRate",
   "ttsPitch",
+  "autoVoiceUpdate",
   "pronunciationMode",
   "wiktionaryPronunciationEnabled",
   "forvoPronunciationEnabled",

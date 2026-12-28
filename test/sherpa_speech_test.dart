@@ -9,6 +9,11 @@ void main() {
     expect(companionLanguage("سلام hi"), "fa");
     expect(companionLanguage("۱۲۳!"), isNull);
     expect(companionLanguage("中文"), isNull);
+    expect(companionLanguage("سلام https://example.com/hello"), "fa");
+    expect(companionLanguage("هذه تجربة باللغة العربية"), isNull);
+    expect(companionLanguage("سلام", detected: "ar"), isNull);
+    expect(companionLanguage("text", detected: "fa"), "fa");
+    expect(companionLanguage("text", detected: "fr"), isNull);
   });
 
   test("Sherpa rate is neutral at normal pitch and stays bounded", () {
