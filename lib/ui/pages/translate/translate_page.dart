@@ -5,6 +5,8 @@ import "package:ciyue/ui/pages/translate/offline_page.dart";
 
 import "dart:async";
 
+import "package:ciyue/ui/pages/translate/proton_controls.dart";
+
 import "package:ciyue/database/app/app.dart";
 import "package:ciyue/services/image_ocr.dart";
 import "package:ciyue/ui/core/speech.dart";
@@ -154,6 +156,11 @@ class _AiTranslatePageState extends State<AiTranslatePage> {
                                   viewModel,
                                   false,
                                 ),
+                              ),
+                              ProtonWebButton(
+                                viewModel.inputController,
+                                viewModel.sourceLanguage,
+                                viewModel.targetLanguage,
                               ),
                               _TranslateButton(
                                 onPressed:
@@ -785,9 +792,15 @@ class _DesktopTranslateView extends StatelessWidget {
                                 expands: true,
                               ),
                             ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
+                            Wrap(
+                              alignment: WrapAlignment.end,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
+                                ProtonWebButton(
+                                  viewModel.inputController,
+                                  viewModel.sourceLanguage,
+                                  viewModel.targetLanguage,
+                                ),
                                 if (viewModel.inputController.text.isNotEmpty)
                                   IconButton(
                                     tooltip: AppLocalizations.of(context)!

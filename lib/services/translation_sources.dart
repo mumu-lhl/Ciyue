@@ -1,4 +1,8 @@
 import "dart:convert";
+
+import "package:ciyue/services/proton_translate.dart";
+import "package:simple_secure_storage/simple_secure_storage.dart";
+
 import "dart:io" show Platform;
 
 import "package:ciyue/services/bergamot/local_engine.dart";
@@ -608,6 +612,58 @@ class DeepLFreeSource extends TranslationSource {
   }
 }
 
+class ProtonSource extends TranslationSource {
+  const ProtonSource();
+
+  static const _key = "protonTranslateApiKey";
+  static const _configured = "protonTranslateConfigured";
+
+  @override
+  String get id => "proton";
+  @override
+  String get name => "Proton Translate API";
+  @override
+  bool get requiresConfig => true;
+  @override
+  bool get isConfigured => prefs.getBool(_configured) ?? false;
+
+  Future<void> setKey(String value) async {
+    final key = value.trim();
+    if (key.isEmpty) {
+      await SimpleSecureStorage.delete(_key);
+    } else {
+      await SimpleSecureStorage.write(_key, key);
+    }
+    await prefs.setBool(_configured, key.isNotEmpty);
+  }
+
+  @override
+  Future<TranslationResult> translate(
+    BuildContext context, {
+    required String text,
+    required String sourceLanguage,
+    required String targetLanguage,
+  }) async {
+    final key = await SimpleSecureStorage.read(_key);
+    if (key == null || key.isEmpty) {
+      await prefs.setBool(_configured, false);
+      throw StateError("Missing Lumo API key");
+    }
+    final result = await protonTranslate(
+      key,
+      text,
+      sourceLanguage,
+      targetLanguage,
+    );
+    return TranslationResult(
+      text: result.text,
+      detectedLanguage: sourceLanguage == "auto"
+          ? normalizeDetectedLanguage(result.source)
+          : null,
+    );
+  }
+}
+
 /// DeepL official API (api-free.deepl.com / api.deepl.com).
 /// Free keys end with ":fx" and use the free endpoint.
 class DeepLSource extends TranslationSource {
@@ -895,6 +951,7 @@ List<TranslationSource> get allTranslationSources => [
   const GoogleCloudSource(),
   const AzureSource(),
   const YandexCloudSource(),
+  const ProtonSource(),
 ];
 
 TranslationSource? translationSourceById(String id) {
@@ -945,7 +1002,12 @@ class TranslationSourcesConfig {
       final savedSet = saved.toSet();
       final onlyNewSourcesMissing = defaults
           .where((id) => !savedSet.contains(id))
-          .every((id) => id.startsWith("ai:") || id == offlineSource.id);
+          .every(
+            (id) =>
+                id.startsWith("ai:") ||
+                id == offlineSource.id ||
+                id == "proton",
+          );
       if (onlyNewSourcesMissing &&
           _sameOrder(
             ordered.where(savedSet.contains).toList(),

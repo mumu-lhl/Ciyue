@@ -269,6 +269,7 @@ class _ConversationPageState extends State<ConversationPage>
   final books = <String, ({int id, String name})>{};
   ConversationTone tone = ConversationTone.natural;
   String? provider;
+  bool proton = false;
   bool sentToAI = false;
 
   Future<Map<String, String>> lookup(int id, List<String> candidates) async {
@@ -306,6 +307,9 @@ class _ConversationPageState extends State<ConversationPage>
     final id = generation;
     final book = books[from];
     final selected = offline ? null : provider;
+    final TranslationSource standardSource = proton
+        ? const ProtonSource()
+        : const GoogleFreeSource();
     sentToAI = false;
     return translation.translate(
       text: text,
@@ -317,13 +321,12 @@ class _ConversationPageState extends State<ConversationPage>
       tone: reverse ? ConversationTone.natural : tone,
       standard: offline
           ? translateLocal
-          : (input, source, target) async =>
-                (await const GoogleFreeSource().translate(
-                  context,
-                  text: input,
-                  sourceLanguage: source,
-                  targetLanguage: target,
-                )).text,
+          : (input, source, target) async => (await standardSource.translate(
+              context,
+              text: input,
+              sourceLanguage: source,
+              targetLanguage: target,
+            )).text,
       ai: selected == null
           ? null
           : (prompt) {
@@ -414,6 +417,23 @@ class _ConversationPageState extends State<ConversationPage>
         ),
         if (!local) ...[
           SwitchListTile(
+            title: const Text("Proton Translate API"),
+            subtitle: Text(
+              const ProtonSource().isConfigured
+                  ? l.protonPrivacy
+                  : l.protonSetup,
+            ),
+            value: proton,
+            onChanged: busy || (!proton && !const ProtonSource().isConfigured)
+                ? null
+                : (enabled) => setState(() {
+                    proton = enabled;
+                    provider = null;
+                    translation.setContext(false);
+                    translations.clear();
+                  }),
+          ),
+          SwitchListTile(
             title: Text("${l.conversationAI} · ${provider ?? selected}"),
             subtitle: Text(
               !ready
@@ -430,6 +450,7 @@ class _ConversationPageState extends State<ConversationPage>
                 ? null
                 : (enabled) => setState(() {
                     provider = enabled ? selected : null;
+                    proton = false;
                     translation.setContext(false);
                     translations.clear();
                   }),
@@ -1188,11 +1209,15 @@ class _ConversationPageState extends State<ConversationPage>
             side(ConversationPair.english),
             SwitchListTile(
               title: Text(
-                provider == null ? l.conversationCloud : l.conversationOnline,
+                provider == null && !proton
+                    ? l.conversationCloud
+                    : l.conversationOnline,
               ),
               subtitle: Text(
                 local
                     ? l.conversationLocal
+                    : proton
+                    ? l.protonPrivacy
                     : provider == null
                     ? l.conversationPrivacy
                     : l.conversationAIHelp,
@@ -1203,6 +1228,7 @@ class _ConversationPageState extends State<ConversationPage>
                   : (value) {
                       setState(() {
                         local = !value;
+                        proton = false;
                         provider = null;
                         translation.setContext(false);
                         translations.clear();

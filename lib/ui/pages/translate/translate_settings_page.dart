@@ -1,5 +1,7 @@
 import "dart:async";
 
+import "package:ciyue/ui/pages/translate/proton_controls.dart";
+
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/app_dropdown.dart";
@@ -262,6 +264,8 @@ class _SourceConfigFields extends StatelessWidget {
     }
     final l10n = AppLocalizations.of(context)!;
     switch (source.id) {
+      case "proton":
+        return ProtonKeyField(refresh: viewModel.refresh);
       case "deeplx":
         return TextFormField(
           controller: viewModel.deeplxUrlController,

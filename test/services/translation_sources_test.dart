@@ -106,9 +106,9 @@ void main() {
       await prefs.remove("translationSourcesEnabled");
     });
 
-    test("default order contains all 28 sources", () {
+    test("default order contains all 29 sources", () {
       final order = TranslationSourcesConfig.loadOrder();
-      expect(order.length, 28);
+      expect(order.length, 29);
       expect(order.first, "google");
       expect(
         order,
@@ -134,6 +134,7 @@ void main() {
           "googleCloud",
           "azure",
           "yandex",
+          "proton",
         ]),
       );
     });
@@ -156,6 +157,7 @@ void main() {
         "googleCloud",
         "azure",
         "yandex",
+        "proton",
       ]);
     });
 
@@ -270,6 +272,7 @@ void main() {
         "ai:martllm",
         "ai:trustedrouter",
         "ai:gmicloud",
+        "proton",
       ]);
     });
 
@@ -278,7 +281,7 @@ void main() {
       final order = TranslationSourcesConfig.loadOrder();
       expect(order.first, "baidu");
       expect(order[1], "google");
-      expect(order.length, 28);
+      expect(order.length, 29);
     });
 
     test("round-trip enabled list", () async {
@@ -332,7 +335,14 @@ void main() {
         expect(s.requiresConfig, isFalse, reason: id);
         expect(s.isConfigured, isTrue, reason: id);
       }
-      for (final id in ["deeplx", "deepl", "googleCloud", "azure", "yandex"]) {
+      for (final id in [
+        "deeplx",
+        "deepl",
+        "googleCloud",
+        "azure",
+        "yandex",
+        "proton",
+      ]) {
         expect(translationSourceById(id)!.requiresConfig, isTrue, reason: id);
       }
     });

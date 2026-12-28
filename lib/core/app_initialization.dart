@@ -690,6 +690,7 @@ const preferencesAllowList = <String>{
   "translationProvider",
   "deeplxUrl",
   "deeplApiKey",
+  "protonTranslateConfigured",
   "googleCloudApiKey",
   "azureApiKey",
   "azureRegion",
