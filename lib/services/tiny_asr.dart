@@ -24,17 +24,17 @@ Future<TinyTranscript> tinyDecode(Uint8List pcm, String language) async {
 
 Future<void> cancelTinySearch() => _channel.invokeMethod<void>("cancelSearch");
 
-Future<String> tinySearchWord() async {
+Future<String> tinySearchWord({bool Function()? cancelled}) async {
   final pcm = await _channel
       .invokeMethod<Uint8List>("searchCapture")
       .timeout(
         const Duration(seconds: 30),
         onTimeout: () async {
-          await cancelTinySearch();
+          if (cancelled?.call() != true) await cancelTinySearch();
           return null;
         },
       );
-  if (pcm == null) return "";
+  if (pcm == null || cancelled?.call() == true) return "";
   final result = await tinyDecode(pcm, "auto");
   return result.text.replaceFirst(RegExp(r"[.,!?،؟؛۔]+$"), "").trim();
 }

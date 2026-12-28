@@ -256,6 +256,7 @@ class _WordSearchBarWithSuggestionsState
       _effectiveController!.isOpen;
 
   bool _hasTiny = false, _recognizing = false;
+  Completer<String>? _lookupCancellation;
   int _lookupId = 0, _probeId = 0;
 
   Future<void> _refreshTiny() async {
@@ -269,6 +270,8 @@ class _WordSearchBarWithSuggestionsState
   void _cancelLookup() {
     if (!_recognizing) return;
     _lookupId++;
+    _lookupCancellation?.complete("");
+    _lookupCancellation = null;
     setState(() => _recognizing = false);
     unawaited(cancelTinySearch());
   }
@@ -299,7 +302,11 @@ class _WordSearchBarWithSuggestionsState
           route?.isCurrent == false) {
         return;
       }
-      final word = await tinySearchWord();
+      final cancellation = _lookupCancellation = Completer<String>();
+      final word = await Future.any([
+        tinySearchWord(cancelled: () => id != _lookupId),
+        cancellation.future,
+      ]);
       if (id != _lookupId ||
           !mounted ||
           route?.isCurrent == false ||
@@ -314,7 +321,10 @@ class _WordSearchBarWithSuggestionsState
             .showSnackBar(SnackBar(content: Text(l.tinyError)));
       }
     } finally {
-      if (mounted && id == _lookupId) setState(() => _recognizing = false);
+      if (mounted && id == _lookupId) {
+        _lookupCancellation = null;
+        setState(() => _recognizing = false);
+      }
     }
   }
 
@@ -348,6 +358,8 @@ class _WordSearchBarWithSuggestionsState
   @override
   void dispose() {
     if (Platform.isAndroid) WidgetsBinding.instance.removeObserver(this);
+    _lookupId++;
+    _lookupCancellation?.complete("");
     if (_recognizing) unawaited(cancelTinySearch());
     widget.focusNode?.removeListener(_onFocusChanged);
     // The globals must not outlive the box they point at: a page that is
