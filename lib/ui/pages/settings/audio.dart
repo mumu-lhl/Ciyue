@@ -638,6 +638,11 @@ class _EnginesState extends ConsumerState<TTSEngines>
     try {
       const channel = MethodChannel("ciyue/voiceInstall");
       final ok = await channel.invokeMethod<bool>(online ? "online" : "apk");
+      if (mounted && ok == true && settings.ttsEngine == companionPackage) {
+        // Android stops the bound TTS service during an APK upgrade.
+        installing = false;
+        await choose(companionPackage);
+      }
       if (mounted) await refresh();
       if (mounted && ok != true) setState(() => failed = true);
     } on PlatformException catch (error) {
@@ -770,10 +775,11 @@ class _EnginesState extends ConsumerState<TTSEngines>
         if (!mounted) return;
       }
       if (status == "installed") {
-        await refresh();
-        if (mounted && settings.ttsEngine != companionPackage) {
+        if (Platform.isAndroid && ttsEngines.contains(companionPackage)) {
           installing = false;
           await choose(companionPackage);
+        } else {
+          await refresh();
         }
       } else if (status != "cancelled") {
         setState(() => failed = true);
