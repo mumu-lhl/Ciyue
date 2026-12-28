@@ -433,6 +433,7 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
         ScreenOcrScript.chinese => locale.screenOcrScriptChinese,
         ScreenOcrScript.japanese => locale.screenOcrScriptJapanese,
         ScreenOcrScript.korean => locale.screenOcrScriptKorean,
+        ScreenOcrScript.persian => locale.screenOcrScriptPersian,
         ScreenOcrScript.devanagari => locale.screenOcrScriptDevanagari,
       };
 

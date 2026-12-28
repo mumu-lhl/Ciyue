@@ -35,6 +35,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private lateinit var configurator: EngineConfigurator
+    private var conversation: ConversationAudio? = null
+    private var conversationExport: ConversationExport? = null
 
     private fun enableEdgeToEdge() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -361,6 +363,10 @@ class MainActivity : FlutterActivity() {
         requestCode: Int, resultCode: Int, data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ConversationExport.REQUEST) {
+            conversationExport?.complete(resultCode, data)
+            return
+        }
         when (requestCode) {
             7304 -> {
                 stagedVoice?.delete()
@@ -508,6 +514,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        conversation?.dispose()
+        conversationExport?.dispose()
         finishVoice(false)
         finishVoiceInstall("cancelled")
         if (::configurator.isInitialized) {
@@ -520,6 +528,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         ensureConfigurator()
         configurator.configure(flutterEngine)
+        conversation?.dispose()
+        conversationExport?.dispose()
+        conversation = ConversationAudio(this, flutterEngine.dartExecutor.binaryMessenger)
+        conversationExport = ConversationExport(this, flutterEngine.dartExecutor.binaryMessenger)
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ciyue/voiceInstall")
             .setMethodCallHandler { call, result ->
                 val supported = packageManager.resolveContentProvider(

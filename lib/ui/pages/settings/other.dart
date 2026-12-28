@@ -478,6 +478,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
         ScreenOcrScript.chinese => locale.screenOcrScriptChinese,
         ScreenOcrScript.japanese => locale.screenOcrScriptJapanese,
         ScreenOcrScript.korean => locale.screenOcrScriptKorean,
+        ScreenOcrScript.persian => locale.screenOcrScriptPersian,
         ScreenOcrScript.devanagari => locale.screenOcrScriptDevanagari,
       };
 
@@ -519,7 +520,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
             children: [
               Text(
                 _activeModels.isEmpty
-                    ? locale.screenOcrModelMissing
+                    ? "Ketab OCR v10 · ${locale.screenOcrScriptPersian}"
                     : _activeModels
                           .map(
                             (model) =>
