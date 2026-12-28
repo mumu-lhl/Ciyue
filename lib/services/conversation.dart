@@ -1,6 +1,7 @@
 abstract final class ConversationPair {
   static const persian = "fa";
   static const english = "en";
+  static const names = {persian: "Persian", english: "English"};
   static const locales = {persian: "fa-IR", english: "en-US"};
   static const targets = {persian: english, english: persian};
 
