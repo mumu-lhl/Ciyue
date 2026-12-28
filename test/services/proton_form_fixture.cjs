@@ -3,7 +3,9 @@ const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const script = new vm.Script(require("node:fs").readFileSync(0, "utf8"));
 
-function exercise(englishAvailable) {
+function exercise(englishAvailable, scenario = "current") {
+  const tabs = scenario === "tabs";
+  let dismissed = false;
   const languages = ["German", "Spanish"];
   const events = [];
   let open = -1;
@@ -17,10 +19,28 @@ function exercise(englishAvailable) {
     }
   }
   const input = new TextArea();
+  input.maxLength = scenario === "long" ? 3 : 4;
+  if (scenario === "occupied") input.value = "existing";
+  if (["long", "dialog"].includes(scenario)) languages.splice(0, 2, "Persian", "English");
   const document = {
     querySelectorAll(selector) {
       if (selector === "main textarea.translate-text__input") return [input];
-      if (selector === "main .translate-languages__current") {
+      if (scenario === "intro" && selector === '[aria-label="Welcome to Proton Translate"]') {
+        return [{
+          getClientRects: visible,
+          querySelector(name) {
+            assert.equal(name, 'button[aria-label="Close"]');
+            return { click() { dismissed = true; } };
+          },
+        }];
+      }
+      if (scenario === "dialog" && selector === '[role="dialog"]') {
+        return [{ getClientRects: visible }];
+      }
+      if (tabs && selector === 'main .translate-languages__tab[aria-pressed="true"]') {
+        return languages.map(innerText => ({ innerText, getClientRects: visible }));
+      }
+      if (selector === (tabs ? "main .translate-languages__more" : "main .translate-languages__current")) {
         return languages.map((innerText, index) => ({
           innerText,
           getClientRects: visible,
@@ -49,6 +69,14 @@ function exercise(englishAvailable) {
     setTimeout() {},
   });
   const poll = () => script.runInContext(context, { timeout: 1000 });
+  const expected = { intro: "wait", dialog: "wait", long: "unsupported", occupied: "occupied" };
+  if (scenario in expected) {
+    assert.equal(poll(), expected[scenario]);
+    assert.equal(dismissed, scenario === "intro");
+    assert.equal(input.value, scenario === "occupied" ? "existing" : "");
+    assert.deepEqual(events, []);
+    return;
+  }
   for (let i = 0; i < 3; i++) {
     assert.equal(poll(), "wait");
     assert.equal(input.value, "");
@@ -71,3 +99,8 @@ function exercise(englishAvailable) {
 
 exercise(true);
 exercise(false);
+exercise(true, "tabs");
+exercise(false, "tabs");
+for (const scenario of ["intro", "dialog", "long", "occupied"]) {
+  exercise(true, scenario);
+}

@@ -17,6 +17,7 @@
 ## Building and Running
 
 ### Prerequisites
+*   **Node.js 22 or later** on `PATH` as `node` for the Proton form fixture in `flutter test`. Check with `node --version`. No npm packages are required.
 *   **Flutter SDK:** the version pinned in `.github/workflows/flutter.yml`.
 *   **Just:** Command runner for simplified scripts.
 *   **Platform Requirements:**
