@@ -1,4 +1,12 @@
 {
+  "tinyEnable": "استفاده از TinyASR برای مکالمه و زیرنویس",
+  "@tinyEnable": {},
+  "tinyHelp": "بخش‌های صوتی به برنامهٔ آفلاین TinyASR روی دستگاه فرستاده می‌شوند. برای استفاده از مدل‌های زیر این گزینه را خاموش کنید.",
+  "@tinyHelp": {},
+  "tinySearch": "جست‌وجوی صوتی با TinyASR",
+  "@tinySearch": {},
+  "tinyError": "گفتاری تشخیص داده نشد. مجوز میکروفون و برنامهٔ TinyASR را بررسی کنید.",
+  "@tinyError": {},
   "dictionaryDnsOff": "DNS خاموش · فقط فیلتر محلی",
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "DNS روی HTTPS",

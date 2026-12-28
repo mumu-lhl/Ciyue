@@ -1,0 +1,40 @@
+import "dart:io";
+import "dart:typed_data";
+
+import "package:flutter/services.dart" show MethodChannel;
+import "package:ciyue/services/tiny_transcript.dart";
+
+const _channel = MethodChannel("ciyue/conversation");
+
+Future<bool> tinyAvailable() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    return await _channel.invokeMethod<bool>("tinyAvailable") ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<TinyTranscript> tinyDecode(Uint8List pcm, String language) async {
+  final wire = await _channel
+      .invokeMethod<String>("tinyDecode", {"pcm": pcm, "language": language})
+      .timeout(const Duration(seconds: 30));
+  return TinyTranscript.parse(wire!, language, pcm.length ~/ 32);
+}
+
+Future<void> cancelTinySearch() => _channel.invokeMethod<void>("cancelSearch");
+
+Future<String> tinySearchWord() async {
+  final pcm = await _channel
+      .invokeMethod<Uint8List>("searchCapture")
+      .timeout(
+        const Duration(seconds: 30),
+        onTimeout: () async {
+          await cancelTinySearch();
+          return null;
+        },
+      );
+  if (pcm == null) return "";
+  final result = await tinyDecode(pcm, "auto");
+  return result.text.replaceFirst(RegExp(r"[.,!?،؟؛۔]+$"), "").trim();
+}

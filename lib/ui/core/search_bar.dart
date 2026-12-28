@@ -1,6 +1,9 @@
 import "dart:async";
 import "dart:io" show Platform;
 
+import "package:ciyue/services/tiny_asr.dart";
+import "package:permission_handler/permission_handler.dart" as mic;
+
 import "package:ciyue/ui/core/online_lookup.dart";
 
 import "package:ciyue/models/lookup_tools.dart";
@@ -251,9 +254,55 @@ class _WordSearchBarWithSuggestionsState
       _effectiveController!.isAttached &&
       _effectiveController!.isOpen;
 
+  bool _hasTiny = false, _recognizing = false, _cancelled = false;
+
+  Future<void> _voiceLookup(SearchController controller) async {
+    if (_recognizing) {
+      _cancelled = true;
+      await cancelTinySearch();
+      return;
+    }
+    final l = AppLocalizations.of(context)!;
+    final route = ModalRoute.of(context);
+    final original = controller.text;
+    _cancelled = false;
+    setState(() => _recognizing = true);
+    try {
+      if (!await mic.Permission.microphone.request().isGranted ||
+          _cancelled ||
+          !mounted ||
+          route?.isCurrent == false) {
+        return;
+      }
+      final word = await tinySearchWord();
+      if (_cancelled ||
+          !mounted ||
+          route?.isCurrent == false ||
+          original != controller.text) {
+        return;
+      }
+      if (word.isEmpty) throw const FormatException();
+      _openWord(controller, word);
+    } catch (_) {
+      if (!_cancelled && mounted && route?.isCurrent != false) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l.tinyError)));
+      }
+    } finally {
+      if (mounted) setState(() => _recognizing = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) {
+      unawaited(
+        tinyAvailable().then((exists) {
+          if (exists && mounted) setState(() => _hasTiny = true);
+        }),
+      );
+    }
     widget.focusNode?.addListener(_onFocusChanged);
     if (widget.controller != null && !_isViewOpen) {
       widget.controller!.text = widget.word;
@@ -276,6 +325,7 @@ class _WordSearchBarWithSuggestionsState
 
   @override
   void dispose() {
+    if (_recognizing) unawaited(cancelTinySearch());
     widget.focusNode?.removeListener(_onFocusChanged);
     // The globals must not outlive the box they point at: a page that is
     // gone would leave Esc handing the focus to a node that is already
@@ -598,7 +648,15 @@ class _WordSearchBarWithSuggestionsState
                 );
               },
               onSubmitted: (word) => _openWord(controller, word),
-              leading: const Icon(Icons.search),
+              leading: _hasTiny
+                  ? IconButton(
+                      tooltip: _recognizing
+                          ? AppLocalizations.of(context)!.cancel
+                          : AppLocalizations.of(context)!.tinySearch,
+                      icon: Icon(_recognizing ? Icons.mic : Icons.mic_none),
+                      onPressed: () => _voiceLookup(controller),
+                    )
+                  : const Icon(Icons.search),
               // The bar is 42px high and ~500 wide, so there is no room
               // for a dropdown: one small button cycles prefix -> suffix
               // -> multi-word -> full text on tap, and a long-press opens

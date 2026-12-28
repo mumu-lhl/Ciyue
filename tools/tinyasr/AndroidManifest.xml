@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.ciyue.tiny" android:versionCode="1" android:versionName="0.1">
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35"/>
+    <application android:label="TinyASR (EN + FA)" android:allowBackup="false">
+        <provider android:name=".SpeechProvider" android:authorities="io.ciyue.tiny.asr"
+            android:exported="true"/>
+    </application>
+</manifest>

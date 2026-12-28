@@ -176,6 +176,7 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <package android:name="io.ciyue.tiny" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

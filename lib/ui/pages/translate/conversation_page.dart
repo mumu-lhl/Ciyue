@@ -1,3 +1,5 @@
+import "package:ciyue/services/tiny_asr.dart";
+
 import "dart:async";
 import "dart:typed_data" show Int16List;
 
@@ -63,6 +65,7 @@ class _ConversationPageState extends State<ConversationPage>
   String? modelRoot;
   SpeechModel? whisper;
   bool persian = false;
+  bool tiny = false, hasTiny = false;
   SpeechSession? _speech;
 
   void _releaseSpeech() {
@@ -88,12 +91,14 @@ class _ConversationPageState extends State<ConversationPage>
 
   HttpClient? download;
   bool get allowMic =>
-      whisper != null || (support?.canListen(local: local) ?? false);
+      tiny || whisper != null || (support?.canListen(local: local) ?? false);
   String modelDir(SpeechModel size) => "$modelRoot/${size.model}";
 
   Future<void> loadModels() async {
     try {
       final path = (await getApplicationSupportDirectory()).path;
+      if (!mounted) return;
+      final available = await tinyAvailable();
       if (!mounted) return;
       final initial = installedSpeechDefaults(
         path,
@@ -102,6 +107,8 @@ class _ConversationPageState extends State<ConversationPage>
       );
       setState(() {
         modelRoot = path;
+        hasTiny = available;
+        tiny = available && (prefs.getBool("conversationTiny") ?? false);
         whisper = initial.whisper;
         persian = initial.persian;
       });
@@ -194,7 +201,9 @@ class _ConversationPageState extends State<ConversationPage>
 
   Widget models(AppLocalizations l) => ExpansionTile(
     title: Text(l.conversationModels),
-    subtitle: !persian && whisper == null
+    subtitle: tiny
+        ? const Text("TinyASR")
+        : !persian && whisper == null
         ? null
         : Text(
             [
@@ -203,31 +212,47 @@ class _ConversationPageState extends State<ConversationPage>
             ].join(" · "),
           ),
     children: [
-      Text(l.conversationWhisperHelp),
-      for (final size in SpeechModel.values)
-        if (hasSpeechModel(modelDir(size), size))
-          ListTile(
-            title: Text(size.displayLabel(l)),
-            subtitle: size == SpeechModel.shenava
-                ? Text(l.conversationShenava)
-                : null,
-            leading: Switch(
-              value: size == SpeechModel.shenava ? persian : whisper == size,
-              onChanged: busy ? null : (v) => setState(() => select(size, v)),
-            ),
-            trailing: IconButton(
-              tooltip: l.delete,
+      if (hasTiny)
+        SwitchListTile(
+          title: Text(l.tinyEnable),
+          subtitle: Text(l.tinyHelp),
+          value: tiny,
+          onChanged: busy
+              ? null
+              : (v) => setState(() {
+                  tiny = v;
+                  if (v) continuous = false;
+                  if (!allowMic) automatic = false;
+                  unawaited(prefs.setBool("conversationTiny", v));
+                }),
+        ),
+      if (!tiny) ...[
+        Text(l.conversationWhisperHelp),
+        for (final size in SpeechModel.values)
+          if (hasSpeechModel(modelDir(size), size))
+            ListTile(
+              title: Text(size.displayLabel(l)),
+              subtitle: size == SpeechModel.shenava
+                  ? Text(l.conversationShenava)
+                  : null,
+              leading: Switch(
+                value: size == SpeechModel.shenava ? persian : whisper == size,
+                onChanged: busy ? null : (v) => setState(() => select(size, v)),
+              ),
+              trailing: IconButton(
+                tooltip: l.delete,
+                onPressed: busy ? null : () => manage(size),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            )
+          else
+            TextButton.icon(
+              icon: const Icon(Icons.download),
+              label: Text("${l.conversationInstall} · ${size.displayLabel(l)}"),
               onPressed: busy ? null : () => manage(size),
-              icon: const Icon(Icons.delete_outline),
             ),
-          )
-        else
-          TextButton.icon(
-            icon: const Icon(Icons.download),
-            label: Text("${l.conversationInstall} · ${size.displayLabel(l)}"),
-            onPressed: busy ? null : () => manage(size),
-          ),
-      if (whisper != null)
+      ],
+      if (tiny || whisper != null)
         SwitchListTile(
           title: Text(l.conversationDetect),
           value: detect,
@@ -426,7 +451,7 @@ class _ConversationPageState extends State<ConversationPage>
         throw StateError("Missing model");
       }
       setState(() {
-        if (stream == null) {
+        if (stream == null && !tiny) {
           final model = from == "fa" && persian
               ? SpeechModel.shenava
               : whisper!;
@@ -502,20 +527,33 @@ class _ConversationPageState extends State<ConversationPage>
     final args = call.arguments as Map;
     if (args["id"] != id) return;
     final worker = decoder;
+    final useTiny = tiny;
     final origin = args["originMs"] as int;
     captureOrigin ??= origin;
     final offset = origin - captureOrigin!;
     final end = offset + (args["endMs"] as int);
     final interim = args["preview"] == true;
+    final start = offset + (args["startMs"] as int);
+    var cueStart = start, cueEnd = end;
     await queue.enqueue(
       recognize: () async {
-        final text =
-            args["transcript"] as String? ??
-            await worker!.decode(
-              Int16List.view(
-                Uint8List.fromList(args["pcm"] as Uint8List).buffer,
-              ),
-            );
+        String text;
+        if (useTiny) {
+          final result = await tinyDecode(args["pcm"] as Uint8List, queue.from);
+          text = result.text;
+          if (result.endMs > result.startMs && start + result.endMs <= end) {
+            cueStart = start + result.startMs;
+            cueEnd = start + result.endMs;
+          }
+        } else {
+          text =
+              args["transcript"] as String? ??
+              await worker!.decode(
+                Int16List.view(
+                  Uint8List.fromList(args["pcm"] as Uint8List).buffer,
+                ),
+              );
+        }
         if (mounted && id == generation && end >= draftEnd) {
           setState(() {
             draftEnd = end;
@@ -550,11 +588,7 @@ class _ConversationPageState extends State<ConversationPage>
             subtitles.clear();
             subtitleSession = id;
           }
-          subtitles.add(
-            offset + (args["startMs"] as int),
-            end,
-            line.translation,
-          );
+          subtitles.add(cueStart, cueEnd, line.translation);
           captions.add(line);
           history.add(line);
           if (sentToAI) translation.remember(line);
@@ -691,7 +725,7 @@ class _ConversationPageState extends State<ConversationPage>
               ? l.conversationPrivacy
               : l.conversationAIHelp,
         ),
-        if (modelRoot != null)
+        if (!tiny && modelRoot != null)
           SwitchListTile(
             title: Text(l.lectureStream),
             subtitle: Text(l.lectureStreamHelp),
@@ -738,7 +772,9 @@ class _ConversationPageState extends State<ConversationPage>
                                   !LectureModel.values
                                       .byName(lang)
                                       .installed(modelRoot!)
-                            : (whisper == null && !(lang == "fa" && persian)))
+                            : (!tiny &&
+                                  whisper == null &&
+                                  !(lang == "fa" && persian)))
                     ? null
                     : () => beginLecture(lang),
                 icon: Icon(playback ? Icons.volume_up : Icons.mic),
@@ -1093,7 +1129,7 @@ class _ConversationPageState extends State<ConversationPage>
         await loadModels();
         if (!mounted || id != generation) return;
       }
-      if (info.packs && local && whisper == null) {
+      if (info.packs && local && !tiny && whisper == null) {
         for (final lang in fields.keys) {
           try {
             final value = await audio(
@@ -1117,6 +1153,7 @@ class _ConversationPageState extends State<ConversationPage>
         id != generation ||
         !warn ||
         info.localMic ||
+        tiny ||
         whisper != null ||
         persian) {
       return;
@@ -1210,8 +1247,8 @@ class _ConversationPageState extends State<ConversationPage>
         });
         final model = whisper;
         final usePersian = persian && from == "fa";
-        if (model == null && !usePersian) return audio("listen", from);
-        if (usePersian && (!detect || model == null)) {
+        if (!tiny && model == null && !usePersian) return audio("listen", from);
+        if (!tiny && usePersian && (!detect || model == null)) {
           unawaited(
             (_speech ??= SpeechSession()).preparePersian(
               modelDir(SpeechModel.shenava),
@@ -1229,6 +1266,11 @@ class _ConversationPageState extends State<ConversationPage>
             );
         if (!mounted || id != generation || data == null) return "";
         setState(() => partial = l.conversationProcessing);
+        if (tiny) {
+          final result = await tinyDecode(data, detect ? "auto" : from);
+          if (detect && result.language.isNotEmpty) source = result.language;
+          return result.text;
+        }
         final pcm = Int16List.view(Uint8List.fromList(data).buffer);
         final result = await (_speech ??= SpeechSession()).decodeSpeech(
           modelDir(model ?? SpeechModel.shenava),
@@ -1521,6 +1563,7 @@ class _ConversationPageState extends State<ConversationPage>
                   textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
                 ),
               if (local &&
+                  !tiny &&
                   !(fa && persian) &&
                   whisper == null &&
                   support?.packs == true &&
@@ -1735,7 +1778,8 @@ class _ConversationPageState extends State<ConversationPage>
                     onPressed: busy ? null : () => checkSupport(),
                     child: Text(l.conversationRefresh),
                   ),
-                  if (whisper == null &&
+                  if (!tiny &&
+                      whisper == null &&
                       support?.localMic == true &&
                       support?.packs == false)
                     Text(l.conversationUnknown),

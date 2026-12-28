@@ -265,6 +265,11 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+    override fun onPause() {
+        conversation?.cancelSearch()
+        super.onPause()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ensureConfigurator()

@@ -1,0 +1,64 @@
+#include <jni.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "tinyasr.h"
+#include "tinylid.h"
+
+// The provider serializes calls. Model lifetime matches its process.
+static tinyasr_models *models;
+static TinylidModel *lid;
+#define PTR(x) (*env)->GetDirectBufferAddress(env, x)
+#define LEN(x) (*env)->GetDirectBufferCapacity(env, x)
+
+JNIEXPORT jbyteArray JNICALL Java_io_ciyue_tiny_SpeechProvider_transcribe(
+    JNIEnv *env, jclass cls, jobject audio, jint mode, jobject model, jobject vad, jobject detector) {
+    (void)cls;
+    char err[256], lang[16] = "";
+    if (!models) {
+        if (!model || !vad || !detector) return NULL;
+        lid = tinylid_load(PTR(detector), LEN(detector));
+        if (!lid) return NULL;
+        if (tinylid_set_vad(lid, PTR(vad), LEN(vad)) == 0)
+            models = tinyasr_load(PTR(model), LEN(model), PTR(vad), LEN(vad), err, sizeof err);
+        if (!models) { tinylid_free(lid); return NULL; }
+        tinyasr_set_threads(models, 2);
+    }
+    const int16_t *samples = PTR(audio);
+    size_t n = LEN(audio) / 2;
+    if (!samples || !n || n > 480000) return NULL;
+    float *pcm = malloc(n * sizeof(float));
+    if (!pcm) return NULL;
+    for (size_t i = 0; i < n; ++i) pcm[i] = samples[i] / 32768.f;
+    if (mode) strcpy(lang, mode == 1 ? "fa" : "en");
+    else if (tinylid_detect(lid, pcm, n, "en,fa", lang, sizeof lang, NULL) < 0) {
+        free(pcm);
+        return NULL;
+    }
+    char *out = malloc(65536);
+    if (!out) { free(pcm); return NULL; }
+    int used = snprintf(out, 65536, "%s", lang);
+    jbyteArray result = NULL;
+    if (*lang) {
+        tinyasr_file *file = tinyasr_file_new(models, lang, 4, err, sizeof err);
+        if (!file) goto done;
+        tinyasr_file_push(file, pcm, n);
+        tinyasr_file_finish(file);
+        const char *part;
+        while ((part = tinyasr_file_next(file))) {
+            int length = snprintf(out + used, 65536 - used, "\n%s", part);
+            if (length < 0 || length >= 65536 - used) {
+                tinyasr_file_free(file);
+                goto done;
+            }
+            used += length;
+        }
+        tinyasr_file_free(file);
+    }
+    result = (*env)->NewByteArray(env, used);
+    if (result) (*env)->SetByteArrayRegion(env, result, 0, used, (jbyte *)out);
+done:
+    free(out);
+    free(pcm);
+    return result;
+}

@@ -1,0 +1,63 @@
+package io.ciyue.tiny;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.SharedMemory;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.Set;
+import java.util.zip.GZIPInputStream;
+
+public final class SpeechProvider extends ContentProvider {
+    private static final Set<String> CLIENTS = Set.of("org.eu.mumulhl.ciyue",
+        "org.eu.mumulhl.ciyue.dev", "org.eu.mumulhl.ciyue.full", "org.eu.mumulhl.ciyue.full.dev");
+    private static native byte[] transcribe(ByteBuffer data, int language, ByteBuffer model,
+                                            ByteBuffer vad, ByteBuffer lid);
+    private boolean ready;
+
+    @Override public boolean onCreate() { return true; }
+
+    private ByteBuffer asset(String name, int capacity) throws IOException {
+        ByteBuffer data = ByteBuffer.allocateDirect(capacity);
+        try (var stream = new GZIPInputStream(getContext().getAssets().open(name))) {
+            byte[] chunk = new byte[65536];
+            int count;
+            while ((count = stream.read(chunk)) != -1) data.put(chunk, 0, count);
+        }
+        data.flip();
+        return data.slice();
+    }
+
+    @Override public synchronized Bundle call(String method, String lang, Bundle args) {
+        String caller = getCallingPackage();
+        if (caller == null || !CLIENTS.contains(caller)) throw new SecurityException();
+        if (!"decode".equals(method) || args == null || lang == null) return null;
+        int language = java.util.List.of("auto", "fa", "en").indexOf(lang);
+        try (SharedMemory memory = args.getParcelable("audio")) {
+            if (language < 0 || memory == null || memory.getSize() < 2 ||
+                memory.getSize() > 960000 || memory.getSize() % 2 != 0) return null;
+            ByteBuffer audio = memory.mapReadOnly();
+            try {
+                if (!ready) System.loadLibrary("speech");
+                byte[] result = transcribe(audio, language,
+                    ready ? null : asset("en-fa.tzf.gz", 64 << 20),
+                    ready ? null : asset("silero_vad.onnx.gz", 5 << 20),
+                    ready ? null : asset("tinylid.bin.gz", 10 << 20));
+                if (result == null) return null;
+                ready = true;
+                Bundle reply = new Bundle();
+                reply.putString("result", new String(result, java.nio.charset.StandardCharsets.UTF_8));
+                return reply;
+            } finally { SharedMemory.unmap(audio); }
+        } catch (Exception | LinkageError error) { return null; }
+    }
+
+    @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }
+    @Override public Uri insert(Uri u, ContentValues v) { return null; }
+    @Override public int delete(Uri u, String s, String[] a) { return 0; }
+    @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
+    @Override public String getType(Uri u) { return null; }
+}

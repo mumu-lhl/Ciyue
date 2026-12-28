@@ -19,6 +19,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     private val channel = MethodChannel(messenger, "ciyue/conversation")
     private val peer = ConversationPeer(activity, channel)
     internal val lecture = ConversationLecture(activity, messenger)
+    private var searchCapture = false
     private var capture: ConversationCapture? = null
     private var recognizer: SpeechRecognizer? = null
     private var speech: TextToSpeech? = null
@@ -28,9 +29,24 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
         channel.setMethodCallHandler { call, result ->
             if (call.method.startsWith("peer")) {
                 peer.handle(call, result)
-            } else if (call.method == "capture") {
+            } else if (call.method == "tinyAvailable") {
+                result.success(TinyClient.available(activity))
+            } else if (call.method == "tinyDecode") {
+                val pcm = call.argument<ByteArray>("pcm")!!
+                val lang = call.argument<String>("language")!!
+                kotlin.concurrent.thread {
+                    val text = runCatching { TinyClient.decode(activity, pcm, lang) }.getOrNull()
+                    activity.runOnUiThread {
+                        if (text == null) result.error("tiny", null, null) else result.success(text)
+                    }
+                }
+            } else if (call.method == "cancelSearch") {
+                cancelSearch()
+                result.success(null)
+            } else if (call.method == "capture" || call.method == "searchCapture") {
                 if (pending != null) return@setMethodCallHandler result.error("busy", null, null)
                 pending = result
+                searchCapture = call.method == "searchCapture"
                 val task = ConversationCapture()
                 capture = task
                 kotlin.concurrent.thread {
@@ -182,6 +198,10 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
                 }
             }
         }
+    }
+
+    fun cancelSearch() {
+        if (searchCapture && capture != null) cancel()
     }
 
     private fun cancel() {

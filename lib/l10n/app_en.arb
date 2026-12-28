@@ -1,4 +1,12 @@
 {
+  "tinyEnable": "Use TinyASR for conversation and captions",
+  "@tinyEnable": {},
+  "tinyHelp": "Send audio segments to the installed offline TinyASR app. Turn this off to use the models below.",
+  "@tinyHelp": {},
+  "tinySearch": "Voice search with TinyASR",
+  "@tinySearch": {},
+  "tinyError": "No speech recognized. Check microphone permission and the TinyASR app.",
+  "@tinyError": {},
   "dictionaryDnsOff": "DNS off · Local filter only",
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "DNS over HTTPS",
