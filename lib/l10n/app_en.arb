@@ -404,6 +404,8 @@
   "@conversationTestFail": {},
   "conversationWhisper": "Whisper · Offline microphone (Android 12+)",
   "@conversationWhisper": {},
+  "conversationModelShenavaFull": "Shenava Koochik FP32 · 438 MiB",
+  "@conversationModelShenavaFull": {},
   "conversationModelShenava": "Shenava Koochik · 95 MiB",
   "@conversationModelShenava": {},
   "conversationModelTiny": "Whisper Tiny · 111 MiB",

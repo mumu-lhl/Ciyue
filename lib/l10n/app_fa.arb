@@ -236,6 +236,8 @@
   "@conversationTestFail": {},
   "conversationWhisper": "Whisper · میکروفون آفلاین (اندروید ۱۲ به بالا)",
   "@conversationWhisper": {},
+  "conversationModelShenavaFull": "شنوا کوچیک FP32 · ۴۳۸ مِبی‌بایت",
+  "@conversationModelShenavaFull": {},
   "conversationModelShenava": "شنوا کوچیک · ۹۵ مِبی‌بایت",
   "@conversationModelShenava": {},
   "conversationModelTiny": "ویسپر خیلی کوچک · ۱۱۱ مِبی‌بایت",
