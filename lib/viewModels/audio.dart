@@ -1,4 +1,5 @@
 import "package:ciyue/services/vox_speech.dart";
+
 import "dart:async";
 import "dart:io";
 import "dart:isolate";
@@ -302,13 +303,23 @@ class AudioModel extends ChangeNotifier {
 
     final language = settings.ttsLanguage;
     if (Platform.isWindows || Platform.isAndroid) {
-      final neural = await VoxSpeech.synthesize(playbackText(word), language,
-          conversation: false, current: () => generation == _speechGeneration);
+      final neural = await VoxSpeech.synthesize(
+        playbackText(word),
+        language,
+        conversation: false,
+        current: () => generation == _speechGeneration,
+      );
       if (generation != _speechGeneration) return PronunciationResult.cancelled;
       if (neural != null) {
-        final played = await playAudioBytes(neural, "audio/wav",
-            label: word, requestGeneration: generation);
-        if (generation != _speechGeneration) return PronunciationResult.cancelled;
+        final played = await playAudioBytes(
+          neural,
+          "audio/wav",
+          label: word,
+          requestGeneration: generation,
+        );
+        if (generation != _speechGeneration) {
+          return PronunciationResult.cancelled;
+        }
         if (played) return PronunciationResult.tts;
       }
     }

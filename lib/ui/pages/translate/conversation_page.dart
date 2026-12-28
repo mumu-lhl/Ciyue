@@ -556,8 +556,12 @@ class _ConversationPageState extends State<ConversationPage>
     final id = generation;
     bool current() => mounted && id == generation && !local;
     if (!local && lang == ConversationPair.english) {
-      final bytes = await VoxSpeech.synthesize(text, lang,
-          conversation: true, current: current);
+      final bytes = await VoxSpeech.synthesize(
+        text,
+        lang,
+        conversation: true,
+        current: current,
+      );
       if (!current()) return;
       if (bytes != null) {
         final player = ap.AudioPlayer();
