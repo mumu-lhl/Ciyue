@@ -22,15 +22,26 @@ function exercise(englishAvailable, scenario = "current") {
   input.maxLength = scenario === "long" ? 3 : 4;
   if (scenario === "occupied") input.value = "existing";
   if (["long", "dialog"].includes(scenario)) languages.splice(0, 2, "Persian", "English");
+  const introCard = {
+    getClientRects: visible,
+    querySelector(name) {
+      assert.equal(name, 'button[aria-label="Close"]');
+      return { click() { dismissed = true; } };
+    },
+  };
   const document = {
     querySelectorAll(selector) {
       if (selector === "main textarea.translate-text__input") return [input];
       if (scenario === "intro" && selector === '[aria-label="Welcome to Proton Translate"]') {
+        return [introCard];
+      }
+      if (scenario === "heading" && selector === "h2") {
         return [{
+          innerText: "Welcome to Proton Translate",
           getClientRects: visible,
-          querySelector(name) {
-            assert.equal(name, 'button[aria-label="Close"]');
-            return { click() { dismissed = true; } };
+          closest(name) {
+            assert.equal(name, 'dialog,[role="dialog"]');
+            return introCard;
           },
         }];
       }
@@ -69,10 +80,10 @@ function exercise(englishAvailable, scenario = "current") {
     setTimeout() {},
   });
   const poll = () => script.runInContext(context, { timeout: 1000 });
-  const expected = { intro: "wait", dialog: "wait", long: "unsupported", occupied: "occupied" };
+  const expected = { intro: "wait", heading: "wait", dialog: "wait", long: "unsupported", occupied: "occupied" };
   if (scenario in expected) {
     assert.equal(poll(), expected[scenario]);
-    assert.equal(dismissed, scenario === "intro");
+    assert.equal(dismissed, scenario === "intro" || scenario === "heading");
     assert.equal(input.value, scenario === "occupied" ? "existing" : "");
     assert.deepEqual(events, []);
     return;
@@ -101,6 +112,6 @@ exercise(true);
 exercise(false);
 exercise(true, "tabs");
 exercise(false, "tabs");
-for (const scenario of ["intro", "dialog", "long", "occupied"]) {
+for (const scenario of ["intro", "heading", "dialog", "long", "occupied"]) {
   exercise(true, scenario);
 }

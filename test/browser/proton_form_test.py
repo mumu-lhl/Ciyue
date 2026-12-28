@@ -20,6 +20,16 @@ FORM = """
 </main>
 <script>
 window.received = [];
+// Simulate a framework tracking writes through the element's own setter.
+window.directWrites = 0;
+const nativeValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+Object.defineProperty(document.querySelector("textarea"), "value", {
+  get: nativeValue.get,
+  set(value) {
+    window.directWrites++;
+    nativeValue.set.call(this, value);
+  },
+});
 const main = document.querySelector("main");
 const buttons = [...main.querySelectorAll("button")];
 main.addEventListener("input", event => {
@@ -69,6 +79,7 @@ class ProtonFormTest(unittest.TestCase):
                         self.assertEqual(result.json_value(), status)
                         self.assertEqual(page.locator("main button").all_inner_texts(),
                                          ["Persian", "English"])
+                        self.assertEqual(page.evaluate("window.directWrites"), 0)
                         accepted = status == "done"
                         self.assertEqual(page.locator("textarea").input_value(), text if accepted else "")
                         self.assertEqual(page.evaluate("window.received"),
