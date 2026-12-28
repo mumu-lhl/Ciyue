@@ -587,7 +587,9 @@ Future<void> restartLookupBubble({
 const preferencesAllowList = <String>{
   "conversationTiny",
   "conversationWhisper",
+  "conversationExternal",
   "conversationShenava",
+  "conversationShenavaFull",
   "currentDictionaryGroupId",
   "exportDirectory",
   "autoExport",

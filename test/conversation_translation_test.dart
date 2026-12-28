@@ -48,6 +48,16 @@ void main() {
     translation: "ترجمه",
   ));
   test(
+    "AI gets explicit language names without changing the JSON codes",
+    () async {
+      await run();
+      expect(prompts.single, contains("from English into Persian"));
+      expect(data()["source"], "en");
+      expect(data()["target"], "fa");
+    },
+  );
+
+  test(
     "an exact match is resolved without contacting either service",
     () async {
       for (final ai in [true, false]) {

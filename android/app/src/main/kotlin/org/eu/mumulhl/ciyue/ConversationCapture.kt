@@ -38,7 +38,8 @@ internal class ConversationCapture {
                     quiet = 0
                 } else if (start < 0) {
                     floor = 0.93 * floor + 0.07 * energy
-                } else if (++quiet >= 45) {
+                } else if (++quiet >= (if (voiced >= 100) 75 else 45)) {
+                    // Longer utterances often contain a mid-sentence pause.
                     if (voiced >= 5) break
                     start = -1
                     voiced = 0

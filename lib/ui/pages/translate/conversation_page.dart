@@ -27,6 +27,7 @@ import "package:ciyue/services/conversation_translation.dart";
 import "package:ciyue/repositories/settings.dart" show settings;
 import "package:ciyue/services/ai.dart" show AI, isAiProviderConfigured;
 import "package:ciyue/ui/core/custom_context_menu.dart" show LookupMenuItem;
+import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/services/offline_translator.dart";
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -38,6 +39,7 @@ import "package:permission_handler/permission_handler.dart";
 extension on SpeechModel {
   String displayLabel(AppLocalizations l) => switch (this) {
     SpeechModel.shenava => l.conversationModelShenava,
+    SpeechModel.shenavaFull => l.conversationModelShenavaFull,
     SpeechModel.tiny => l.conversationModelTiny,
     SpeechModel.small => l.conversationModelSmall,
   };
@@ -52,8 +54,19 @@ class ConversationPage extends StatefulWidget {
 class _ConversationPageState extends State<ConversationPage>
     with WidgetsBindingObserver {
   static const channel = MethodChannel("ciyue/conversation");
-  final fields = {"fa": TextEditingController(), "en": TextEditingController()};
+  final fields = {
+    for (final code in ConversationPair.targets.keys)
+      code: TextEditingController(),
+  };
   final translations = <String, String>{};
+  bool externalTranslator = prefs.getBool("conversationExternal") ?? true;
+
+  Future<String> translateLocal(String text, String from, String to) async {
+    if (externalTranslator) return offlineText(text, from, to);
+    final values = await offlineSource.batch([text], from, to);
+    return values.single;
+  }
+
   bool local = true, flip = false, playing = false;
   String? listening;
   String partial = "";
@@ -65,8 +78,19 @@ class _ConversationPageState extends State<ConversationPage>
   String? modelRoot;
   SpeechModel? whisper;
   bool persian = false;
+  SpeechModel persianModel = SpeechModel.shenava;
   bool tiny = false, hasTiny = false;
   SpeechSession? _speech;
+
+  static Future<Uint8List?> loadPersianWords() async {
+    try {
+      final bytes = await rootBundle.load("assets/third_party/hazm/words.gz");
+      return Uint8List.sublistView(bytes);
+    } catch (_) {
+      // A missing optional lexicon must not disable offline recognition.
+      return null;
+    }
+  }
 
   void _releaseSpeech() {
     unawaited(_speech?.close());
@@ -74,10 +98,18 @@ class _ConversationPageState extends State<ConversationPage>
   }
 
   final history = ConversationHistory();
-  bool canStart(String language) => allowMic || (language == "fa" && persian);
+  bool canStart(String language) =>
+      allowMic || (language == ConversationPair.persian && persian);
   void select(SpeechModel size, bool enabled) {
-    if (size == SpeechModel.shenava) {
-      if (!enabled) _releaseSpeech();
+    if (size.isPersian) {
+      if (!enabled || size != persianModel) _releaseSpeech();
+      persianModel = size;
+      unawaited(
+        prefs.setBool(
+          "conversationShenavaFull",
+          size == SpeechModel.shenavaFull,
+        ),
+      );
       persian = enabled;
       unawaited(prefs.setBool("conversationShenava", enabled));
     } else {
@@ -111,6 +143,10 @@ class _ConversationPageState extends State<ConversationPage>
         tiny = available && (prefs.getBool("conversationTiny") ?? false);
         whisper = initial.whisper;
         persian = initial.persian;
+        persianModel = installedPersianModel(
+          path,
+          preferFull: prefs.getBool("conversationShenavaFull") ?? false,
+        );
       });
     } catch (_) {
       if (mounted) {
@@ -123,7 +159,7 @@ class _ConversationPageState extends State<ConversationPage>
     if (busy) return;
     final path = modelDir(size);
     final installed = hasSpeechModel(path, size);
-    if (!installed && size == SpeechModel.shenava) {
+    if (!installed && size.isPersian) {
       final l = AppLocalizations.of(context)!;
       final accepted = await showDialog<bool>(
         context: context,
@@ -177,7 +213,9 @@ class _ConversationPageState extends State<ConversationPage>
     setState(() => checking = true);
     try {
       if (installed) {
-        if (size == SpeechModel.shenava || whisper == size) select(size, false);
+        if ((persian && size == persianModel) || whisper == size) {
+          select(size, false);
+        }
         await Directory(path).delete(recursive: true);
       } else {
         await installSpeechModel(
@@ -207,7 +245,7 @@ class _ConversationPageState extends State<ConversationPage>
         ? null
         : Text(
             [
-              if (persian) SpeechModel.shenava.displayLabel(l),
+              if (persian) persianModel.displayLabel(l),
               if (whisper != null) whisper!.displayLabel(l),
             ].join(" · "),
           ),
@@ -232,11 +270,11 @@ class _ConversationPageState extends State<ConversationPage>
           if (hasSpeechModel(modelDir(size), size))
             ListTile(
               title: Text(size.displayLabel(l)),
-              subtitle: size == SpeechModel.shenava
-                  ? Text(l.conversationShenava)
-                  : null,
+              subtitle: size.isPersian ? Text(l.conversationShenava) : null,
               leading: Switch(
-                value: size == SpeechModel.shenava ? persian : whisper == size,
+                value: size.isPersian
+                    ? persian && size == persianModel
+                    : whisper == size,
                 onChanged: busy ? null : (v) => setState(() => select(size, v)),
               ),
               trailing: IconButton(
@@ -452,14 +490,8 @@ class _ConversationPageState extends State<ConversationPage>
       }
       setState(() {
         if (stream == null && !tiny) {
-          final model = from == "fa" && persian
-              ? SpeechModel.shenava
-              : whisper!;
-          decoder = LectureDecoder(
-            modelDir(model),
-            from,
-            model == SpeechModel.shenava,
-          );
+          final model = from == "fa" && persian ? persianModel : whisper!;
+          decoder = LectureDecoder(modelDir(model), from, model.isPersian);
         }
         noAudio = false;
         draftCaption = "";
@@ -722,7 +754,7 @@ class _ConversationPageState extends State<ConversationPage>
           local
               ? l.conversationLocal
               : provider == null
-              ? l.conversationPrivacy
+              ? l.lectureOnlinePrivacy
               : l.conversationAIHelp,
         ),
         if (!tiny && modelRoot != null)
@@ -793,7 +825,14 @@ class _ConversationPageState extends State<ConversationPage>
   final translation = ConversationTranslation();
   final books = <String, ({int id, String name})>{};
   ConversationTone tone = ConversationTone.natural;
-  String? provider;
+  String? _provider;
+  String? get provider => _provider;
+  set provider(String? value) {
+    // Consent for partial transcripts is specific to the selected service.
+    onlineDrafts = false;
+    _provider = value;
+  }
+
   bool sentToAI = false;
 
   Future<Map<String, String>> lookup(int id, List<String> candidates) async {
@@ -842,7 +881,7 @@ class _ConversationPageState extends State<ConversationPage>
       lookup: book == null ? null : (terms) => lookup(book.id, terms),
       tone: reverse ? ConversationTone.natural : tone,
       standard: offline
-          ? offlineText
+          ? translateLocal
           : (input, source, target) async =>
                 (await const GoogleFreeSource().translate(
                   context,
@@ -925,10 +964,10 @@ class _ConversationPageState extends State<ConversationPage>
           enabled: !busy,
           children: [
             Text(l.conversationGlossaryHelp),
-            for (final lang in ["fa", "en"])
+            for (final lang in ConversationPair.targets.keys)
               ListTile(
                 title: Text(
-                  lang == "fa"
+                  lang == ConversationPair.persian
                       ? "${l.languageNameFa} → ${l.languageNameEn}"
                       : "${l.languageNameEn} → ${l.languageNameFa}",
                   textDirection: TextDirection.ltr,
@@ -955,7 +994,6 @@ class _ConversationPageState extends State<ConversationPage>
             onChanged: busy || (!ready && provider == null)
                 ? null
                 : (enabled) => setState(() {
-                    onlineDrafts = false;
                     provider = enabled ? selected : null;
                     translation.setContext(false);
                     translations.clear();
@@ -1072,7 +1110,7 @@ class _ConversationPageState extends State<ConversationPage>
     try {
       return (await channel
           .invokeMethod<String>(method, {
-            "language": lang == "fa" ? "fa-IR" : "en-US",
+            "language": ConversationPair.locale(lang),
             "local": local,
             "slow": slow,
             "text": text,
@@ -1184,10 +1222,10 @@ class _ConversationPageState extends State<ConversationPage>
     var error = l.conversationTestFail;
     try {
       for (final lang in fields.keys) {
-        final target = lang == "fa" ? "en" : "fa";
+        final target = ConversationPair.target(lang);
         error = l.conversationTestFail;
-        final output = await offlineText(
-          lang == "fa" ? "سلام" : "Hello",
+        final output = await translateLocal(
+          lang == ConversationPair.persian ? "سلام" : "Hello",
           lang,
           target,
         ).timeout(const Duration(seconds: 65));
@@ -1246,13 +1284,13 @@ class _ConversationPageState extends State<ConversationPage>
           partial = "";
         });
         final model = whisper;
-        final usePersian = persian && from == "fa";
+        final usePersian = persian && from == ConversationPair.persian;
         if (!tiny && model == null && !usePersian) return audio("listen", from);
         if (!tiny && usePersian && (!detect || model == null)) {
           unawaited(
-            (_speech ??= SpeechSession()).preparePersian(
-              modelDir(SpeechModel.shenava),
-            ),
+            (_speech ??= SpeechSession(
+              loadLexicon: loadPersianWords,
+            )).preparePersian(modelDir(persianModel)),
           );
         }
         final data = await channel
@@ -1272,13 +1310,16 @@ class _ConversationPageState extends State<ConversationPage>
           return result.text;
         }
         final pcm = Int16List.view(Uint8List.fromList(data).buffer);
-        final result = await (_speech ??= SpeechSession()).decodeSpeech(
-          modelDir(model ?? SpeechModel.shenava),
-          pcm,
-          detect && model != null ? "" : from,
-          isCancelled: () => !mounted || id != generation,
-          persianDir: persian ? modelDir(SpeechModel.shenava) : null,
-        );
+        final result =
+            await (_speech ??= SpeechSession(
+              loadLexicon: loadPersianWords,
+            )).decodeSpeech(
+              modelDir(model ?? persianModel),
+              pcm,
+              detect && model != null ? "" : from,
+              isCancelled: () => !mounted || id != generation,
+              persianDir: persian ? modelDir(persianModel) : null,
+            );
         if (detect) source = result.language;
         return result.text;
       },
@@ -1318,7 +1359,7 @@ class _ConversationPageState extends State<ConversationPage>
     try {
       final back = await translateTurn(
         text,
-        from == "fa" ? "en" : "fa",
+        ConversationPair.target(from),
         from,
         offline: local,
         reverse: true,
@@ -1332,7 +1373,7 @@ class _ConversationPageState extends State<ConversationPage>
           content: SingleChildScrollView(
             child: SelectableText(
               back,
-              textDirection: from == "fa"
+              textDirection: from == ConversationPair.persian
                   ? TextDirection.rtl
                   : TextDirection.ltr,
             ),
@@ -1507,7 +1548,7 @@ class _ConversationPageState extends State<ConversationPage>
                       itemCount: lines.length,
                       itemBuilder: (context, index) {
                         final line = lines[index];
-                        final fa = line.language == "fa";
+                        final fa = line.language == ConversationPair.persian;
                         return ListTile(
                           title: historyText(line.original, fa),
                           subtitle: historyText(line.translation, !fa),
@@ -1517,7 +1558,10 @@ class _ConversationPageState extends State<ConversationPage>
                             onPressed: () {
                               Navigator.pop(ctx);
                               unawaited(
-                                replay(line.translation, fa ? "en" : "fa"),
+                                replay(
+                                  line.translation,
+                                  ConversationPair.target(line.language),
+                                ),
                               );
                             },
                           ),
@@ -1536,7 +1580,7 @@ class _ConversationPageState extends State<ConversationPage>
 
   Widget side(String from) {
     final l = AppLocalizations.of(context)!;
-    final fa = from == "fa";
+    final fa = from == ConversationPair.persian;
     final output = translations[from];
     final field = fields[from]!;
     return RotatedBox(
@@ -1626,7 +1670,7 @@ class _ConversationPageState extends State<ConversationPage>
                           ? null
                           : () => peer.currentState?.send(
                               output,
-                              fa ? "en" : "fa",
+                              ConversationPair.target(from),
                             ),
                     ),
                   if (output != null)
@@ -1634,7 +1678,7 @@ class _ConversationPageState extends State<ConversationPage>
                       tooltip: l.conversationReplay,
                       onPressed: busy
                           ? null
-                          : () => replay(output, fa ? "en" : "fa"),
+                          : () => replay(output, ConversationPair.target(from)),
                       icon: const Icon(Icons.volume_up),
                     ),
                 ],
@@ -1709,92 +1753,102 @@ class _ConversationPageState extends State<ConversationPage>
               )
             : null,
       ),
-      body: SafeArea(
-        child: IndexedStack(
-          index: lecture == null ? 0 : 1,
+      body: conversationBody(
+        child: ListView(
+          padding: const EdgeInsets.all(12),
           children: [
-            ListView(
-              padding: const EdgeInsets.all(12),
-              children: [
-                if (local && support?.legacy == true)
-                  Text(l.conversationLegacy)
-                else if (local && support != null && !allowMic && !persian)
-                  Text(l.conversationUnavailable),
-                PeerPanel(
-                  key: peer,
-                  sdk: support?.sdk ?? 0,
-                  busy: busy,
-                  onReplay: replay,
-                  onConnected: (v) => setState(() => connected = v),
-                ),
-                if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
-                if ((support?.sdk ?? 0) >= 31 && lecture == null)
-                  lecturePanel(l),
-                side("en"),
-                SwitchListTile(
-                  title: Text(
-                    provider == null
-                        ? l.conversationCloud
-                        : l.conversationOnline,
-                  ),
-                  subtitle: Text(
-                    local
-                        ? l.conversationLocal
-                        : provider == null
-                        ? l.conversationPrivacy
-                        : l.conversationAIHelp,
-                  ),
-                  value: !local,
-                  onChanged: busy
-                      ? null
-                      : (value) {
-                          setState(() {
-                            onlineDrafts = false;
-                            local = !value;
-                            provider = null;
-                            translation.setContext(false);
-                            translations.clear();
-                            automatic = false;
-                          });
-                          if (local) unawaited(checkSupport(warn: true));
-                        },
-                ),
-                preferences(l),
-                SwitchListTile(
-                  title: Text(l.conversationAuto),
-                  value: automatic && allowMic,
-                  onChanged: busy || !allowMic
-                      ? null
-                      : (v) => setState(() => automatic = v),
-                ),
-                SwitchListTile(
-                  title: Text(l.conversationSlow),
-                  value: slow,
-                  onChanged: busy ? null : (v) => setState(() => slow = v),
-                ),
-                side("fa"),
-                if (local) ...[
-                  TextButton(
-                    onPressed: busy ? null : () => checkSupport(),
-                    child: Text(l.conversationRefresh),
-                  ),
-                  if (!tiny &&
-                      whisper == null &&
-                      support?.localMic == true &&
-                      support?.packs == false)
-                    Text(l.conversationUnknown),
-                  TextButton(
-                    onPressed: busy ? null : testLocal,
-                    child: Text(l.conversationCheck),
-                  ),
-                ],
-                if (local)
-                  IgnorePointer(ignoring: busy, child: const OfflineSetup()),
-              ],
+            if (local && support?.legacy == true)
+              Text(l.conversationLegacy)
+            else if (local && support != null && !allowMic && !persian)
+              Text(l.conversationUnavailable),
+            PeerPanel(
+              key: peer,
+              sdk: support?.sdk ?? 0,
+              busy: busy,
+              onReplay: replay,
+              onConnected: (v) => setState(() => connected = v),
             ),
-            if (lecture != null) lecturePanel(l),
+            if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
+            if ((support?.sdk ?? 0) >= 31 && lecture == null)
+              lecturePanel(l),
+            side(ConversationPair.english),
+            SwitchListTile(
+              title: Text(
+                provider == null ? l.conversationCloud : l.conversationOnline,
+              ),
+              subtitle: Text(
+                local
+                    ? l.conversationLocal
+                    : provider == null
+                    ? l.conversationPrivacy
+                    : l.conversationAIHelp,
+              ),
+              value: !local,
+              onChanged: busy
+                  ? null
+                  : (value) {
+                      setState(() {
+                        local = !value;
+                        provider = null;
+                        translation.setContext(false);
+                        translations.clear();
+                        automatic = false;
+                      });
+                      if (local) unawaited(checkSupport(warn: true));
+                    },
+            ),
+            preferences(l),
+            SwitchListTile(
+              title: Text(l.conversationAuto),
+              value: automatic && allowMic,
+              onChanged: busy || !allowMic
+                  ? null
+                  : (v) => setState(() => automatic = v),
+            ),
+            SwitchListTile(
+              title: Text(l.conversationSlow),
+              value: slow,
+              onChanged: busy ? null : (v) => setState(() => slow = v),
+            ),
+            side(ConversationPair.persian),
+            if (local) ...[
+              TextButton(
+                onPressed: busy ? null : () => checkSupport(),
+                child: Text(l.conversationRefresh),
+              ),
+              if (!tiny &&
+                  whisper == null &&
+                  support?.localMic == true &&
+                  support?.packs == false)
+                Text(l.conversationUnknown),
+              TextButton(
+                onPressed: busy ? null : testLocal,
+                child: Text(l.conversationCheck),
+              ),
+            ],
+            if (local)
+              IgnorePointer(
+                ignoring: busy,
+                child: PackPanel(
+                  external: externalTranslator,
+                  onChanged: (value) {
+                    setState(() => externalTranslator = value);
+                    unawaited(prefs.setBool("conversationExternal", value));
+                  },
+                ),
+              ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget conversationBody({required Widget child}) {
+    final l = AppLocalizations.of(context)!;
+    return SafeArea(
+      child: IndexedStack(
+        index: lecture == null ? 0 : 1,
+        children: [child, if (lecture != null) lecturePanel(l)],
       ),
     );
   }
