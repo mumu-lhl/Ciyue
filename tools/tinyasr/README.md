@@ -9,7 +9,7 @@ upstream sources and build instructions with it. Ciyue does not link the library
 
 ## Build from this directory on Linux
 
-Install JDK 21, zip, Rust stable with rustup, Android platform 35, build tools
+Install Python 3, tar, JDK 21, zip, Rust stable with rustup, Android platform 35, build tools
 35 and NDK r27d. Use absolute paths and a clean checkout.
 
     export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
@@ -47,5 +47,8 @@ settings. Android playback restrictions and microphone consent still apply.
 
 Rebuild and update the companion to enable cooperative search cancellation.
 Closing the request pipe stops transcription between 100 ms input chunks
-and between decoded segments. A library call already in progress can finish.
+and between decoded segments. The build applies cancel_hooks.py to a temporary
+copy of the pinned Rust sources. This checks cancellation inside the encoder,
+beam search and segment loop. A running kernel can still finish before the
+next check. Include the script with the corresponding sources.
 Older companions ignore the optional descriptor and finish decoding.

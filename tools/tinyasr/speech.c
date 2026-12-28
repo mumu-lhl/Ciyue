@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <poll.h>
+#include <stdatomic.h>
 
 // The client closes its own write end. No second Binder call needs to
 // acquire the provider's decode lock. Older clients pass no descriptor.
@@ -8,6 +9,13 @@ static int cancelled(int fd) {
     struct pollfd p = { .fd = fd, .events = POLLIN };
     return poll(&p, 1, 0) > 0;
 }
+// SpeechProvider serializes native requests. Rust may run encoder work
+// on another thread, so publish the borrowed fd only during file_next.
+static _Atomic int active_fd = -1;
+int ciyue_cancelled(void) {
+    return cancelled(atomic_load(&active_fd));
+}
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,7 +77,11 @@ JNIEXPORT jbyteArray JNICALL Java_io_ciyue_tiny_SpeechProvider_transcribe(
         if (cancelled(cancel_fd)) { tinyasr_file_free(file); goto done; }
         tinyasr_file_finish(file);
         const char *part;
-        while (!cancelled(cancel_fd) && (part = tinyasr_file_next(file))) {
+        while (!cancelled(cancel_fd)) {
+            atomic_store(&active_fd, cancel_fd);
+            part = tinyasr_file_next(file);
+            atomic_store(&active_fd, -1);
+            if (!part || cancelled(cancel_fd)) break;
             int length = snprintf(out + used, 65536 - used, "\n%s", part);
             if (length < 0 || length >= 65536 - used) {
                 tinyasr_file_free(file);

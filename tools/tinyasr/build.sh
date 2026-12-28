@@ -12,10 +12,14 @@ mkdir -p "$out"/{classes,assets,lib/$abi}
 cp "$TINYASR"/models/{en-fa.tzf,silero_vad.onnx,tinylid.bin}.gz "$out/assets/"
 cp "$TINYASR/LICENSE" "$out/assets/TinyASR-LICENSE.txt"
 target=aarch64-linux-android
-cargo build --manifest-path "$TINYASR/Cargo.toml" --target "$target" --release --lib --features c-api
+# Apply the Android-only cancellation hooks in a disposable source tree.
+mkdir "$out/src-copy"
+git -C "$TINYASR" archive HEAD | tar -x -C "$out/src-copy"
+python3 cancel_hooks.py "$out/src-copy/src"
+cargo build --manifest-path "$out/src-copy/Cargo.toml" --target-dir "$out/target" --target "$target" --release --lib --features c-api
 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${target}31-clang" \
     -shared -fPIC -O2 -Wl,-z,max-page-size=16384 -Wl,--no-undefined -I"$TINYASR/include" speech.c \
-    "$TINYASR/target/$target/release/libtinyasr.a" -lm -ldl -llog -o "$out/lib/$abi/libspeech.so"
+    "$out/target/$target/release/libtinyasr.a" -lm -ldl -llog -o "$out/lib/$abi/libspeech.so"
 javac --release 11 -cp "$ANDROID_JAR" -d "$out/classes" src/main/java/io/ciyue/tiny/*.java
 d8 --lib "$ANDROID_JAR" --min-api 31 --output "$out" "$out"/classes/io/ciyue/tiny/*.class
 aapt2 link -I "$ANDROID_JAR" --manifest AndroidManifest.xml -A "$out/assets" -o "$out/base.apk"
