@@ -4,10 +4,15 @@ import "dart:isolate";
 import "dart:typed_data";
 
 import "package:archive/archive_io.dart";
+import "package:ciyue/services/persian_recognition.dart";
 import "package:crypto/crypto.dart";
 import "package:sherpa_onnx/sherpa_onnx.dart" as sherpa;
 
 enum SpeechModel {
+  shenavaFull(
+    "Shenava Koochik FP32 · 438 MiB",
+    "34a045797b95371b791ca86e336198d27ae7fe6320b37f2615889bb97d134439",
+  ),
   shenava(
     "Shenava Koochik · 95 MiB",
     "45847bbd09aa895770e94a1eedb0866e357b60679155ffd05dc21e480d5c4d3b",
@@ -23,13 +28,28 @@ enum SpeechModel {
 
   const SpeechModel(this.label, this.digest);
   final String label, digest;
-  String get model => this == shenava
-      ? "sherpa-onnx-nemo-ctc-fa-shenava-koochik-v1.0-non-streaming-int8-2026-06-26"
-      : "sherpa-onnx-whisper-$name";
-  List<String> get files =>
-      this == shenava ? const ["model.int8.onnx", "tokens.txt"] : _files;
-  String archivePath(String file) =>
-      "$model/${this == shenava ? "" : "$name-"}$file";
+  bool get isPersian => this == shenava || this == shenavaFull;
+  String get model => switch (this) {
+    SpeechModel.shenavaFull =>
+      "sherpa-onnx-nemo-ctc-fa-shenava-koochik-v1.0-non-streaming-2026-06-26",
+    SpeechModel.shenava => "sherpa-onnx-nemo-ctc-fa-shenava-koochik-v1.0-non-streaming-int8-2026-06-26",
+    _ => "sherpa-onnx-whisper-$name",
+  };
+  List<String> get files => switch (this) {
+    SpeechModel.shenavaFull => const ["model.onnx", "tokens.txt"],
+    SpeechModel.shenava => const ["model.int8.onnx", "tokens.txt"],
+    _ => _files,
+  };
+  String archivePath(String file) => "$model/${isPersian ? "" : "$name-"}$file";
+}
+
+SpeechModel installedPersianModel(String root, {bool preferFull = false}) {
+  final light = SpeechModel.shenava;
+  final full = SpeechModel.shenavaFull;
+  if ((preferFull || !hasSpeechModel("$root/${light.model}", light)) &&
+      hasSpeechModel("$root/${full.model}", full))
+    return full;
+  return light;
 }
 
 const _files = ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"];
@@ -83,7 +103,9 @@ Future<void> unpackSpeechModel(String path, SpeechModel size) async {
   };
   return (
     whisper: selected != null && ready(selected) ? selected : null,
-    persian: (useShenava ?? true) && ready(SpeechModel.shenava),
+    persian:
+        (useShenava ?? true) &&
+        (ready(SpeechModel.shenava) || ready(SpeechModel.shenavaFull)),
   );
 }
 
@@ -116,7 +138,14 @@ Future<void> installSpeechModel(
         .timeout(const Duration(seconds: 45))
         .map((chunk) {
           bytes += chunk.length;
-          if (bytes > (size == SpeechModel.small ? 620 : 120) * 1024 * 1024) {
+          if (bytes >
+              (size == SpeechModel.small
+                      ? 620
+                      : size == SpeechModel.shenavaFull
+                      ? 480
+                      : 120) *
+                  1024 *
+                  1024) {
             throw const FormatException("Oversized download");
           }
           return chunk;
@@ -147,7 +176,9 @@ sherpa.OfflineRecognizer _openModel(
               numThreads: 2,
               tokens: "$dir/tokens.txt",
               nemoCtc: sherpa.OfflineNemoEncDecCtcModelConfig(
-                model: "$dir/model.int8.onnx",
+                model: File("$dir/model.int8.onnx").existsSync()
+                    ? "$dir/model.int8.onnx"
+                    : "$dir/model.onnx",
               ),
             )
           : sherpa.OfflineModelConfig(
@@ -180,7 +211,10 @@ SpeechResult _decode(
     st.acceptWaveform(samples: samples, sampleRate: 16000);
     model.decode(st);
     final r = model.getResult(st);
-    return (text: r.text.trim(), language: persian ? "fa" : r.lang);
+    return (
+      text: persian ? formatPersianRecognition(r.text.trim()) : r.text.trim(),
+      language: persian ? "fa" : r.lang,
+    );
   } finally {
     st.free();
   }
