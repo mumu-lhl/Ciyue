@@ -22,6 +22,8 @@ import "package:ciyue/repositories/settings.dart" show settings;
 import "package:ciyue/services/ai.dart" show AI, isAiProviderConfigured;
 import "package:ciyue/ui/core/custom_context_menu.dart" show LookupMenuItem;
 import "package:ciyue/services/bergamot/pack_panel.dart";
+import "package:ciyue/services/vox_speech.dart";
+import "package:audioplayers/audioplayers.dart" as ap;
 import "package:ciyue/services/offline_translator.dart";
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -503,7 +505,11 @@ class _ConversationPageState extends State<ConversationPage>
     }
   }
 
+  ap.AudioPlayer? _neural;
   void cancel() {
+    final active = _neural;
+    _neural = null;
+    if (active != null) unawaited(active.dispose());
     generation++;
     download?.close(force: true);
     looping = false;
@@ -547,6 +553,36 @@ class _ConversationPageState extends State<ConversationPage>
   }
 
   Future<void> speak(String text, String lang) async {
+    final id = generation;
+    bool current() => mounted && id == generation && !local;
+    if (!local && lang == ConversationPair.english) {
+      final bytes = await VoxSpeech.synthesize(text, lang,
+          conversation: true, current: current);
+      if (!current()) return;
+      if (bytes != null) {
+        final player = ap.AudioPlayer();
+        _neural = player;
+        try {
+          await player.setSourceBytes(bytes, mimeType: "audio/wav");
+          if (!current()) return;
+          if (slow) await player.setPlaybackRate(0.75);
+          if (!current()) return;
+          await Future.wait([
+            player.onPlayerComplete.first,
+            player.resume(),
+          ], eagerError: true).timeout(const Duration(seconds: 60));
+          return;
+        } catch (_) {
+          if (!current()) return;
+        } finally {
+          if (identical(_neural, player)) {
+            _neural = null;
+            await player.dispose();
+          }
+        }
+      }
+    }
+    if (!mounted || id != generation) return;
     await audio("speak", lang, text);
   }
 

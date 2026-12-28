@@ -1,3 +1,4 @@
+import "package:ciyue/ui/pages/settings/vox_settings.dart";
 import "dart:async";
 import "dart:io";
 
@@ -56,6 +57,7 @@ class AudioSettingsPage extends ConsumerWidget {
                 const SizedBox(height: 8),
                 const PronunciationModeSelector(),
                 const SizedBox(height: 24),
+                if (Platform.isAndroid || Platform.isWindows) const VoxSettings(),
                 const AudioList(),
                 const SizedBox(height: 24),
                 const OnlinePronunciationSettings(),
