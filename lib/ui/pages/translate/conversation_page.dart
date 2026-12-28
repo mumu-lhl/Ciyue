@@ -506,10 +506,19 @@ class _ConversationPageState extends State<ConversationPage>
   }
 
   ap.AudioPlayer? _neural;
+
+  Future<void> _disposeNeural(ap.AudioPlayer player) async {
+    try {
+      await player.dispose();
+    } catch (_) {
+      // Native setup can fail before a player exists. Preserve speech fallback.
+    }
+  }
+
   void cancel() {
     final active = _neural;
     _neural = null;
-    if (active != null) unawaited(active.dispose());
+    if (active != null) unawaited(_disposeNeural(active));
     generation++;
     download?.close(force: true);
     looping = false;
@@ -574,14 +583,17 @@ class _ConversationPageState extends State<ConversationPage>
           await Future.wait([
             player.onPlayerComplete.first,
             player.resume(),
-          ], eagerError: true).timeout(const Duration(seconds: 60));
+          ], eagerError: true).timeout(
+            VoxSpeech.duration(bytes)! * (slow ? 1.34 : 1) +
+                const Duration(seconds: 15),
+          );
           return;
         } catch (_) {
           if (!current()) return;
         } finally {
           if (identical(_neural, player)) {
             _neural = null;
-            await player.dispose();
+            await _disposeNeural(player);
           }
         }
       }

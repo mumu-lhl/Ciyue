@@ -604,6 +604,16 @@
   "@autoUpdate": {},
   "legacyImport": "Import (Legacy, will be removed in future)",
   "@legacyImport": {},
+  "voxTitle": "VoxCPM2",
+  "voxAddressHint": "https://voice.example.org",
+  "voxCacheSize": "{size} MB",
+  "@voxCacheSize": {
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
   "voxEnglish": "English speech",
   "voxNotice": "Sends English text to your chosen server for playback. Offline conversations stay on device. If unavailable, normal speech settings apply. Changing server or cache size clears cached words.",
   "voxHost": "Server origin",

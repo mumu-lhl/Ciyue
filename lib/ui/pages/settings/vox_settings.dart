@@ -85,7 +85,7 @@ class _VoxSettingsState extends State<VoxSettings> {
     final invalid =
         (words || turns) && VoxSpeech.endpoint(address.text) == null;
     return ExpansionTile(
-      title: const Text("VoxCPM2"),
+      title: Text(l.voxTitle),
       subtitle: Text(l.voxEnglish),
       children: [
         if (!ready)
@@ -103,7 +103,7 @@ class _VoxSettingsState extends State<VoxSettings> {
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     labelText: l.voxHost,
-                    hintText: "https://voice.example.org",
+                    hintText: l.voxAddressHint,
                     errorText: invalid ? l.voxInvalid : null,
                   ),
                 ),
@@ -135,7 +135,10 @@ class _VoxSettingsState extends State<VoxSettings> {
                   decoration: InputDecoration(labelText: l.voxCache),
                   items: [
                     for (final v in [0, 16, 64, 128])
-                      DropdownMenuItem(value: v, child: Text("$v MB")),
+                      DropdownMenuItem(
+                        value: v,
+                        child: Text(l.voxCacheSize(v)),
+                      ),
                   ],
                   onChanged: (v) => setState(() => cache = v!),
                 ),

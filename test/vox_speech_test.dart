@@ -1,3 +1,5 @@
+import "dart:async";
+import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
 
@@ -5,7 +7,35 @@ import "package:ciyue/services/vox_speech.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
+Uint8List pcm(int samples) {
+  final bytes = Uint8List(44 + samples * 2)
+    ..setAll(0, "RIFF".codeUnits)
+    ..setAll(8, "WAVEfmt ".codeUnits)
+    ..setAll(36, "data".codeUnits);
+  ByteData.sublistView(bytes)
+    ..setUint32(4, bytes.length - 8, Endian.little)
+    ..setUint32(16, 16, Endian.little)
+    ..setUint16(20, 1, Endian.little)
+    ..setUint16(22, 1, Endian.little)
+    ..setUint32(24, 48000, Endian.little)
+    ..setUint32(28, 96000, Endian.little)
+    ..setUint16(32, 2, Endian.little)
+    ..setUint16(34, 16, Endian.little)
+    ..setUint32(40, samples * 2, Endian.little);
+  return bytes;
+}
+
 void main() {
+  test("derive playback duration only from complete PCM frames", () {
+    expect(VoxSpeech.duration(pcm(48000 * 20)), const Duration(seconds: 20));
+    for (final offset in [4, 12, 16, 20, 24, 28, 32, 34, 36, 40]) {
+      final bytes = pcm(2);
+      bytes[offset] ^= 1;
+      expect(VoxSpeech.wav(bytes), isFalse, reason: "offset $offset");
+    }
+    expect(VoxSpeech.wav(pcm(0)), isFalse);
+  });
+
   test("accept only HTTPS origins or local loopback", () {
     for (final value in [
       "http://example.org",
@@ -33,12 +63,22 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     var calls = 0;
-    final bytes = Uint8List(48)
-      ..setAll(0, "RIFF".codeUnits)
-      ..setAll(8, "WAVE".codeUnits);
+    final bytes = pcm(2);
+    final started = Completer<void>();
+    final release = Completer<void>();
+    var live = true;
     server.listen((req) async {
       calls++;
-      await req.drain<void>();
+      final body = await req.fold<List<int>>(
+        [],
+        (all, part) => all..addAll(part),
+      );
+      expect(req.contentLength, body.length);
+      expect(jsonDecode(utf8.decode(body))["text"], "hello…");
+      if (calls == 2) {
+        started.complete();
+        await release.future;
+      }
       req.response.headers.contentType = ContentType("audio", "wav");
       req.response.add(bytes);
       await req.response.close();
@@ -52,16 +92,22 @@ void main() {
         "0",
       ],
     });
-    Future<Uint8List?> say(bool turn, bool live) => VoxSpeech.synthesize(
-      "hello",
+    Future<Uint8List?> say(bool turn, bool enabled) => VoxSpeech.synthesize(
+      "hello…",
       "en",
       conversation: turn,
-      current: () => live,
+      current: () => enabled && live,
     );
     expect(await say(true, true), isNull);
     expect(await say(false, false), isNull);
     expect(calls, 0);
     expect(await say(false, true), bytes);
     expect(calls, 1);
+    final pending = say(false, true);
+    await started.future.timeout(const Duration(seconds: 5));
+    live = false;
+    release.complete();
+    expect(await pending, isNull);
+    expect(calls, 2);
   });
 }

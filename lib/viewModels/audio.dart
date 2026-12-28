@@ -314,6 +314,8 @@ class AudioModel extends ChangeNotifier {
         final played = await playAudioBytes(
           neural,
           "audio/wav",
+          playbackLimit:
+              VoxSpeech.duration(neural)! + const Duration(seconds: 15),
           label: word,
           requestGeneration: generation,
         );
@@ -449,6 +451,7 @@ class AudioModel extends ChangeNotifier {
   Future<bool> playAudioBytes(
     Uint8List audio,
     String mimeType, {
+    Duration playbackLimit = const Duration(seconds: 15),
     String? label,
     int? requestGeneration,
   }) async {
@@ -480,7 +483,7 @@ class AudioModel extends ChangeNotifier {
 
       _safetyTimer?.cancel();
       _safetyTimer = Timer(
-        const Duration(seconds: 15),
+        playbackLimit,
         () => unawaited(_finishAudioPlayback(player)),
       );
 

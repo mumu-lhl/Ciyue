@@ -392,6 +392,16 @@
   "@autoUpdate": {},
   "legacyImport": "وارد کردن قدیمی (در آینده حذف خواهد شد)",
   "@legacyImport": {},
+  "voxTitle": "VoxCPM2",
+  "voxAddressHint": "https://voice.example.org",
+  "voxCacheSize": "{size} مگابایت",
+  "@voxCacheSize": {
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
   "voxEnglish": "صدای انگلیسی",
   "voxNotice": "متن انگلیسی برای پخش به سرور انتخابی شما ارسال می‌شود. مکالمهٔ آفلاین محلی می‌ماند. اگر سرور در دسترس نباشد، تنظیمات عادی صدا به کار می‌رود. تغییر سرور یا حجم حافظه، تلفظ‌های ذخیره‌شده را پاک می‌کند.",
   "voxHost": "نشانی سرور",
