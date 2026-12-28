@@ -265,11 +265,11 @@ class _ConversationPageState extends State<ConversationPage>
 
   int generation = 0;
   bool get busy => active || looping;
+  bool proton = false;
   final translation = ConversationTranslation();
   final books = <String, ({int id, String name})>{};
   ConversationTone tone = ConversationTone.natural;
   String? provider;
-  bool proton = false;
   bool sentToAI = false;
 
   Future<Map<String, String>> lookup(int id, List<String> candidates) async {
@@ -305,11 +305,11 @@ class _ConversationPageState extends State<ConversationPage>
     bool reverse = false,
   }) {
     final id = generation;
-    final book = books[from];
-    final selected = offline ? null : provider;
     final TranslationSource standardSource = proton
         ? const ProtonSource()
         : const GoogleFreeSource();
+    final book = books[from];
+    final selected = offline ? null : provider;
     sentToAI = false;
     return translation.translate(
       text: text,
