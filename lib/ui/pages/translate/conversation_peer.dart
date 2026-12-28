@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:ciyue/services/conversation.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:material_ui/material_ui.dart";
 import "package:flutter/services.dart";
@@ -70,7 +71,9 @@ class PeerPanelState extends State<PeerPanel> with WidgetsBindingObserver {
       setState(() => connected = true);
       widget.onConnected(true);
     } else if (connected &&
-        (value.startsWith("fa:") || value.startsWith("en:"))) {
+        ConversationPair.targets.keys.any(
+          (code) => value.startsWith("$code:"),
+        )) {
       setState(() => received = value);
     }
   }
@@ -185,7 +188,7 @@ class PeerPanelState extends State<PeerPanel> with WidgetsBindingObserver {
             title: Text(l.conversationReceived),
             subtitle: Text(
               data.substring(3),
-              textDirection: data.startsWith("fa:")
+              textDirection: data.startsWith("${ConversationPair.persian}:")
                   ? TextDirection.rtl
                   : TextDirection.ltr,
             ),

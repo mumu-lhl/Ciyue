@@ -141,7 +141,10 @@ dependencies {
 
     // Free, offline OCR: PaddleOCR's PP-OCR models (Apache-2.0) executed by
     // ONNX Runtime (MIT), shared with sherpa_onnx 2.0.4 (ORT API 28).
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android") {
+        version { strictly("1.28.0") }
+        because("SherpaOrt.align requires audited VERS_1.28.0 exports on every ABI")
+    }
 
     // Flutter plugins bring older test libraries into the debug runtime.
     // AGP resolves instrumentation dependencies consistently with that runtime.
