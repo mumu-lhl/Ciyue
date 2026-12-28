@@ -777,10 +777,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
         if (!mounted || confirmed != true) return;
         status = await channel.invokeMethod<String>(
           stable ? "replaceStable" : "replace",
-          {
-            "model": model,
-            "previous": previous,
-          },
+          {"model": model, "previous": previous},
         );
         if (!mounted) return;
       }
