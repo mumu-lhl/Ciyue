@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:convert";
 import "dart:io";
 import "dart:isolate";
 import "dart:typed_data";
@@ -202,23 +203,32 @@ SpeechResult _decode(
   sherpa.OfflineRecognizer model,
   Int16List pcm, {
   bool persian = false,
+  PersianLexicon? lexicon,
 }) {
-  final st = model.createStream();
-  try {
-    final samples = Float32List(pcm.length);
-    for (var i = 0; i < pcm.length; i++) {
-      samples[i] = pcm[i] / 32768;
-    }
-    st.acceptWaveform(samples: samples, sampleRate: 16000);
-    model.decode(st);
-    final r = model.getResult(st);
-    return (
-      text: persian ? formatPersianRecognition(r.text.trim()) : r.text.trim(),
-      language: persian ? "fa" : r.lang,
-    );
-  } finally {
-    st.free();
+  final samples = Float32List(pcm.length);
+  for (var i = 0; i < pcm.length; i++) {
+    samples[i] = pcm[i] / 32768;
   }
+  SpeechResult read(int rate) {
+    final st = model.createStream();
+    try {
+      st.acceptWaveform(samples: samples, sampleRate: rate);
+      model.decode(st);
+      final r = model.getResult(st);
+      return (text: r.text.trim(), language: persian ? "fa" : r.lang);
+    } finally {
+      st.free();
+    }
+  }
+
+  final primary = read(16000);
+  if (!persian) return primary;
+  // Retry at a slightly slower playback speed only for short, uncertain
+  // turns. Never replace the first transcript solely on a lexicon miss.
+  final text = lexicon != null && pcm.length <= 16000 * 18
+      ? lexicon.refine(primary.text, () => read(15000).text)
+      : primary.text;
+  return (text: formatPersianRecognition(text), language: "fa");
 }
 
 Future<SpeechResult> _whisper(String dir, Int16List pcm, String language) =>
@@ -233,16 +243,21 @@ Future<SpeechResult> _whisper(String dir, Int16List pcm, String language) =>
 
 // Keep native handles on their owning isolate. Each utterance still gets
 // its own stream, so no audio or recognition state crosses turn boundaries.
-Future<void> _shenava((SendPort, String) args) async {
-  final (reply, dir) = args;
+Future<void> _shenava((SendPort, String, Uint8List?) args) async {
+  final (reply, dir, data) = args;
   final requests = ReceivePort();
   sherpa.OfflineRecognizer? model;
   try {
+    final lexicon = data == null
+        ? null
+        : PersianLexicon(utf8.decode(gzip.decode(data)).split("\n").toSet());
     model = _openModel(dir, "fa", persian: true);
     reply.send(requests.sendPort);
     await for (final pcm in requests) {
       if (pcm == null) break;
-      reply.send(_decode(model, pcm as Int16List, persian: true));
+      reply.send(
+        _decode(model, pcm as Int16List, persian: true, lexicon: lexicon),
+      );
     }
   } catch (error, stack) {
     reply.send((error.toString(), stack.toString()));
@@ -252,7 +267,11 @@ Future<void> _shenava((SendPort, String) args) async {
   }
 }
 
+typedef LexiconLoader = Future<Uint8List?> Function();
+
 class _Worker {
+  _Worker(this.loadLexicon);
+  final LexiconLoader? loadLexicon;
   final _port = ReceivePort();
   late final _events = StreamIterator<dynamic>(_port);
   SendPort? _requests;
@@ -276,6 +295,7 @@ class _Worker {
       await Isolate.spawn(_shenava, (
         _port.sendPort,
         dir,
+        await loadLexicon?.call(),
       ), onExit: _port.sendPort);
       _requests = await _next() as SendPort;
     }
@@ -295,6 +315,9 @@ class _Worker {
 }
 
 class SpeechSession {
+  SpeechSession({this.loadLexicon});
+  final LexiconLoader? loadLexicon;
+
   // Bound native memory even if the conversation page stays open.
   Timer? _idle;
   _Worker? _worker;
@@ -306,7 +329,7 @@ class SpeechSession {
     _idle?.cancel();
     if (_path != path) _release();
     _path = path;
-    return _worker ??= _Worker();
+    return _worker ??= _Worker(loadLexicon);
   }
 
   // Overlap cold startup with microphone capture. A failed preload is

@@ -5,6 +5,39 @@ import "package:ciyue/services/whisper.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("use only corroborated Persian repairs in their original context", () {
+    final lexicon = PersianLexicon({
+      "کتابخانه",
+      "کتاب",
+      "خانه",
+      "کتابی",
+      "میدان",
+      "باران",
+      "آزاد",
+      "تهران",
+    });
+    expect(
+      lexicon.refine("در کتابخنه، بمان", () => "در کتابخانه بمان"),
+      "در کتابخانه، بمان",
+    );
+    expect(
+      lexicon.refine("در کتابخنه، بمان", () => "در کتاب خانه بمان"),
+      "در کتاب خانه، بمان",
+    );
+    expect(
+      lexicon.refine("در کتابخنه، بمان", () => "در تهران بمان"),
+      "در کتابخنه، بمان",
+    );
+    expect(
+      lexicon.refine("در کتابخنه، بمان", () => "در کتابخانه باش"),
+      "در کتابخنه، بمان",
+    );
+    expect(
+      lexicon.refine("در میدان آزاد", () => fail("unneeded second pass")),
+      "در میدان آزاد",
+    );
+  });
+
   test("spoken Persian years keep punctuation and surrounding words", () {
     expect(
       formatPersianRecognition("سال هزار و سیصد و هشتاد و نه، بهار."),
