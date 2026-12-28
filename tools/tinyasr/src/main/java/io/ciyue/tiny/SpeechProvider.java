@@ -15,7 +15,7 @@ public final class SpeechProvider extends ContentProvider {
     private static final Set<String> CLIENTS = Set.of("org.eu.mumulhl.ciyue",
         "org.eu.mumulhl.ciyue.dev", "org.eu.mumulhl.ciyue.full", "org.eu.mumulhl.ciyue.full.dev");
     private static native byte[] transcribe(ByteBuffer data, int language, ByteBuffer model,
-                                            ByteBuffer vad, ByteBuffer lid);
+                                            ByteBuffer vad, ByteBuffer lid, int cancelFd);
     private boolean ready;
 
     @Override public boolean onCreate() { return true; }
@@ -36,7 +36,8 @@ public final class SpeechProvider extends ContentProvider {
         if (caller == null || !CLIENTS.contains(caller)) throw new SecurityException();
         if (!"decode".equals(method) || args == null || lang == null) return null;
         int language = java.util.List.of("auto", "fa", "en").indexOf(lang);
-        try (SharedMemory memory = args.getParcelable("audio")) {
+        try (SharedMemory memory = args.getParcelable("audio");
+             android.os.ParcelFileDescriptor cancel = args.getParcelable("cancel")) {
             if (language < 0 || memory == null || memory.getSize() < 2 ||
                 memory.getSize() > 960000 || memory.getSize() % 2 != 0) return null;
             ByteBuffer audio = memory.mapReadOnly();
@@ -45,7 +46,8 @@ public final class SpeechProvider extends ContentProvider {
                 byte[] result = transcribe(audio, language,
                     ready ? null : asset("en-fa.tzf.gz", 64 << 20),
                     ready ? null : asset("silero_vad.onnx.gz", 5 << 20),
-                    ready ? null : asset("tinylid.bin.gz", 10 << 20));
+                    ready ? null : asset("tinylid.bin.gz", 10 << 20),
+                    cancel == null ? -1 : cancel.getFd());
                 if (result == null) return null;
                 ready = true;
                 Bundle reply = new Bundle();

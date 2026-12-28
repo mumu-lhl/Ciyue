@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 import "dart:typed_data";
 
@@ -15,9 +16,17 @@ Future<bool> tinyAvailable() async {
   }
 }
 
-Future<TinyTranscript> tinyDecode(Uint8List pcm, String language) async {
+Future<TinyTranscript> tinyDecode(
+  Uint8List pcm,
+  String language, {
+  bool search = false,
+}) async {
   final wire = await _channel
-      .invokeMethod<String>("tinyDecode", {"pcm": pcm, "language": language})
+      .invokeMethod<String>("tinyDecode", {
+        "pcm": pcm,
+        "language": language,
+        if (search) "search": true,
+      })
       .timeout(const Duration(seconds: 30));
   return TinyTranscript.parse(wire!, language, pcm.length ~/ 32);
 }
@@ -35,6 +44,12 @@ Future<String> tinySearchWord({bool Function()? cancelled}) async {
         },
       );
   if (pcm == null || cancelled?.call() == true) return "";
-  final result = await tinyDecode(pcm, "auto");
+  final TinyTranscript result;
+  try {
+    result = await tinyDecode(pcm, "auto", search: true);
+  } on TimeoutException {
+    if (cancelled?.call() != true) await cancelTinySearch();
+    rethrow;
+  }
   return result.text.replaceFirst(RegExp(r"[.,!?،؟؛۔]+$"), "").trim();
 }

@@ -1,4 +1,13 @@
 #include <jni.h>
+#include <poll.h>
+
+// The client closes its own write end. No second Binder call needs to
+// acquire the provider's decode lock. Older clients pass no descriptor.
+static int cancelled(int fd) {
+    if (fd < 0) return 0;
+    struct pollfd p = { .fd = fd, .events = POLLIN };
+    return poll(&p, 1, 0) > 0;
+}
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +21,8 @@ static TinylidModel *lid;
 #define LEN(x) (*env)->GetDirectBufferCapacity(env, x)
 
 JNIEXPORT jbyteArray JNICALL Java_io_ciyue_tiny_SpeechProvider_transcribe(
-    JNIEnv *env, jclass cls, jobject audio, jint mode, jobject model, jobject vad, jobject detector) {
+    JNIEnv *env, jclass cls, jobject audio, jint mode, jobject model, jobject vad, jobject detector, jint cancel_fd) {
+    if (cancelled(cancel_fd)) return NULL;
     (void)cls;
     char err[256], lang[16] = "";
     if (!models) {
@@ -24,6 +34,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_ciyue_tiny_SpeechProvider_transcribe(
         if (!models) { tinylid_free(lid); return NULL; }
         tinyasr_set_threads(models, 2);
     }
+    if (cancelled(cancel_fd)) return NULL;
     const int16_t *samples = PTR(audio);
     size_t n = LEN(audio) / 2;
     if (!samples || !n || n > 480000) return NULL;
@@ -35,6 +46,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_ciyue_tiny_SpeechProvider_transcribe(
         free(pcm);
         return NULL;
     }
+    if (cancelled(cancel_fd)) { free(pcm); return NULL; }
     char *out = malloc(65536);
     if (!out) { free(pcm); return NULL; }
     int used = snprintf(out, 65536, "%s", lang);
@@ -42,10 +54,15 @@ JNIEXPORT jbyteArray JNICALL Java_io_ciyue_tiny_SpeechProvider_transcribe(
     if (*lang) {
         tinyasr_file *file = tinyasr_file_new(models, lang, 4, err, sizeof err);
         if (!file) goto done;
-        tinyasr_file_push(file, pcm, n);
+        for (size_t offset = 0; offset < n; offset += 1600) {
+            if (cancelled(cancel_fd)) { tinyasr_file_free(file); goto done; }
+            size_t count = n - offset;
+            tinyasr_file_push(file, pcm + offset, count < 1600 ? count : 1600);
+        }
+        if (cancelled(cancel_fd)) { tinyasr_file_free(file); goto done; }
         tinyasr_file_finish(file);
         const char *part;
-        while ((part = tinyasr_file_next(file))) {
+        while (!cancelled(cancel_fd) && (part = tinyasr_file_next(file))) {
             int length = snprintf(out + used, 65536 - used, "\n%s", part);
             if (length < 0 || length >= 65536 - used) {
                 tinyasr_file_free(file);
@@ -55,6 +72,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_ciyue_tiny_SpeechProvider_transcribe(
         }
         tinyasr_file_free(file);
     }
+    if (cancelled(cancel_fd)) goto done;
     result = (*env)->NewByteArray(env, used);
     if (result) (*env)->SetByteArrayRegion(env, result, 0, used, (jbyte *)out);
 done:

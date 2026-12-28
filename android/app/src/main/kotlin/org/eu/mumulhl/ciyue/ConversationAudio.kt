@@ -19,6 +19,14 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     private val channel = MethodChannel(messenger, "ciyue/conversation")
     private val peer = ConversationPeer(activity, channel)
     internal val lecture = ConversationLecture(activity, messenger)
+    private var searchWriter: android.os.ParcelFileDescriptor? = null
+
+    private fun stopSearchDecode() {
+        val writer = searchWriter
+        searchWriter = null
+        runCatching { writer?.close() }
+    }
+
     private var searchCapture = false
     private var capture: ConversationCapture? = null
     private var recognizer: SpeechRecognizer? = null
@@ -34,9 +42,19 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
             } else if (call.method == "tinyDecode") {
                 val pcm = call.argument<ByteArray>("pcm")!!
                 val lang = call.argument<String>("language")!!
+                val pipe = if (call.argument<Boolean>("search") == true) {
+                    stopSearchDecode()
+                    runCatching { android.os.ParcelFileDescriptor.createPipe() }.getOrNull()
+                        ?: return@setMethodCallHandler result.error("pipe", null, null)
+                } else null
+                val writer = pipe?.get(1)
+                if (writer != null) searchWriter = writer
                 kotlin.concurrent.thread {
-                    val text = runCatching { TinyClient.decode(activity, pcm, lang) }.getOrNull()
+                    val text = runCatching {
+                        pipe?.get(0).use { TinyClient.decode(activity, pcm, lang, it) }
+                    }.getOrNull()
                     activity.runOnUiThread {
+                        if (writer != null && searchWriter === writer) stopSearchDecode()
                         if (text == null) result.error("tiny", null, null) else result.success(text)
                     }
                 }
@@ -201,6 +219,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     }
 
     fun cancelSearch() {
+        stopSearchDecode()
         if (searchCapture && capture != null) cancel()
     }
 
@@ -211,6 +230,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     }
 
     fun dispose() {
+        stopSearchDecode()
         lecture.dispose()
         peer.close()
         channel.setMethodCallHandler(null)

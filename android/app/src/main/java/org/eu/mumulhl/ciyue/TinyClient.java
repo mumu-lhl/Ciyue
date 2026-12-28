@@ -22,6 +22,11 @@ final class TinyClient {
     }
 
     static String decode(Context context, byte[] pcm, String lang) throws Exception {
+        return decode(context, pcm, lang, null);
+    }
+
+    static String decode(Context context, byte[] pcm, String lang,
+                         android.os.ParcelFileDescriptor cancellation) throws Exception {
         if (!available(context) || pcm.length < 2 || pcm.length > 960000 || pcm.length % 2 != 0)
             throw new IllegalArgumentException();
         try (SharedMemory memory = SharedMemory.create("speech", pcm.length)) {
@@ -30,6 +35,7 @@ final class TinyClient {
             if (!memory.setProtect(OsConstants.PROT_READ)) throw new IllegalStateException();
             Bundle args = new Bundle();
             args.putParcelable("audio", memory);
+            if (cancellation != null) args.putParcelable("cancel", cancellation);
             Bundle reply = context.getContentResolver().call(URI, "decode", lang, args);
             if (reply == null || reply.getString("result") == null) throw new IllegalStateException();
             return reply.getString("result");

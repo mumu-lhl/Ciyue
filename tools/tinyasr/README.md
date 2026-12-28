@@ -44,3 +44,8 @@ Ciyue checks the package and rejects companions with Internet permission.
 The companion requests no permissions, persists no audio and accepts calls
 only from Ciyue package names. Translation and lookup still follow Ciyue's
 settings. Android playback restrictions and microphone consent still apply.
+
+Rebuild and update the companion to enable cooperative search cancellation.
+Closing the request pipe stops transcription between 100 ms input chunks
+and between decoded segments. A library call already in progress can finish.
+Older companions ignore the optional descriptor and finish decoding.
