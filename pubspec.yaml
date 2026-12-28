@@ -150,6 +150,8 @@ flutter:
     # Also read at runtime: the desktop system tray icon loads it through
     # `ImageAsset.fromAsset`, which resolves to
     # `<executable>/data/flutter_assets/<name>` (see `initTrayMenu`).
+    - assets/third_party/hazm/words.gz
+    - assets/third_party/hazm/LICENSE
     - assets/icon.png
     - assets/wechat_pay.webp
     - assets/third_party/darkreader/darkreader.js

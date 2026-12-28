@@ -63,6 +63,16 @@ class _ConversationPageState extends State<ConversationPage>
   SpeechModel persianModel = SpeechModel.shenava;
   SpeechSession? _speech;
 
+  static Future<Uint8List?> loadPersianWords() async {
+    try {
+      final bytes = await rootBundle.load("assets/third_party/hazm/words.gz");
+      return Uint8List.sublistView(bytes);
+    } catch (_) {
+      // A missing optional lexicon must not disable offline recognition.
+      return null;
+    }
+  }
+
   void _releaseSpeech() {
     unawaited(_speech?.close());
     _speech = null;
@@ -697,9 +707,9 @@ class _ConversationPageState extends State<ConversationPage>
         if (model == null && !usePersian) return audio("listen", from);
         if (usePersian && (!detect || model == null)) {
           unawaited(
-            (_speech ??= SpeechSession()).preparePersian(
-              modelDir(persianModel),
-            ),
+            (_speech ??= SpeechSession(
+              loadLexicon: loadPersianWords,
+            )).preparePersian(modelDir(persianModel)),
           );
         }
         final data = await channel
@@ -714,13 +724,16 @@ class _ConversationPageState extends State<ConversationPage>
         if (!mounted || id != generation || data == null) return "";
         setState(() => partial = l.conversationProcessing);
         final pcm = Int16List.view(Uint8List.fromList(data).buffer);
-        final result = await (_speech ??= SpeechSession()).decodeSpeech(
-          modelDir(model ?? persianModel),
-          pcm,
-          detect && model != null ? "" : from,
-          isCancelled: () => !mounted || id != generation,
-          persianDir: persian ? modelDir(persianModel) : null,
-        );
+        final result =
+            await (_speech ??= SpeechSession(
+              loadLexicon: loadPersianWords,
+            )).decodeSpeech(
+              modelDir(model ?? persianModel),
+              pcm,
+              detect && model != null ? "" : from,
+              isCancelled: () => !mounted || id != generation,
+              persianDir: persian ? modelDir(persianModel) : null,
+            );
         if (detect) source = result.language;
         return result.text;
       },
