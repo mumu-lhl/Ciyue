@@ -1,5 +1,6 @@
 package org.eu.mumulhl.ciyue
 
+import android.content.pm.PackageInstaller
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -137,7 +138,11 @@ class MainActivity : FlutterActivity() {
 
     private var stagedVoice: File? = null
 
+    private var updateReceiver: android.content.BroadcastReceiver? = null
+
     private fun finishVoice(ok: Boolean?) {
+        updateReceiver?.let { runCatching { unregisterReceiver(it) } }
+        updateReceiver = null
         val callback = voiceResult
         voiceResult = null
         callback?.success(ok)
@@ -151,11 +156,12 @@ class MainActivity : FlutterActivity() {
     }
 
     private val voicePackage = "org.woheller69.ttsengine.ciyue"
-    private val voiceFeed = "https://github.com/Graveyard9988/Ciyue/releases/download/voice-preview-36/"
+    private val voiceFeed = "https://github.com/Graveyard9988/Ciyue/releases/download/"
     private var onlineVoice = false
 
     private fun remoteStream(name: String): java.io.InputStream {
         val connection = java.net.URL(voiceFeed + name).openConnection() as javax.net.ssl.HttpsURLConnection
+        connection.useCaches = false
         connection.connectTimeout = 15000
         connection.readTimeout = 45000
         require(connection.responseCode == 200 && connection.url.protocol == "https")
@@ -207,6 +213,65 @@ class MainActivity : FlutterActivity() {
         if (onlineVoice) stageVoiceApk(null) else pickVoiceApk()
     }
 
+    // Only request unattended updates when Android records Ciyue as installer.
+    // PackageInstaller remains authoritative and can still require confirmation.
+    @android.annotation.TargetApi(31)
+    private fun updateVoice(apk: File) {
+        val installer = packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(voicePackage)
+        params.setSize(apk.length())
+        params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        val id = installer.createSession(params)
+        try {
+            installer.openSession(id).use { session ->
+                session.openWrite("base.apk", 0, apk.length()).use { output ->
+                    apk.inputStream().use { it.copyTo(output) }
+                    session.fsync(output)
+                }
+                val action = "$packageName.VOICE_UPDATE.${java.util.UUID.randomUUID()}"
+                val receiver = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(context: android.content.Context, intent: Intent) {
+                        if (intent.action != action || updateReceiver !== this) return
+                        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
+                            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                                @Suppress("DEPRECATION")
+                                val prompt = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                                if (prompt == null || runCatching { startActivity(prompt) }.isFailure) {
+                                    finishVoice(false)
+                                }
+                            }
+                            PackageInstaller.STATUS_SUCCESS -> finishVoice(true)
+                            else -> finishVoice(false)
+                        }
+                    }
+                }
+                val callback = android.app.PendingIntent.getBroadcast(
+                    this, id, Intent(action).setPackage(packageName),
+                    android.app.PendingIntent.FLAG_MUTABLE
+                )
+                runOnUiThread {
+                    if (!isDestroyed && !isFinishing && voiceResult != null) {
+                        runCatching {
+                            androidx.core.content.ContextCompat.registerReceiver(
+                                this, receiver, android.content.IntentFilter(action),
+                                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+                            )
+                            updateReceiver = receiver
+                            installer.openSession(id).use { it.commit(callback.intentSender) }
+                        }.onFailure {
+                            runCatching { installer.abandonSession(id) }
+                            finishVoice(false)
+                        }
+                    } else runCatching { installer.abandonSession(id) }
+                }
+            }
+        } catch (error: Exception) {
+            runCatching { installer.abandonSession(id) }
+            throw error
+        }
+    }
+
     private fun stageVoiceApk(uri: Uri?) {
         Thread {
             val directory = File(cacheDir, "voice-installer")
@@ -217,7 +282,7 @@ class MainActivity : FlutterActivity() {
                     it.extension == "apk" && System.currentTimeMillis() - it.lastModified() > 86400000L
                 }?.forEach { it.delete() }
                 val metadata = if (uri == null) {
-                    remoteStream("voice.json").use {
+                    remoteStream("voice-channel/voice.json").use {
                         val buffer = ByteArray(4097)
                         var count = 0
                         while (count < buffer.size) {
@@ -235,7 +300,7 @@ class MainActivity : FlutterActivity() {
                     return@Thread
                 }
                 val hash = java.security.MessageDigest.getInstance("SHA-256")
-                val stream = if (uri == null) remoteStream("sherpa.apk") else {
+                val stream = if (uri == null) remoteStream("voice-preview-$version/sherpa.apk") else {
                     require(uri.scheme == "content")
                     requireNotNull(contentResolver.openInputStream(uri))
                 }
@@ -255,6 +320,13 @@ class MainActivity : FlutterActivity() {
                 }
                 if (metadata != null) require(digestHex(hash.digest()) == metadata.getString("sha256"))
                 checkVoice(apk, version)
+                if (version != null && Build.VERSION.SDK_INT >= 31 && installedVoice() != null &&
+                    packageManager.getInstallSourceInfo(voicePackage).installingPackageName == packageName
+                ) {
+                    updateVoice(apk)
+                    apk.delete()
+                    return@Thread
+                }
                 val source = androidx.core.content.FileProvider.getUriForFile(
                     this, "$packageName.voiceinstaller", apk
                 )
