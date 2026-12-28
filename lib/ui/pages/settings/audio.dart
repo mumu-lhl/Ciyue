@@ -776,6 +776,10 @@ class _EnginesState extends ConsumerState<TTSEngines>
       }
       if (status == "installed") {
         await refresh();
+        if (mounted && settings.ttsEngine == null) {
+          installing = false;
+          await choose(companionPackage);
+        }
       } else if (status != "cancelled") {
         setState(() => failed = true);
       }
