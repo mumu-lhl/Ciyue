@@ -354,13 +354,18 @@ class AudioModel extends ChangeNotifier {
 
     try {
       _setupTtsHandlers();
-      final result = await speakWithVoice(word);
+      final result = await speakWithVoice(
+        word,
+        isCancelled: () => generation != _speechGeneration,
+      );
+      if (generation != _speechGeneration) return PronunciationResult.cancelled;
       if (Platform.isAndroid && result == 0) {
         _onPlaybackComplete();
         return PronunciationResult.unavailable;
       }
       return PronunciationResult.tts;
     } catch (e) {
+      if (generation != _speechGeneration) return PronunciationResult.cancelled;
       talker.error("Failed to speak via TTS", e);
       _onPlaybackComplete();
       return PronunciationResult.unavailable;

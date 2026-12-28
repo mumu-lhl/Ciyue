@@ -644,7 +644,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
         await choose(companionPackage);
       }
       if (mounted) await refresh();
-      if (mounted && ok != true) setState(() => failed = true);
+      if (mounted && ok == false) setState(() => failed = true);
     } on PlatformException catch (error) {
       if (!mounted) return;
       if (error.code == "signature") {
@@ -775,12 +775,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
         if (!mounted) return;
       }
       if (status == "installed") {
-        if (Platform.isAndroid && ttsEngines.contains(companionPackage)) {
-          installing = false;
-          await choose(companionPackage);
-        } else {
-          await refresh();
-        }
+        await refresh();
       } else if (status != "cancelled") {
         setState(() => failed = true);
       }

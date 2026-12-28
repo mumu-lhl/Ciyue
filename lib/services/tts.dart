@@ -125,14 +125,21 @@ Future<String?> _voiceLanguage(String text) async {
   return companionLanguage(text, detected: detected);
 }
 
-Future<dynamic> speakWithVoice(String text) async {
+Future<dynamic> speakWithVoice(
+  String text, {
+  bool Function()? isCancelled,
+}) async {
+  if (isCancelled?.call() == true) return 0;
   if (!Platform.isAndroid || settings.ttsEngine != companionPackage) {
     return flutterTts.speak(playbackText(text));
   }
-  final language = await _voiceLanguage(text) ?? settings.ttsLanguage;
-  if (language != null && await flutterTts.setLanguage(language) != 1) {
-    return 0;
-  }
+  final baseline = settings.ttsLanguage;
+  final language =
+      await _voiceLanguage(text) ??
+      (baseline == null || baseline.isEmpty ? "en" : baseline);
+  if (isCancelled?.call() == true) return 0;
+  if (await flutterTts.setLanguage(language) != 1) return 0;
+  if (isCancelled?.call() == true) return 0;
   return flutterTts.speak(language == "fa" ? persianSpeechText(text) : text);
 }
 
@@ -314,7 +321,10 @@ class TtsHelper {
       await _prepare();
       if (_generation != generation) return;
       _speaking = clean;
-      final result = await speakWithVoice(clean);
+      final result = await speakWithVoice(
+        clean,
+        isCancelled: () => _generation != generation,
+      );
       if (result == 0 && _generation == generation) {
         _speaking = null;
         onUnavailable?.call();

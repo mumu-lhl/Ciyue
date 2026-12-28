@@ -135,7 +135,9 @@ class MainActivity : FlutterActivity() {
 
     private var voiceResult: io.flutter.plugin.common.MethodChannel.Result? = null
 
-    private fun finishVoice(ok: Boolean) {
+    private var stagedVoice: File? = null
+
+    private fun finishVoice(ok: Boolean?) {
         val callback = voiceResult
         voiceResult = null
         callback?.success(ok)
@@ -207,9 +209,13 @@ class MainActivity : FlutterActivity() {
 
     private fun stageVoiceApk(uri: Uri?) {
         Thread {
-            val directory = File(cacheDir, "voice-installer").apply { mkdirs() }
-            val apk = File(directory, "companion.apk")
+            val directory = File(cacheDir, "voice-installer")
+            val apk = File(directory, "voice-${java.util.UUID.randomUUID()}.apk")
             val request = runCatching {
+                directory.mkdirs()
+                directory.listFiles()?.filter {
+                    it.extension == "apk" && System.currentTimeMillis() - it.lastModified() > 86400000L
+                }?.forEach { it.delete() }
                 val metadata = if (uri == null) {
                     remoteStream("voice.json").use {
                         val buffer = ByteArray(4097)
@@ -257,6 +263,7 @@ class MainActivity : FlutterActivity() {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     .putExtra(Intent.EXTRA_RETURN_RESULT, true)
             }.onFailure { error ->
+                apk.delete()
                 if (error is SecurityException && error.message == "voice signer mismatch") {
                     runOnUiThread {
                         voiceResult?.error("signature", "Incompatible companion", null)
@@ -268,7 +275,12 @@ class MainActivity : FlutterActivity() {
             runOnUiThread {
                 if (request == null || isFinishing || isDestroyed ||
                     runCatching { startActivityForResult(request, 7304) }.isFailure
-                ) finishVoice(false)
+                ) {
+                    apk.delete()
+                    finishVoice(false)
+                } else {
+                    stagedVoice = apk
+                }
             }
         }.start()
     }
@@ -278,7 +290,11 @@ class MainActivity : FlutterActivity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
-            7304 -> return finishVoice(resultCode == RESULT_OK)
+            7304 -> {
+                stagedVoice?.delete()
+                stagedVoice = null
+                return finishVoice(if (resultCode == RESULT_CANCELED) null else resultCode == RESULT_OK)
+            }
             7302 -> {
                 if (Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
                     runCatching { beginVoiceInstall() }.onFailure { finishVoice(false) }
@@ -288,7 +304,7 @@ class MainActivity : FlutterActivity() {
             7303 -> {
                 val source = data?.data
                 if (resultCode == RESULT_OK && source != null) stageVoiceApk(source)
-                else finishVoice(false)
+                else finishVoice(if (resultCode == RESULT_CANCELED) null else false)
                 return
             }
         }
