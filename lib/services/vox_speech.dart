@@ -46,8 +46,9 @@ class VoxSpeech {
     int u16(int i) => view.getUint16(i, Endian.little);
     if (view.getUint32(0) != 0x52494646 ||
         u32(4) != data.length - 8 ||
-        view.getUint32(8) != 0x57415645)
+        view.getUint32(8) != 0x57415645) {
       return null;
+    }
     int rate = 0, frame = 0, size = 0;
     for (int offset = 12; offset < data.length;) {
       if (offset + 8 > data.length) return null;
@@ -61,20 +62,23 @@ class VoxSpeech {
         if (length < 16 ||
             rate != 0 ||
             u16(start) != 1 ||
-            u16(start + 14) != 16)
+            u16(start + 14) != 16) {
           return null;
+        }
         frame = u16(start + 2) * 2;
         rate = u32(start + 4);
         if ((frame != 2 && frame != 4) ||
             rate < 8000 ||
             rate > 192000 ||
             u16(start + 12) != frame ||
-            u32(start + 8) != rate * frame)
+            u32(start + 8) != rate * frame) {
           return null;
+        }
       } else if (tag == 0x64617461) {
         // data
-        if (frame == 0 || size != 0 || length == 0 || length % frame != 0)
+        if (frame == 0 || size != 0 || length == 0 || length % frame != 0) {
           return null;
+        }
         size = length;
       }
     }
@@ -123,8 +127,9 @@ class VoxSpeech {
     await dir.create(recursive: true);
     final files = <({File file, FileStat stat})>[];
     await for (final f in dir.list(followLinks: false)) {
-      if (f is File && f.path != file.path)
+      if (f is File && f.path != file.path) {
         files.add((file: f, stat: await f.stat()));
+      }
     }
     files.sort((a, b) => a.stat.modified.compareTo(b.stat.modified));
     var total = files.fold(data.length, (sum, f) => sum + f.stat.size);

@@ -86,6 +86,7 @@ class _PlaybackModel extends AudioModel {
   Future<bool> playAudioBytes(
     Uint8List audio,
     String mimeType, {
+    Duration playbackLimit = const Duration(seconds: 15),
     String? label,
     int? requestGeneration,
   }) async {
