@@ -125,6 +125,11 @@ Future<String?> _voiceLanguage(String text) async {
   return companionLanguage(text, detected: detected);
 }
 
+String companionPlaybackLanguage(String? detected, String? baseline) {
+  if (detected != null) return detected;
+  return baseline == null || baseline.isEmpty ? "en" : baseline;
+}
+
 Future<dynamic> speakWithVoice(
   String text, {
   bool Function()? isCancelled,
@@ -133,10 +138,10 @@ Future<dynamic> speakWithVoice(
   if (!Platform.isAndroid || settings.ttsEngine != companionPackage) {
     return flutterTts.speak(playbackText(text));
   }
-  final baseline = settings.ttsLanguage;
-  final language =
-      await _voiceLanguage(text) ??
-      (baseline == null || baseline.isEmpty ? "en" : baseline);
+  final language = companionPlaybackLanguage(
+    await _voiceLanguage(text),
+    settings.ttsLanguage,
+  );
   if (isCancelled?.call() == true) return 0;
   if (await flutterTts.setLanguage(language) != 1) return 0;
   if (isCancelled?.call() == true) return 0;
