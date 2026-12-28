@@ -75,34 +75,34 @@ String? companionLanguage(String text, {String? detected}) {
   }
   final clean = text
       .replaceAll(
-        RegExp(r'https?://\S+|www\.\S+|\S+@\S+', caseSensitive: false),
-        ' ',
+        RegExp(r"https?://\S+|www\.\S+|\S+@\S+", caseSensitive: false),
+        " ",
       )
       .toLowerCase();
-  final words = RegExp(r'\p{L}+', unicode: true).allMatches(clean);
+  final words = RegExp(r"\p{L}+", unicode: true).allMatches(clean);
   var fa = 0, en = 0;
   for (final match in words) {
     final word = match[0]!;
-    if (RegExp(r'[ةىأإؤ]|^(هذا|هذه|ذلك|الذي|التي|في|على|كيف|مرحبا|العربية)$')
+    if (RegExp(r"[ةىأإؤ]|^(هذا|هذه|ذلك|الذي|التي|في|على|كيف|مرحبا|العربية)$")
         .hasMatch(word)) {
       return null;
     }
-    if (RegExp(r'[پچژگکی]|^(سلام|است|امروز|من|ما|از|را|در|به|با|خوب)$')
+    if (RegExp(r"[پچژگکی]|^(سلام|است|امروز|من|ما|از|را|در|به|با|خوب)$")
         .hasMatch(word)) {
       fa += 4;
-    } else if (RegExp(r'^[ء-غف-يآ]+$').hasMatch(word)) {
+    } else if (RegExp(r"^[ء-غف-يآ]+$").hasMatch(word)) {
       fa++;
-    } else if (RegExp(r'^[a-z]+$').hasMatch(word)) {
+    } else if (RegExp(r"^[a-z]+$").hasMatch(word)) {
       en +=
           const {
-            'the',
-            'is',
-            'are',
-            'this',
-            'that',
-            'hello',
-            'and',
-            'you',
+            "the",
+            "is",
+            "are",
+            "this",
+            "that",
+            "hello",
+            "and",
+            "you",
           }.contains(word)
           ? 3
           : 1;
