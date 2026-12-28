@@ -14,7 +14,7 @@ import "package:flutter/services.dart" show MethodChannel;
 import "package:flutter_tts/flutter_tts.dart";
 
 bool useSherpaPlayback(bool isAndroid, String? engine) =>
-    isAndroid && (engine == sherpaPackage || engine == companionPackage);
+    isAndroid && (engine == sherpaPackage || isCompanion(engine));
 
 /// Sherpa resamples pitch after synthesis. Its generation speed is nonlinear,
 /// so the built-in compensation leaves a residual tempo change on Piper.
@@ -135,7 +135,7 @@ Future<dynamic> speakWithVoice(
   bool Function()? isCancelled,
 }) async {
   if (isCancelled?.call() == true) return 0;
-  if (!Platform.isAndroid || settings.ttsEngine != companionPackage) {
+  if (!Platform.isAndroid || !isCompanion(settings.ttsEngine)) {
     return flutterTts.speak(playbackText(text));
   }
   final language = companionPlaybackLanguage(

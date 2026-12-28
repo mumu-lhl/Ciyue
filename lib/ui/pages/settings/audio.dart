@@ -671,7 +671,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
           await channel.invokeMethod<bool>("supported") == true;
       if (!mounted || revision != request) return;
       final selected = settings.ttsEngine;
-      if (!busy && selected == companionPackage && engines.contains(selected)) {
+      if (!busy && isCompanion(selected) && engines.contains(selected)) {
         final languages = await flutterTts.getLanguages as List;
         if (!mounted || revision != request) return;
         if (busy || settings.ttsEngine != selected) return;
@@ -689,6 +689,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
         if (!autoChecked &&
             supported &&
             autoVoice &&
+            settings.ttsEngine != stableCompanion &&
             engines.contains(companionPackage) &&
             !busy &&
             !installing) {
@@ -738,7 +739,13 @@ class _EnginesState extends ConsumerState<TTSEngines>
     });
     const channel = MethodChannel("ciyue/voiceInstall");
     try {
-      var status = await channel.invokeMethod<String>("install", model);
+      final stable =
+          settings.ttsEngine == stableCompanion ||
+          !ttsEngines.contains(companionPackage);
+      var status = await channel.invokeMethod<String>(
+        stable ? "installStable" : "install",
+        model,
+      );
       if (!mounted) return;
       if (status == "unsupported") {
         final message = AppLocalizations.of(context)!.voiceUpdateRequired;
@@ -768,17 +775,20 @@ class _EnginesState extends ConsumerState<TTSEngines>
           ),
         );
         if (!mounted || confirmed != true) return;
-        status = await channel.invokeMethod<String>("replace", {
-          "model": model,
-          "previous": previous,
-        });
+        status = await channel.invokeMethod<String>(
+          stable ? "replaceStable" : "replace",
+          {
+            "model": model,
+            "previous": previous,
+          },
+        );
         if (!mounted) return;
       }
       if (status == "installed") {
         await refresh();
         if (mounted && settings.ttsEngine == null) {
           installing = false;
-          await choose(companionPackage);
+          await choose(stable ? stableCompanion : companionPackage);
         }
       } else if (status != "cancelled") {
         setState(() => failed = true);
@@ -830,7 +840,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
         ),
         if (busy) const LinearProgressIndicator(),
         if (failed) Text(l.ttsEngineError),
-        if (apkSupported) ...[
+        if (apkSupported && settings.ttsEngine != stableCompanion) ...[
           TextButton.icon(
             key: const ValueKey("voice-online"),
             onPressed: locked ? null : () => installApk(online: true),
@@ -856,7 +866,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
             label: Text(l.companionApk),
           ),
         ],
-        if (engines.contains(companionPackage))
+        if (engines.any(isCompanion))
           Wrap(
             children: [
               for (final (model, label) in [

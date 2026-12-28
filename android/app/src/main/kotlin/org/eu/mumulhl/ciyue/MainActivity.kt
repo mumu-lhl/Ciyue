@@ -562,8 +562,9 @@ class MainActivity : FlutterActivity() {
                     }.onFailure { finishVoice(false) }
                     return@setMethodCallHandler
                 }
-                val replacing = call.method == "replace"
-                if (!replacing && call.method != "install") {
+                val stable = call.method == "installStable" || call.method == "replaceStable"
+                val replacing = call.method == "replace" || call.method == "replaceStable"
+                if (!stable && !replacing && call.method != "install") {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
@@ -578,7 +579,7 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 val request = Intent().setClassName(
-                    "org.woheller69.ttsengine.ciyue",
+                    if (stable) "$voicePackage.stable" else voicePackage,
                     "com.k2fsa.sherpa.onnx.tts.engine.ManageLanguagesActivity"
                 ).putExtra("ciyue.model", model)
                 if (replacing) request.putExtra("ciyue.previous", previous)

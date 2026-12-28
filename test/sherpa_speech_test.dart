@@ -3,6 +3,17 @@ import "package:ciyue/services/tts.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("stable and preview voices keep the same playback controls", () {
+    expect(isCompanion(stableCompanion), isTrue);
+    expect(useSherpaPlayback(true, stableCompanion), isTrue);
+    expect(engineLabel(stableCompanion), "SherpaTTS (Stable)");
+    expect(isCompanion(null), isFalse);
+    const both = [companionPackage, stableCompanion];
+    expect(selectedEngine(both, companionPackage), companionPackage);
+    expect(selectedEngine(both, stableCompanion), stableCompanion);
+    expect(selectedEngine([companionPackage], stableCompanion), isNull);
+  });
+
   test("companion selects a voice without changing ambiguous input", () {
     expect(companionLanguage("این یک متن فارسی است ۱۲"), "fa");
     expect(companionLanguage("English text ۱۲"), "en");
