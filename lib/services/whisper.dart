@@ -47,8 +47,9 @@ SpeechModel installedPersianModel(String root, {bool preferFull = false}) {
   final light = SpeechModel.shenava;
   final full = SpeechModel.shenavaFull;
   if ((preferFull || !hasSpeechModel("$root/${light.model}", light)) &&
-      hasSpeechModel("$root/${full.model}", full))
+      hasSpeechModel("$root/${full.model}", full)) {
     return full;
+  }
   return light;
 }
 

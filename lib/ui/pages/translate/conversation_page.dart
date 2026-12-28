@@ -25,6 +25,7 @@ import "package:ciyue/services/conversation_translation.dart";
 import "package:ciyue/repositories/settings.dart" show settings;
 import "package:ciyue/services/ai.dart" show AI, isAiProviderConfigured;
 import "package:ciyue/ui/core/custom_context_menu.dart" show LookupMenuItem;
+import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/services/offline_translator.dart";
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -53,6 +54,14 @@ class _ConversationPageState extends State<ConversationPage>
   static const channel = MethodChannel("ciyue/conversation");
   final fields = {"fa": TextEditingController(), "en": TextEditingController()};
   final translations = <String, String>{};
+  bool externalTranslator = prefs.getBool("conversationExternal") ?? true;
+
+  Future<String> translateLocal(String text, String from, String to) async {
+    if (externalTranslator) return offlineText(text, from, to);
+    final values = await offlineSource.batch([text], from, to);
+    return values.single;
+  }
+
   bool local = true, flip = false, playing = false;
   String? listening;
   String partial = "";
@@ -815,7 +824,7 @@ class _ConversationPageState extends State<ConversationPage>
       lookup: book == null ? null : (terms) => lookup(book.id, terms),
       tone: reverse ? ConversationTone.natural : tone,
       standard: offline
-          ? offlineText
+          ? translateLocal
           : (input, source, target) async =>
                 (await const GoogleFreeSource().translate(
                   context,
@@ -1158,7 +1167,7 @@ class _ConversationPageState extends State<ConversationPage>
       for (final lang in fields.keys) {
         final target = lang == "fa" ? "en" : "fa";
         error = l.conversationTestFail;
-        final output = await offlineText(
+        final output = await translateLocal(
           lang == "fa" ? "سلام" : "Hello",
           lang,
           target,
@@ -1754,7 +1763,16 @@ class _ConversationPageState extends State<ConversationPage>
                   ),
                 ],
                 if (local)
-                  IgnorePointer(ignoring: busy, child: const OfflineSetup()),
+                  IgnorePointer(
+                    ignoring: busy,
+                    child: PackPanel(
+                      external: externalTranslator,
+                      onChanged: (value) {
+                        setState(() => externalTranslator = value);
+                        unawaited(prefs.setBool("conversationExternal", value));
+                      },
+                    ),
+                  ),
               ],
             ),
             if (lecture != null) lecturePanel(l),
