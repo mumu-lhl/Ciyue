@@ -1,3 +1,14 @@
+abstract final class ConversationPair {
+  static const persian = "fa";
+  static const english = "en";
+  static const names = {persian: "Persian", english: "English"};
+  static const locales = {persian: "fa-IR", english: "en-US"};
+  static const targets = {persian: english, english: persian};
+
+  static String target(String source) => targets[source]!;
+  static String locale(String source) => locales[source]!;
+}
+
 typedef TranslateTurn = Future<String> Function(
   String text,
   String from,
@@ -38,8 +49,8 @@ class Conversation {
       if (id != _revision) return null;
       if (text.isEmpty) return error;
       final source = detectedLanguage?.call() ?? from;
-      if (source != "fa" && source != "en") return error;
-      final to = source == "fa" ? "en" : "fa";
+      final to = ConversationPair.targets[source];
+      if (to == null) return error;
       onInput(text);
       error = translationError;
       final output = (await (local ? offline : online)(
@@ -90,7 +101,7 @@ Future<void> alternateTurns(
 ) async {
   var language = first;
   while (await turn(language)) {
-    language = language == "en" ? "fa" : "en";
+    language = ConversationPair.target(language);
   }
 }
 
@@ -148,7 +159,8 @@ class ConversationHistory {
   String transcript() => _lines.indexed
       .map((entry) {
         final (index, line) = entry;
-        final pair = line.language == "fa" ? "FA → EN" : "EN → FA";
+        final target = ConversationPair.target(line.language);
+        final pair = "${line.language} → $target".toUpperCase();
         return "${index + 1}. $pair\n${line.original}\n${line.translation}";
       })
       .join("\n\n");

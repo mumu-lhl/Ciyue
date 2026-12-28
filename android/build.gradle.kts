@@ -7,6 +7,7 @@ import java.security.MessageDigest
 // version match even for these two unchanged C entry points. Retarget only
 // their version requirement in the staged copy, never the pub cache. Remove
 // this adapter when the AAR and Sherpa ship matching native patch versions.
+// On upgrades run python3 android/tools/audit_sherpa_ort.py <resolved.aar> after flutter pub get.
 object SherpaOrt {
     private val audited = mapOf(
         "arm64-v8a" to "96610fac88176275f59f54f6b5f27f8a5e1d3d0ed6c7182026b3aa70e5b63578",

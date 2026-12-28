@@ -52,7 +52,10 @@ class ConversationPage extends StatefulWidget {
 class _ConversationPageState extends State<ConversationPage>
     with WidgetsBindingObserver {
   static const channel = MethodChannel("ciyue/conversation");
-  final fields = {"fa": TextEditingController(), "en": TextEditingController()};
+  final fields = {
+    for (final code in ConversationPair.targets.keys)
+      code: TextEditingController(),
+  };
   final translations = <String, String>{};
   bool externalTranslator = prefs.getBool("conversationExternal") ?? true;
 
@@ -92,7 +95,8 @@ class _ConversationPageState extends State<ConversationPage>
   }
 
   final history = ConversationHistory();
-  bool canStart(String language) => allowMic || (language == "fa" && persian);
+  bool canStart(String language) =>
+      allowMic || (language == ConversationPair.persian && persian);
   void select(SpeechModel size, bool enabled) {
     if (size.isPersian) {
       if (!enabled || size != persianModel) _releaseSpeech();
@@ -917,10 +921,10 @@ class _ConversationPageState extends State<ConversationPage>
           enabled: !busy,
           children: [
             Text(l.conversationGlossaryHelp),
-            for (final lang in ["fa", "en"])
+            for (final lang in ConversationPair.targets.keys)
               ListTile(
                 title: Text(
-                  lang == "fa"
+                  lang == ConversationPair.persian
                       ? "${l.languageNameFa} → ${l.languageNameEn}"
                       : "${l.languageNameEn} → ${l.languageNameFa}",
                   textDirection: TextDirection.ltr,
@@ -1064,7 +1068,7 @@ class _ConversationPageState extends State<ConversationPage>
     try {
       return (await channel
           .invokeMethod<String>(method, {
-            "language": lang == "fa" ? "fa-IR" : "en-US",
+            "language": ConversationPair.locale(lang),
             "local": local,
             "slow": slow,
             "text": text,
@@ -1175,10 +1179,10 @@ class _ConversationPageState extends State<ConversationPage>
     var error = l.conversationTestFail;
     try {
       for (final lang in fields.keys) {
-        final target = lang == "fa" ? "en" : "fa";
+        final target = ConversationPair.target(lang);
         error = l.conversationTestFail;
         final output = await translateLocal(
-          lang == "fa" ? "سلام" : "Hello",
+          lang == ConversationPair.persian ? "سلام" : "Hello",
           lang,
           target,
         ).timeout(const Duration(seconds: 65));
@@ -1237,7 +1241,7 @@ class _ConversationPageState extends State<ConversationPage>
           partial = "";
         });
         final model = whisper;
-        final usePersian = persian && from == "fa";
+        final usePersian = persian && from == ConversationPair.persian;
         if (model == null && !usePersian) return audio("listen", from);
         if (usePersian && (!detect || model == null)) {
           unawaited(
@@ -1307,7 +1311,7 @@ class _ConversationPageState extends State<ConversationPage>
     try {
       final back = await translateTurn(
         text,
-        from == "fa" ? "en" : "fa",
+        ConversationPair.target(from),
         from,
         offline: local,
         reverse: true,
@@ -1321,7 +1325,7 @@ class _ConversationPageState extends State<ConversationPage>
           content: SingleChildScrollView(
             child: SelectableText(
               back,
-              textDirection: from == "fa"
+              textDirection: from == ConversationPair.persian
                   ? TextDirection.rtl
                   : TextDirection.ltr,
             ),
@@ -1496,7 +1500,7 @@ class _ConversationPageState extends State<ConversationPage>
                       itemCount: lines.length,
                       itemBuilder: (context, index) {
                         final line = lines[index];
-                        final fa = line.language == "fa";
+                        final fa = line.language == ConversationPair.persian;
                         return ListTile(
                           title: historyText(line.original, fa),
                           subtitle: historyText(line.translation, !fa),
@@ -1506,7 +1510,10 @@ class _ConversationPageState extends State<ConversationPage>
                             onPressed: () {
                               Navigator.pop(ctx);
                               unawaited(
-                                replay(line.translation, fa ? "en" : "fa"),
+                                replay(
+                                  line.translation,
+                                  ConversationPair.target(line.language),
+                                ),
                               );
                             },
                           ),
@@ -1525,7 +1532,7 @@ class _ConversationPageState extends State<ConversationPage>
 
   Widget side(String from) {
     final l = AppLocalizations.of(context)!;
-    final fa = from == "fa";
+    final fa = from == ConversationPair.persian;
     final output = translations[from];
     final field = fields[from]!;
     return RotatedBox(
@@ -1614,7 +1621,7 @@ class _ConversationPageState extends State<ConversationPage>
                           ? null
                           : () => peer.currentState?.send(
                               output,
-                              fa ? "en" : "fa",
+                              ConversationPair.target(from),
                             ),
                     ),
                   if (output != null)
@@ -1622,7 +1629,7 @@ class _ConversationPageState extends State<ConversationPage>
                       tooltip: l.conversationReplay,
                       onPressed: busy
                           ? null
-                          : () => replay(output, fa ? "en" : "fa"),
+                          : () => replay(output, ConversationPair.target(from)),
                       icon: const Icon(Icons.volume_up),
                     ),
                 ],
@@ -1718,7 +1725,7 @@ class _ConversationPageState extends State<ConversationPage>
                 if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
                 if ((support?.sdk ?? 0) >= 31 && lecture == null)
                   lecturePanel(l),
-                side("en"),
+                side(ConversationPair.english),
                 SwitchListTile(
                   title: Text(
                     provider == null
@@ -1760,7 +1767,7 @@ class _ConversationPageState extends State<ConversationPage>
                   value: slow,
                   onChanged: busy ? null : (v) => setState(() => slow = v),
                 ),
-                side("fa"),
+                side(ConversationPair.persian),
                 if (local) ...[
                   TextButton(
                     onPressed: busy ? null : () => checkSupport(),

@@ -7,6 +7,17 @@ import "package:ciyue/services/conversation.dart";
 import "package:test/test.dart";
 
 void main() {
+  test(
+    "conversation routes both recognizer locales and rejects unknown sources",
+    () {
+      expect(ConversationPair.locale("fa"), "fa-IR");
+      expect(ConversationPair.locale("en"), "en-US");
+      expect(ConversationPair.target("fa"), "en");
+      expect(ConversationPair.target("en"), "fa");
+      expect(ConversationPair.targets["de"], isNull);
+    },
+  );
+
   late Conversation session;
   late List<String> events;
   setUp(() {
