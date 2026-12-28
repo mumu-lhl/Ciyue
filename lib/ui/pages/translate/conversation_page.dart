@@ -60,6 +60,7 @@ class _ConversationPageState extends State<ConversationPage>
   String? modelRoot;
   SpeechModel? whisper;
   bool persian = false;
+  SpeechModel persianModel = SpeechModel.shenava;
   SpeechSession? _speech;
 
   void _releaseSpeech() {
@@ -70,8 +71,15 @@ class _ConversationPageState extends State<ConversationPage>
   final history = ConversationHistory();
   bool canStart(String language) => allowMic || (language == "fa" && persian);
   void select(SpeechModel size, bool enabled) {
-    if (size == SpeechModel.shenava) {
-      if (!enabled) _releaseSpeech();
+    if (size.isPersian) {
+      if (!enabled || size != persianModel) _releaseSpeech();
+      persianModel = size;
+      unawaited(
+        prefs.setBool(
+          "conversationShenavaFull",
+          size == SpeechModel.shenavaFull,
+        ),
+      );
       persian = enabled;
       unawaited(prefs.setBool("conversationShenava", enabled));
     } else {
@@ -101,6 +109,10 @@ class _ConversationPageState extends State<ConversationPage>
         modelRoot = path;
         whisper = initial.whisper;
         persian = initial.persian;
+        persianModel = installedPersianModel(
+          path,
+          preferFull: prefs.getBool("conversationShenavaFull") ?? false,
+        );
       });
     } catch (_) {
       if (mounted) {
@@ -113,7 +125,7 @@ class _ConversationPageState extends State<ConversationPage>
     if (busy) return;
     final path = modelDir(size);
     final installed = hasSpeechModel(path, size);
-    if (!installed && size == SpeechModel.shenava) {
+    if (!installed && size.isPersian) {
       final l = AppLocalizations.of(context)!;
       final accepted = await showDialog<bool>(
         context: context,
@@ -167,7 +179,9 @@ class _ConversationPageState extends State<ConversationPage>
     setState(() => checking = true);
     try {
       if (installed) {
-        if (size == SpeechModel.shenava || whisper == size) select(size, false);
+        if ((persian && size == persianModel) || whisper == size) {
+          select(size, false);
+        }
         await Directory(path).delete(recursive: true);
       } else {
         await installSpeechModel(
@@ -195,7 +209,7 @@ class _ConversationPageState extends State<ConversationPage>
         ? null
         : Text(
             [
-              if (persian) SpeechModel.shenava.label,
+              if (persian) persianModel.label,
               if (whisper != null) "Whisper ${whisper!.label}",
             ].join(" · "),
           ),
@@ -205,11 +219,11 @@ class _ConversationPageState extends State<ConversationPage>
         if (hasSpeechModel(modelDir(size), size))
           ListTile(
             title: Text(size.label),
-            subtitle: size == SpeechModel.shenava
-                ? Text(l.conversationShenava)
-                : null,
+            subtitle: size.isPersian ? Text(l.conversationShenava) : null,
             leading: Switch(
-              value: size == SpeechModel.shenava ? persian : whisper == size,
+              value: size.isPersian
+                  ? persian && size == persianModel
+                  : whisper == size,
               onChanged: busy ? null : (v) => setState(() => select(size, v)),
             ),
             trailing: IconButton(
@@ -684,7 +698,7 @@ class _ConversationPageState extends State<ConversationPage>
         if (usePersian && (!detect || model == null)) {
           unawaited(
             (_speech ??= SpeechSession()).preparePersian(
-              modelDir(SpeechModel.shenava),
+              modelDir(persianModel),
             ),
           );
         }
@@ -701,11 +715,11 @@ class _ConversationPageState extends State<ConversationPage>
         setState(() => partial = l.conversationProcessing);
         final pcm = Int16List.view(Uint8List.fromList(data).buffer);
         final result = await (_speech ??= SpeechSession()).decodeSpeech(
-          modelDir(model ?? SpeechModel.shenava),
+          modelDir(model ?? persianModel),
           pcm,
           detect && model != null ? "" : from,
           isCancelled: () => !mounted || id != generation,
-          persianDir: persian ? modelDir(SpeechModel.shenava) : null,
+          persianDir: persian ? modelDir(persianModel) : null,
         );
         if (detect) source = result.language;
         return result.text;
