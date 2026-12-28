@@ -720,7 +720,7 @@ class _ConversationPageState extends State<ConversationPage>
           local
               ? l.conversationLocal
               : provider == null
-              ? l.conversationPrivacy
+              ? l.lectureOnlinePrivacy
               : l.conversationAIHelp,
         ),
         if (modelRoot != null)
@@ -789,7 +789,14 @@ class _ConversationPageState extends State<ConversationPage>
   final translation = ConversationTranslation();
   final books = <String, ({int id, String name})>{};
   ConversationTone tone = ConversationTone.natural;
-  String? provider;
+  String? _provider;
+  String? get provider => _provider;
+  set provider(String? value) {
+    // Consent for partial transcripts is specific to the selected service.
+    onlineDrafts = false;
+    _provider = value;
+  }
+
   bool sentToAI = false;
 
   Future<Map<String, String>> lookup(int id, List<String> candidates) async {
@@ -951,7 +958,6 @@ class _ConversationPageState extends State<ConversationPage>
             onChanged: busy || (!ready && provider == null)
                 ? null
                 : (enabled) => setState(() {
-                    onlineDrafts = false;
                     provider = enabled ? selected : null;
                     translation.setContext(false);
                     translations.clear();
@@ -1704,100 +1710,101 @@ class _ConversationPageState extends State<ConversationPage>
               )
             : null,
       ),
-      body: SafeArea(
-        child: IndexedStack(
-          index: lecture == null ? 0 : 1,
+      body: conversationBody(
+        child: ListView(
+          padding: const EdgeInsets.all(12),
           children: [
-            ListView(
-              padding: const EdgeInsets.all(12),
-              children: [
-                if (local && support?.legacy == true)
-                  Text(l.conversationLegacy)
-                else if (local && support != null && !allowMic && !persian)
-                  Text(l.conversationUnavailable),
-                PeerPanel(
-                  key: peer,
-                  sdk: support?.sdk ?? 0,
-                  busy: busy,
-                  onReplay: replay,
-                  onConnected: (v) => setState(() => connected = v),
-                ),
-                if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
-                if ((support?.sdk ?? 0) >= 31 && lecture == null)
-                  lecturePanel(l),
-                side(ConversationPair.english),
-                SwitchListTile(
-                  title: Text(
-                    provider == null
-                        ? l.conversationCloud
-                        : l.conversationOnline,
-                  ),
-                  subtitle: Text(
-                    local
-                        ? l.conversationLocal
-                        : provider == null
-                        ? l.conversationPrivacy
-                        : l.conversationAIHelp,
-                  ),
-                  value: !local,
-                  onChanged: busy
-                      ? null
-                      : (value) {
-                          setState(() {
-                            onlineDrafts = false;
-                            local = !value;
-                            provider = null;
-                            translation.setContext(false);
-                            translations.clear();
-                            automatic = false;
-                          });
-                          if (local) unawaited(checkSupport(warn: true));
-                        },
-                ),
-                preferences(l),
-                SwitchListTile(
-                  title: Text(l.conversationAuto),
-                  value: automatic && allowMic,
-                  onChanged: busy || !allowMic
-                      ? null
-                      : (v) => setState(() => automatic = v),
-                ),
-                SwitchListTile(
-                  title: Text(l.conversationSlow),
-                  value: slow,
-                  onChanged: busy ? null : (v) => setState(() => slow = v),
-                ),
-                side(ConversationPair.persian),
-                if (local) ...[
-                  TextButton(
-                    onPressed: busy ? null : () => checkSupport(),
-                    child: Text(l.conversationRefresh),
-                  ),
-                  if (whisper == null &&
-                      support?.localMic == true &&
-                      support?.packs == false)
-                    Text(l.conversationUnknown),
-                  TextButton(
-                    onPressed: busy ? null : testLocal,
-                    child: Text(l.conversationCheck),
-                  ),
-                ],
-                if (local)
-                  IgnorePointer(
-                    ignoring: busy,
-                    child: PackPanel(
-                      external: externalTranslator,
-                      onChanged: (value) {
-                        setState(() => externalTranslator = value);
-                        unawaited(prefs.setBool("conversationExternal", value));
-                      },
-                    ),
-                  ),
-              ],
+            if (local && support?.legacy == true)
+              Text(l.conversationLegacy)
+            else if (local && support != null && !allowMic && !persian)
+              Text(l.conversationUnavailable),
+            PeerPanel(
+              key: peer,
+              sdk: support?.sdk ?? 0,
+              busy: busy,
+              onReplay: replay,
+              onConnected: (v) => setState(() => connected = v),
             ),
-            if (lecture != null) lecturePanel(l),
+            if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
+            if ((support?.sdk ?? 0) >= 31 && lecture == null)
+              lecturePanel(l),
+            side(ConversationPair.english),
+            SwitchListTile(
+              title: Text(
+                provider == null ? l.conversationCloud : l.conversationOnline,
+              ),
+              subtitle: Text(
+                local
+                    ? l.conversationLocal
+                    : provider == null
+                    ? l.conversationPrivacy
+                    : l.conversationAIHelp,
+              ),
+              value: !local,
+              onChanged: busy
+                  ? null
+                  : (value) {
+                      setState(() {
+                        local = !value;
+                        provider = null;
+                        translation.setContext(false);
+                        translations.clear();
+                        automatic = false;
+                      });
+                      if (local) unawaited(checkSupport(warn: true));
+                    },
+            ),
+            preferences(l),
+            SwitchListTile(
+              title: Text(l.conversationAuto),
+              value: automatic && allowMic,
+              onChanged: busy || !allowMic
+                  ? null
+                  : (v) => setState(() => automatic = v),
+            ),
+            SwitchListTile(
+              title: Text(l.conversationSlow),
+              value: slow,
+              onChanged: busy ? null : (v) => setState(() => slow = v),
+            ),
+            side(ConversationPair.persian),
+            if (local) ...[
+              TextButton(
+                onPressed: busy ? null : () => checkSupport(),
+                child: Text(l.conversationRefresh),
+              ),
+              if (whisper == null &&
+                  support?.localMic == true &&
+                  support?.packs == false)
+                Text(l.conversationUnknown),
+              TextButton(
+                onPressed: busy ? null : testLocal,
+                child: Text(l.conversationCheck),
+              ),
+            ],
+            if (local)
+              IgnorePointer(
+                ignoring: busy,
+                child: PackPanel(
+                  external: externalTranslator,
+                  onChanged: (value) {
+                    setState(() => externalTranslator = value);
+                    unawaited(prefs.setBool("conversationExternal", value));
+                  },
+                ),
+              ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget conversationBody({required Widget child}) {
+    final l = AppLocalizations.of(context)!;
+    return SafeArea(
+      child: IndexedStack(
+        index: lecture == null ? 0 : 1,
+        children: [child, if (lecture != null) lecturePanel(l)],
       ),
     );
   }
