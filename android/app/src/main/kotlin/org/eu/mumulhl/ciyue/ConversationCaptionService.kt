@@ -21,7 +21,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
-internal class CaptionOverlay(val playback: Boolean, val floating: Boolean, val start: () -> Unit, val end: (Boolean) -> Unit) {
+internal class CaptionOverlay(val playback: Boolean, val floating: Boolean, val start: () -> Unit, val end: (Boolean) -> Unit, val drain: () -> Unit) {
     var display: ((String) -> Unit)? = null
 }
 
@@ -43,6 +43,11 @@ class ConversationCaptionService : Service() {
 
     override fun onBind(intent: Intent?) = null
 
+    private fun requestStop() {
+        val link = connection
+        if (link != null && link === owner) link.drain() else end()
+    }
+
     private fun end() {
         connection?.end?.invoke(false)
         stopSelf()
@@ -50,7 +55,11 @@ class ConversationCaptionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val link = owner
-        if (intent == null || intent.action == STOP || link == null) {
+        if (intent?.action == STOP) {
+            requestStop()
+            return START_NOT_STICKY
+        }
+        if (intent == null || link == null) {
             end()
             return START_NOT_STICKY
         }
@@ -124,7 +133,7 @@ class ConversationCaptionService : Service() {
             }
         }
         panel.addView(caption)
-        panel.addView(Button(this).apply { text = stop; setOnClickListener { end() } })
+        panel.addView(Button(this).apply { text = stop; setOnClickListener { requestStop() } })
         wm.addView(panel, params)
         window = panel
         connection?.display = { caption.text = it }

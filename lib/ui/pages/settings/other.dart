@@ -519,15 +519,17 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                _activeModels.isEmpty
-                    ? "Ketab OCR v10 · ${locale.screenOcrScriptPersian}"
-                    : _activeModels
-                          .map(
-                            (model) =>
-                                model.name.isNotEmpty ? model.name : model.id,
-                          )
-                          .where((name) => name.isNotEmpty)
-                          .join(", "),
+                [
+                  for (final model in _activeModels)
+                    if (model.name.isNotEmpty || model.id.isNotEmpty)
+                      model.name.isNotEmpty ? model.name : model.id,
+                  if (_activeModels.isEmpty ||
+                      (_script == ScreenOcrScript.persian &&
+                          !_activeModels.any(
+                            (model) => model.scripts.contains("persian"),
+                          )))
+                    "Ketab OCR v10 · ${locale.screenOcrScriptPersian}",
+                ].join(", "),
               ),
               const SizedBox(height: 4),
               TextButton(

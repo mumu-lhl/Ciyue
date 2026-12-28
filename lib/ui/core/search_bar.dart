@@ -181,7 +181,8 @@ class WordSearchBarWithSuggestions extends ConsumerStatefulWidget {
 }
 
 class _WordSearchBarWithSuggestionsState
-    extends ConsumerState<WordSearchBarWithSuggestions> {
+    extends ConsumerState<WordSearchBarWithSuggestions>
+    with WidgetsBindingObserver {
   SearchController? _anchorController;
 
   /// Monotonic id for suggestion requests. Lets superseded keystrokes and
@@ -254,28 +255,52 @@ class _WordSearchBarWithSuggestionsState
       _effectiveController!.isAttached &&
       _effectiveController!.isOpen;
 
-  bool _hasTiny = false, _recognizing = false, _cancelled = false;
+  bool _hasTiny = false, _recognizing = false;
+  int _lookupId = 0, _probeId = 0;
+
+  Future<void> _refreshTiny() async {
+    final probe = ++_probeId;
+    final exists = await tinyAvailable();
+    if (mounted && probe == _probeId && exists != _hasTiny) {
+      setState(() => _hasTiny = exists);
+    }
+  }
+
+  void _cancelLookup() {
+    if (!_recognizing) return;
+    _lookupId++;
+    setState(() => _recognizing = false);
+    unawaited(cancelTinySearch());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refreshTiny());
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _cancelLookup();
+    }
+  }
 
   Future<void> _voiceLookup(SearchController controller) async {
     if (_recognizing) {
-      _cancelled = true;
-      await cancelTinySearch();
+      _cancelLookup();
       return;
     }
+    final id = ++_lookupId;
     final l = AppLocalizations.of(context)!;
     final route = ModalRoute.of(context);
     final original = controller.text;
-    _cancelled = false;
     setState(() => _recognizing = true);
     try {
       if (!await mic.Permission.microphone.request().isGranted ||
-          _cancelled ||
+          id != _lookupId ||
           !mounted ||
           route?.isCurrent == false) {
         return;
       }
       final word = await tinySearchWord();
-      if (_cancelled ||
+      if (id != _lookupId ||
           !mounted ||
           route?.isCurrent == false ||
           original != controller.text) {
@@ -284,12 +309,12 @@ class _WordSearchBarWithSuggestionsState
       if (word.isEmpty) throw const FormatException();
       _openWord(controller, word);
     } catch (_) {
-      if (!_cancelled && mounted && route?.isCurrent != false) {
+      if (id == _lookupId && mounted && route?.isCurrent != false) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(l.tinyError)));
       }
     } finally {
-      if (mounted) setState(() => _recognizing = false);
+      if (mounted && id == _lookupId) setState(() => _recognizing = false);
     }
   }
 
@@ -297,11 +322,8 @@ class _WordSearchBarWithSuggestionsState
   void initState() {
     super.initState();
     if (Platform.isAndroid) {
-      unawaited(
-        tinyAvailable().then((exists) {
-          if (exists && mounted) setState(() => _hasTiny = true);
-        }),
-      );
+      WidgetsBinding.instance.addObserver(this);
+      unawaited(_refreshTiny());
     }
     widget.focusNode?.addListener(_onFocusChanged);
     if (widget.controller != null && !_isViewOpen) {
@@ -325,6 +347,7 @@ class _WordSearchBarWithSuggestionsState
 
   @override
   void dispose() {
+    if (Platform.isAndroid) WidgetsBinding.instance.removeObserver(this);
     if (_recognizing) unawaited(cancelTinySearch());
     widget.focusNode?.removeListener(_onFocusChanged);
     // The globals must not outlive the box they point at: a page that is

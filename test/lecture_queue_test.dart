@@ -41,6 +41,22 @@ void main() {
     publish: (_) => events.add("published"),
     failed: () => events.add("failed"),
   );
+  test(
+    "failed recognition of a snapshot preserves the final segment",
+    () async {
+      await queue.enqueue(
+        recognize: () async => throw TimeoutException("preview"),
+        interim: true,
+        translate: (_, _, _) async => "unexpected",
+        publish: (_) => events.add("unexpected"),
+        failed: () => events.add("failed"),
+      );
+      await send("final");
+      await queue.drained;
+      expect(events, ["listen final", "fa en final", "output final"]);
+    },
+  );
+
   test("translated drafts are provisional and do not publish", () async {
     await draft(Future.value("hello"));
     await Future<void>.delayed(Duration.zero);

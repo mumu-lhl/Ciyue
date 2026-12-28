@@ -65,7 +65,7 @@ class LectureQueue {
       try {
         original = (await recognize().timeout(timeout)).trim();
       } catch (_) {
-        fail();
+        if (!interim) fail();
       }
     });
     if (interim) {

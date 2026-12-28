@@ -21,7 +21,11 @@ class PeerPanel extends StatefulWidget {
   PeerPanelState createState() => PeerPanelState();
 }
 
-class PeerPanelState extends State<PeerPanel> with WidgetsBindingObserver {
+class PeerPanelState extends State<PeerPanel>
+    with WidgetsBindingObserver, AutomaticKeepAliveClientMixin<PeerPanel> {
+  @override
+  bool get wantKeepAlive => true;
+
   static const channel = MethodChannel("ciyue/conversation");
   String? peer, received;
   bool connected = false;
@@ -140,6 +144,7 @@ class PeerPanelState extends State<PeerPanel> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l = AppLocalizations.of(context)!;
     final data = received;
     return Column(

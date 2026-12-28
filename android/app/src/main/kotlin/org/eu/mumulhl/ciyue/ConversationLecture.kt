@@ -68,7 +68,14 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                                     capture(id, streamPath, active)
                                 } else capture(id, streamPath)
                             }
-                        }, { failed -> if (session == id) finish(failed) })
+                        }, { failed -> if (session == id) finish(failed) }, {
+                            if (session == id && draining != id) {
+                                draining = id
+                                Handler(Looper.getMainLooper()).postDelayed({
+                                    if (session == id && draining == id) finish(true)
+                                }, 5000L)
+                            }
+                        })
                         overlay = link
                         ConversationCaptionService.owner = link
                         activity.startForegroundService(Intent(activity, ConversationCaptionService::class.java)
@@ -217,7 +224,6 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                         }
                         activity.runOnUiThread {
                             if (session == id) {
-                                stop()
                                 if (last != null) channel.invokeMethod("chunk", mapOf(
                                     "id" to id, "transcript" to last.text, "preview" to false,
                                     "originMs" to origin, "startMs" to last.start, "endMs" to last.end
@@ -228,6 +234,7 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                                     "endMs" to elapsed
                                 ))
                                 channel.invokeMethod("drained", id)
+                                stop()
                             }
                         }
                     }

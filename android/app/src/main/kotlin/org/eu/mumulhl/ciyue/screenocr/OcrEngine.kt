@@ -360,7 +360,7 @@ class OcrEngine(
         // Mirrored delimiters in a visual RTL run face the other way in logical text.
         if ("persian" in recognizer.scripts && labels.any { it in mirrored }) {
             val visual = labels.joinToString("")
-            if (OcrTextScript.detect(visual) == "persian") {
+            if (visual.codePoints().anyMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.ARABIC }) {
                 val bidi = java.text.Bidi(visual, java.text.Bidi.DIRECTION_RIGHT_TO_LEFT)
                 var offset = 0
                 for ((index, label) in labels.withIndex()) {
