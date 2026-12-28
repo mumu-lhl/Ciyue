@@ -20,6 +20,13 @@ static TinylidModel *lid;
 #define PTR(x) (*env)->GetDirectBufferAddress(env, x)
 #define LEN(x) (*env)->GetDirectBufferCapacity(env, x)
 
+JNIEXPORT jboolean JNICALL Java_io_ciyue_tiny_SpeechProvider_modelsLoaded(
+    JNIEnv *env, jclass cls) {
+    (void)env;
+    (void)cls;
+    return models != NULL ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jbyteArray JNICALL Java_io_ciyue_tiny_SpeechProvider_transcribe(
     JNIEnv *env, jclass cls, jobject audio, jint mode, jobject model, jobject vad, jobject detector, jint cancel_fd) {
     if (cancelled(cancel_fd)) return NULL;

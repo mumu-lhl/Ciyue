@@ -16,7 +16,8 @@ public final class SpeechProvider extends ContentProvider {
         "org.eu.mumulhl.ciyue.dev", "org.eu.mumulhl.ciyue.full", "org.eu.mumulhl.ciyue.full.dev");
     private static native byte[] transcribe(ByteBuffer data, int language, ByteBuffer model,
                                             ByteBuffer vad, ByteBuffer lid, int cancelFd);
-    private boolean ready;
+    private static native boolean modelsLoaded();
+    private boolean libraryLoaded;
 
     @Override public boolean onCreate() { return true; }
 
@@ -42,14 +43,18 @@ public final class SpeechProvider extends ContentProvider {
                 memory.getSize() > 960000 || memory.getSize() % 2 != 0) return null;
             ByteBuffer audio = memory.mapReadOnly();
             try {
-                if (!ready) System.loadLibrary("speech");
+                if (!libraryLoaded) {
+                    System.loadLibrary("speech");
+                    libraryLoaded = true;
+                }
+                // A cancelled first decode may already have initialized the native models.
+                boolean ready = modelsLoaded();
                 byte[] result = transcribe(audio, language,
                     ready ? null : asset("en-fa.tzf.gz", 64 << 20),
                     ready ? null : asset("silero_vad.onnx.gz", 5 << 20),
                     ready ? null : asset("tinylid.bin.gz", 10 << 20),
                     cancel == null ? -1 : cancel.getFd());
                 if (result == null) return null;
-                ready = true;
                 Bundle reply = new Bundle();
                 reply.putString("result", new String(result, java.nio.charset.StandardCharsets.UTF_8));
                 return reply;
