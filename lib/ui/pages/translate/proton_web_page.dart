@@ -131,7 +131,13 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
                     showFailure();
                     return;
                   }
-                  await fill(controller, ++generation);
+                  final id = ++generation;
+                  await fill(controller, id).timeout(
+                    const Duration(seconds: 30),
+                    onTimeout: () {
+                      if (mounted && generation == id) showFailure();
+                    },
+                  );
                 },
                 onReceivedError: (_, request, _) {
                   if (mounted &&

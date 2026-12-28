@@ -494,6 +494,8 @@
   "@conversationTitle": {},
   "protonWebFailed": "Could not fill the Proton form. Check the connection and languages, then retry.",
   "@protonWebFailed": {},
+  "protonApi": "Proton Translate API",
+  "@protonApi": {},
   "protonWeb": "Proton Translate · Web",
   "@protonWeb": {},
   "protonOpenFailed": "Could not open Proton in the browser.",

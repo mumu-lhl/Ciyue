@@ -1,4 +1,5 @@
 import "dart:convert";
+import "dart:io";
 
 import "package:ciyue/services/proton_web.dart";
 import "package:test/test.dart";
@@ -15,6 +16,16 @@ void main() {
     ]) {
       expect(isProtonPage(Uri.parse(url)), isFalse, reason: url);
     }
+  });
+
+  test("form waits for both pickers before sending an input event", () async {
+    final node = await Process.start("node", [
+      "test/services/proton_form_fixture.cjs",
+    ]);
+    final errors = node.stderr.transform(utf8.decoder).join();
+    node.stdin.add(utf8.encode(protonFormScript("سلام", "fa", "en")));
+    await node.stdin.close();
+    expect(await node.exitCode, 0, reason: await errors);
   });
 
   test("form arguments stay JSON data in both directions", () {

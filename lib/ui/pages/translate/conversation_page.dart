@@ -417,7 +417,7 @@ class _ConversationPageState extends State<ConversationPage>
         ),
         if (!local) ...[
           SwitchListTile(
-            title: const Text("Proton Translate API"),
+            title: Text(l.protonApi),
             subtitle: Text(
               const ProtonSource().isConfigured
                   ? l.protonPrivacy

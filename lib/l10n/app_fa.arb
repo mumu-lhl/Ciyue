@@ -326,6 +326,8 @@
   "@conversationTitle": {},
   "protonWebFailed": "انتقال متن به پروتون انجام نشد. اتصال اینترنت و زبان‌ها را بررسی کنید و دوباره تلاش کنید.",
   "@protonWebFailed": {},
+  "protonApi": "رابط برنامه‌نویسی ترجمهٔ پروتون",
+  "@protonApi": {},
   "protonWeb": "ترجمهٔ وب پروتون",
   "@protonWeb": {},
   "protonOpenFailed": "باز کردن پروتون در مرورگر ممکن نشد.",
