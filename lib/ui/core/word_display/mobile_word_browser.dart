@@ -576,16 +576,28 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
             child: twoRows
                 ? Column(
                     children: [
+                      // Split the five navigation buttons so neither row is
+                      // lopsided: [+ N ⋮] above, [← → 🔊] below. When screen
+                      // paging is on, one paging button goes to each row.
                       Expanded(
                         child: Row(
+                          key: const ValueKey("bottomDoubleTopRow"),
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: navigation,
+                          children: [
+                            ...navigation.sublist(2),
+                            if (showPaging) paging[0],
+                          ],
                         ),
                       ),
                       Expanded(
                         child: Row(
+                          key: const ValueKey("bottomDoubleBottomRow"),
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [...entryActions, ...paging],
+                          children: [
+                            ...navigation.sublist(0, 2),
+                            ...entryActions,
+                            if (showPaging) paging[1],
+                          ],
                         ),
                       ),
                     ],

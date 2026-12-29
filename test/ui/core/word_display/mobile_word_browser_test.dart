@@ -484,10 +484,82 @@ void main() {
       ),
       findsNothing,
     );
+    // Balanced 3 + 3 split: [+ N ⋮] above, [← → 🔊] below.
+    expect(
+      tester
+          .widget<Row>(find.byKey(const ValueKey("bottomDoubleTopRow")))
+          .children
+          .length,
+      3,
+    );
+    expect(
+      tester
+          .widget<Row>(find.byKey(const ValueKey("bottomDoubleBottomRow")))
+          .children
+          .length,
+      3,
+    );
     expect(
       find.descendant(
-        of: find.byType(MobileWordBottomBar),
+        of: find.byKey(const ValueKey("bottomDoubleTopRow")),
+        matching: find.byIcon(Icons.more_vert_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey("bottomDoubleBottomRow")),
+        matching: find.byIcon(Icons.arrow_back_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey("bottomDoubleBottomRow")),
         matching: find.byIcon(Icons.volume_up),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("bottom double with paging puts one paging button per row", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    settings.mobileToolbarPreset = MobileToolbarPreset.bottomDouble;
+    settings.screenPaging = true;
+
+    final homeModel = HomeModel();
+    await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      tester
+          .widget<Row>(find.byKey(const ValueKey("bottomDoubleTopRow")))
+          .children
+          .length,
+      4,
+    );
+    expect(
+      tester
+          .widget<Row>(find.byKey(const ValueKey("bottomDoubleBottomRow")))
+          .children
+          .length,
+      4,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey("bottomDoubleTopRow")),
+        matching: find.byType(PagingButton),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey("bottomDoubleBottomRow")),
+        matching: find.byType(PagingButton),
       ),
       findsOneWidget,
     );
