@@ -283,9 +283,10 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
                             return@post finish(result, null)
                         }
                     }
-                    val espeakEnglish = local && locale.language == "en" &&
-                        engine.defaultEngine == "com.reecedunn.espeak"
+                    val espeak = local && engine.defaultEngine == "com.reecedunn.espeak"
+                    val espeakEnglish = espeak && locale.language == "en"
                     if (slow) engine.setSpeechRate(0.65f)
+                    else if (espeak && locale.language == "fa") engine.setSpeechRate(0.82f)
                     else if (espeakEnglish) {
                         engine.setSpeechRate(0.75f)
                         engine.setPitch(1.10f)

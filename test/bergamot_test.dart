@@ -7,6 +7,26 @@ import "package:ciyue/services/bergamot/language_packs.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("preserve event order and leave ambiguous clauses alone", () {
+    const event = "It was not until the train arrived that we left.";
+    expect(
+      prepareBergamotInput(event, "en-fa"),
+      "Only after the train arrived, we left.",
+    );
+    expect(prepareBergamotInput(event, "en-fr"), event);
+    const date = "It was not until May that we met.";
+    expect(prepareBergamotInput(date, "en-fa"), date);
+  });
+
+  test("distinguish postponing an event from moving an object", () {
+    expect(
+      prepareBergamotInput("جلسه را عقب نمی‌اندازیم.", "fa-en"),
+      "جلسه را به تعویق نمی‌اندازیم.",
+    );
+    const physical = "صندلی را عقب می‌اندازم.";
+    expect(prepareBergamotInput(physical, "fa-en"), physical);
+  });
+
   test("damaged runtime and models remain repairable", () async {
     final dir = await Directory.systemTemp.createTemp();
     addTearDown(() => dir.delete(recursive: true));

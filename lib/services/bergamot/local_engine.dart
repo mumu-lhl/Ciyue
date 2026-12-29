@@ -32,6 +32,33 @@ Future<String> identifyLanguage(String text) async {
   return normalizeLanguage(id);
 }
 
+// Keep the event order explicit. The offline English-Persian model can
+// attach the negation to the time clause instead of the main verb.
+final _delayedEvent = RegExp(
+  r"^It was not until ([^.!?;:,\n]+ [a-z]+ed) that ([^.!?;:\n]+)([.!]?)$",
+  caseSensitive: false,
+);
+
+final _postponement = RegExp(
+  r"(?<!\S)(سفر|جلسه|مراسم|مسابقه|قرار ملاقات) را عقب (ن?می[ ‌]?انداز(?:م|ی|د|یم|ید|ند))(?![آ-ی‌])",
+);
+
+String prepareBergamotInput(String text, String pair) {
+  if (pair == "en-fa") {
+    return text.replaceFirstMapped(_delayedEvent, (m) {
+      if (m[1]!.toLowerCase().contains(" that ")) return text;
+      return "Only after ${m[1]}, ${m[2]}${m[3]}";
+    });
+  }
+  if (pair == "fa-en") {
+    return text.replaceAllMapped(
+      _postponement,
+      (m) => "${m[1]} را به تعویق ${m[2]}",
+    );
+  }
+  return text;
+}
+
 /// One translation session per request. A worker holds at most one model
 /// and is discarded before a second leg is loaded.
 Future<List<String>> translateLocally(
@@ -130,7 +157,9 @@ Future<List<String>> translateLocally(
             arguments: {
               "source": codes.first,
               "target": codes.last,
-              "sentences": result,
+              "sentences": [
+                for (final text in result) prepareBergamotInput(text, pair),
+              ],
               "files": files,
             },
           )
