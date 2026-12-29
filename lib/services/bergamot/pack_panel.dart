@@ -1,6 +1,8 @@
 import "dart:io";
 import "dart:async";
 
+import "package:ciyue/ui/pages/store/tinytranslate_page.dart";
+
 import "package:ciyue/services/bergamot/language_packs.dart";
 import "package:ciyue/services/offline_translator.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -103,8 +105,14 @@ class _PackPanelState extends State<PackPanel> {
             ),
           ],
           if (error != null) Text("${l.packFailed} $error"),
+          if (Platform.isAndroid)
+            ListTile(
+              title: const Text("TinyTranslate"),
+              trailing: Text(l.storeTitle),
+              onTap: () => openTinyStore(context),
+            ),
           ExpansionTile(
-            title: Text("${l.localModels} (${installed.length})"),
+            title: Text("Bergamot · ${l.localModels} (${installed.length})"),
             children: [
               Text(l.packImportHelp),
               for (final pair in modelCatalogue.keys)

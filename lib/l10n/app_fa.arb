@@ -1251,6 +1251,8 @@
   "imageOcrTranslateReplace": "جایگزینی",
   "ocrSectionTitle": "تشخیص متن",
   "imageOcrRotate": "چرخش {degrees} درجه",
+  "tinyPrefer": "اولویت با TinyTranslate",
+  "tinyHelp": "دو زبان نصب کنید و این گزینه را برای ترجمهٔ مستقیم آفلاین روشن کنید. سایر جفت‌ها همچنان از Bergamot استفاده می‌کنند. هستهٔ مشترک همراه زبان اول دانلود می‌شود. در تنظیمات ترجمه، مترجم داخلی را انتخاب کنید.",
   "storeTitle": "فروشگاه منابع",
   "storeSettings": "تنظیمات فروشگاه",
   "storeSearchHint": "جستجوی واژه‌نامه، Hunspell یا بستهٔ صوتی",

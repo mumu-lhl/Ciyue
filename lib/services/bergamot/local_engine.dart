@@ -6,6 +6,8 @@ import "dart:math";
 import "package:flutter/services.dart";
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
 
+import "../tinytranslate/packs.dart";
+import "../tinytranslate/script.dart";
 import "bergamot_script.dart";
 import "language_packs.dart";
 
@@ -43,9 +45,14 @@ Future<List<String>> translateLocally(
   final from = source == "auto"
       ? await identifyLanguage(texts.join("\n"))
       : source;
-  final route = translationRoute(from, target);
-  if (route.isEmpty) return texts;
-  final assets = await localAssets(route);
+  final src = tinyCode(normalizeLanguage(from));
+  final dst = tinyCode(normalizeLanguage(target));
+  if (src == dst) return texts;
+  final tiny = Platform.isAndroid
+      ? await TinyStore(await tinyRoot()).assets(src, dst)
+      : null;
+  final route = tiny == null ? translationRoute(from, target) : ["$src-$dst"];
+  final assets = tiny ?? await localAssets(route);
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final random = Random.secure();
   final token = base64Url.encode(
@@ -89,8 +96,11 @@ Future<List<String>> translateLocally(
             "application",
             "javascript",
           );
-          response.write(bergamotScript);
+          response.write(tiny == null ? bergamotScript : tinyScript);
         } else if (assets.containsKey(key)) {
+          if (tiny != null && key.endsWith(".gz")) {
+            response.headers.set(HttpHeaders.contentEncodingHeader, "gzip");
+          }
           response.headers.contentType = ContentType(
             "application",
             key.endsWith(".js")
@@ -118,8 +128,10 @@ Future<List<String>> translateLocally(
     var result = texts;
     for (final pair in route) {
       final codes = pair.split("-");
-      final files = {
-        for (final f in modelCatalogue[pair]!) f.name.split(".").first: f.name,
+      final files = <String, String>{
+        if (tiny == null)
+          for (final f in modelCatalogue[pair]!)
+            f.name.split(".").first: f.name,
       };
       final answer = await controller
           .callAsyncJavaScript(

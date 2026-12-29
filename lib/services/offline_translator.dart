@@ -1,6 +1,13 @@
+import "dart:io";
+
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/language_names.dart";
 import "package:ciyue/ui/core/language_picker.dart";
+import "package:ciyue/models/language.dart";
+
+import "tinytranslate/catalogue.dart";
+import "tinytranslate/packs.dart";
+
 import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -44,9 +51,25 @@ class OfflineLanguage extends StatelessWidget {
     onPressed: !enabled
         ? null
         : () async {
+            final extra = <String>{};
+            if (Platform.isAndroid) {
+              try {
+                final store = TinyStore(await tinyRoot());
+                if (await store.enabled.exists())
+                  extra.addAll(await store.installed());
+              } on FileSystemException {
+                // Keep the regular picker usable if local storage is unavailable.
+              }
+            }
+            if (!context.mounted) return;
             final value = await showModalBottomSheet<String>(
               context: context,
               builder: (sheet) => LanguagePicker(
+                extraLanguages: {
+                  for (final id in extra)
+                    if (!languageMap.containsKey(id) && id != "no")
+                      id: tinyLanguages[id]!,
+                },
                 selectedLanguage: code,
                 isSource: source,
                 onLanguageSelected: (v) => Navigator.pop(sheet, v),
@@ -54,7 +77,11 @@ class OfflineLanguage extends StatelessWidget {
             );
             if (value != null && context.mounted) change(value);
           },
-    child: Text(localizedLanguageName(code, AppLocalizations.of(context)!)),
+    child: Text(
+      languageMap.containsKey(code)
+          ? localizedLanguageName(code, AppLocalizations.of(context)!)
+          : tinyLanguages[code] ?? code,
+    ),
   );
 }
 

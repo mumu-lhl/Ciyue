@@ -1,4 +1,7 @@
 import "dart:async";
+import "dart:io" show Platform;
+
+import "package:ciyue/ui/pages/store/tinytranslate_page.dart";
 
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
@@ -524,6 +527,12 @@ class _StorePageState extends ConsumerState<StorePage> {
       appBar: AppBar(
         title: Text(l10n.storeTitle),
         actions: [
+          if (Platform.isAndroid)
+            IconButton(
+              tooltip: "TinyTranslate · ${l10n.offlineTranslate}",
+              icon: const Icon(Icons.translate),
+              onPressed: () => openTinyStore(context),
+            ),
           IconButton(
             tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),

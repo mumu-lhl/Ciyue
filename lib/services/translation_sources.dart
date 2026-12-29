@@ -21,7 +21,7 @@ class OfflineTranslatorSource extends TranslationSource {
   @override
   String get id => "bergamot";
   @override
-  String get name => "Bergamot (offline)";
+  String get name => "Bergamot / TinyTranslate (offline)";
   @override
   bool get requiresConfig => false;
   @override

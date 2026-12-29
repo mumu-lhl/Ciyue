@@ -9,11 +9,13 @@ class LanguagePicker extends StatefulWidget {
     required this.selectedLanguage,
     required this.onLanguageSelected,
     required this.isSource,
+    this.extraLanguages = const {},
   });
 
   final String selectedLanguage;
   final ValueChanged<String> onLanguageSelected;
   final bool isSource;
+  final Map<String, String> extraLanguages;
 
   @override
   State<LanguagePicker> createState() => _LanguagePickerState();
@@ -23,11 +25,18 @@ class _LanguagePickerState extends State<LanguagePicker> {
   late final TextEditingController _searchController;
   late List<String> _filteredLanguages;
 
+  Map<String, String> get languages => {
+    ...languageMap,
+    ...widget.extraLanguages,
+  };
+  String label(String code, AppLocalizations l) =>
+      widget.extraLanguages[code] ?? localizedLanguageName(code, l);
+
   @override
   void initState() {
     super.initState();
     _searchController = TextEditingController();
-    _filteredLanguages = languageMap.keys.toList();
+    _filteredLanguages = languages.keys.toList();
     if (!widget.isSource) {
       _filteredLanguages.remove("auto");
     }
@@ -43,10 +52,10 @@ class _LanguagePickerState extends State<LanguagePicker> {
     final l10n = AppLocalizations.of(context)!;
     setState(() {
       final needle = query.toLowerCase();
-      _filteredLanguages = languageMap.keys.where((code) {
-        final name = localizedLanguageName(code, l10n).toLowerCase();
+      _filteredLanguages = languages.keys.where((code) {
+        final name = label(code, l10n).toLowerCase();
         return name.contains(needle) ||
-            (languageMap[code] ?? "").toLowerCase().contains(needle) ||
+            (languages[code] ?? "").toLowerCase().contains(needle) ||
             code.toLowerCase().contains(needle);
       }).toList();
       if (!widget.isSource) {
@@ -113,7 +122,7 @@ class _LanguagePickerState extends State<LanguagePicker> {
             itemBuilder: (context, index) {
               final code = _filteredLanguages[index];
               final isSelected = code == widget.selectedLanguage;
-              final displayName = localizedLanguageName(code, l10n);
+              final displayName = label(code, l10n);
 
               return ListTile(
                 shape: RoundedRectangleBorder(
