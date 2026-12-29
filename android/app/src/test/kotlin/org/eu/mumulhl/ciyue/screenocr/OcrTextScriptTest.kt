@@ -8,6 +8,17 @@ import org.junit.Test
 
 class OcrTextScriptTest {
     @Test
+    fun `K8 keeps Persian hamza on the final heh without changing Ketab order`() {
+        val labels = "Ciyue هٔمجرت".map { it.toString() }
+        val order = OcrTextScript.readingOrder(labels, setOf("persian"), groupedMarks = true)
+        assertEquals("ترجمهٔ Ciyue", order.joinToString("") { labels[it] })
+        assertEquals(labels.indices.toList(), order.sorted())
+        val ketab = "Ciyue ٔهمجرت".map { it.toString() }
+        val plain = OcrTextScript.readingOrder(ketab, setOf("persian"))
+        assertEquals("ترجمهٔ Ciyue", plain.joinToString("") { ketab[it] })
+    }
+
+    @Test
     fun `persian order is independent of cyrillic tokenization`() {
         val visual = "Я باتک".map { it.toString() }
         val order = OcrTextScript.readingOrder(visual, setOf("persian", "cyrillic"))

@@ -65,6 +65,7 @@ class OcrEngine(
         val characters: List<String>,
         val scripts: Set<String>,
     ) {
+        val groupedMarks = "persian" in scripts && OcrTextScript.isK8Alphabet(characters)
         val ketab = "persian" in scripts &&
             session.inputNames == setOf("image", "widths") &&
             session.outputNames.containsAll(listOf("logprobs", "lengths"))
@@ -355,7 +356,9 @@ class OcrEngine(
             classes,
             recognizer.characters,
         )
-        val order = OcrTextScript.readingOrder(decoded.map { it.text }, recognizer.scripts)
+        val order = OcrTextScript.readingOrder(
+            decoded.map { it.text }, recognizer.scripts, recognizer.groupedMarks,
+        )
         val labels = decoded.map { it.text }.toMutableList()
         // Mirrored delimiters in a visual RTL run face the other way in logical text.
         if ("persian" in recognizer.scripts && labels.any { it in mirrored }) {

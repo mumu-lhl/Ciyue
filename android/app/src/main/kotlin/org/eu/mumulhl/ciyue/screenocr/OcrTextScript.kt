@@ -11,9 +11,23 @@ import java.util.Locale
  * the device language. Kept free of Android types for JVM tests.
  */
 internal object OcrTextScript {
+    // Identify the exact K8 vocabulary once at model load. Other Persian
+    // readers can emit combining marks in a different order.
+    fun isK8Alphabet(labels: List<String>): Boolean {
+        if (labels.size != 750 || labels.last() != " ") return false
+        val bytes = labels.dropLast(1).joinToString("\n").toByteArray()
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+        return java.math.BigInteger(1, hash).toString(16) ==
+            "1db33cbe81a24bf3b31ec13cf13e8eaac8a7f93a5b0ea738802e79256d740eb0"
+    }
+
     // Arabic PP-OCR emits visual order. Reorder indices, not the CTC
     // timesteps, so each tappable character keeps its original image box.
-    fun readingOrder(labels: List<String>, scripts: Set<String>): List<Int> {
+    fun readingOrder(
+        labels: List<String>,
+        scripts: Set<String>,
+        groupedMarks: Boolean = false,
+    ): List<Int> {
         val indices = labels.indices.toList()
         if ("persian" !in scripts || labels.isEmpty()) return indices
         val visual = labels.joinToString("")
@@ -27,6 +41,21 @@ internal object OcrTextScript {
             val level = bidi.getLevelAt(offset).toByte()
             offset += labels[index].length
             level
+        }
+        if (groupedMarks) {
+            // K8 keeps the base and its diacritics together in visual order.
+            // Reverse their indices before BiDi reverses the surrounding run.
+            var base = 0
+            while (base < labels.size) {
+                var end = base + 1
+                if (levels[base].toInt() % 2 != 0) {
+                    while (end < labels.size && levels[end] == levels[base] &&
+                        labels[end].isNotEmpty() && Character.getType(labels[end].codePointAt(0)) ==
+                        Character.NON_SPACING_MARK.toInt()) end++
+                    if (end > base + 1) order.reverse(base, end)
+                }
+                base = end
+            }
         }
         java.text.Bidi.reorderVisually(levels, 0, order, 0, order.size)
         return order.toList()
