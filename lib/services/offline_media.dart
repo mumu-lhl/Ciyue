@@ -58,6 +58,10 @@ String bookTranslationInput(String text, String language) {
       .replaceAll(RegExp(r"‌را(?=\s)"), " را")
       .replaceAll(RegExp(r"‌دارای(?=\s)"), " دارای")
       .replaceAllMapped(
+        RegExp(r"(?<!\S)می[ ‌]?(دهی|دهید|کنی|کنید)(?![آ-ی‌])"),
+        (m) => "می‌${m[1]}",
+      )
+      .replaceAllMapped(
         RegExp(r"(?<!\S)(بیشتر|تا) بیک(?= )"),
         (m) => "${m[1]} به یک",
       )
@@ -66,9 +70,18 @@ String bookTranslationInput(String text, String language) {
         (m) => "${m[1]}، بلکه",
       );
 
+  final reflexive = normalized.replaceAllMapped(
+    RegExp(
+      r"(?<!\S)خود را ([^.!؟؛،:\n]{1,90} )(می‌(?:دهی|کنی)د?)(?=[ ،.؛!؟]|$)",
+    ),
+    (m) {
+      final pronoun = m[2]!.endsWith("د") ? "خودتان" : "خودت";
+      return "$pronoun را ${m[1]}${m[2]}";
+    },
+  );
   // At the start of a sentence a marked object can be mistaken for the
   // subject. Only expand the omitted plural subject with matching verbs.
-  return normalized.replaceAllMapped(
+  return reflexive.replaceAllMapped(
     RegExp(
       r"(^|[.!؟]\s+)(یک [^.!؟؛،\n]{1,100} را) نداشته و ندارند(?=[ ،.؛]|$)",
       multiLine: true,

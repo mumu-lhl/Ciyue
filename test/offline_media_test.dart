@@ -6,6 +6,16 @@ import "package:ciyue/services/offline_media.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("match Persian reflexives to second-person verbs in the clause", () {
+    const text = "خود را آماده میکنی؟ خود را معرفی می کنید.";
+    expect(
+      bookTranslationInput(text, "fa"),
+      "خودت را آماده می‌کنی؟ خودتان را معرفی می‌کنید.",
+    );
+    const other = "خود را آماده کردم، تو چه می‌کنی؟";
+    expect(bookTranslationInput(other, "fa"), other);
+  });
+
   test("keep a fronted object distinct from an implied plural subject", () {
     const sentence = "یک خانه را نداشته و ندارند.";
     expect(
