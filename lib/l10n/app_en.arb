@@ -2110,6 +2110,15 @@
       }
     }
   },
+  "tinyName": "TinyTranslate",
+  "tinyTitle": "TinyTranslate · {section}",
+  "tinyAttribution": "dkaraush/tinytranslate · Apache 2.0",
+  "tinySize": "{amount} MiB",
+  "tinyOversized": "The download exceeded the expected file size.",
+  "bergamotTitle": "Bergamot · {section} ({count})",
+  "@tinyTitle": {"placeholders": {"section": {"type": "String"}}},
+  "@tinySize": {"placeholders": {"amount": {"type": "String"}}},
+  "@bergamotTitle": {"placeholders": {"section": {"type": "String"}, "count": {"type": "int"}}},
   "tinyPrefer": "Prefer TinyTranslate",
   "tinyHelp": "Install two languages, then turn this on for direct offline translation. Other pairs still use Bergamot. The first download includes the shared engine. Choose the built-in translator instead of the companion.",
   "storeTitle": "Resource Store",

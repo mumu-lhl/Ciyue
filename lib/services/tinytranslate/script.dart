@@ -25,7 +25,29 @@ async function translateBatch({source, target, sentences}) {
     if (!r.ok) throw Error('Missing model component');
     return new Uint8Array(await r.arrayBuffer());
   }
-  const {instance} = await WebAssembly.instantiate(await read('tinytranslate.wasm'), {});
+  const bytes = await read('tinytranslate.wasm');
+  let instance;
+  try {
+    ({instance} = await WebAssembly.instantiate(bytes, {}));
+  } catch (e) {
+    // WebView 91 requires a single zero byte after the call_indirect type.
+    // Replace the pinned module's padded table index with zero and four
+    // nops so function sizes and offsets stay unchanged.
+    if (!(e instanceof WebAssembly.CompileError) ||
+        !e.message.includes('expected table index 0') ||
+        bytes.length !== 573742) throw e;
+    let count = 0;
+    for (let i = 0; i + 10 < bytes.length; i++) {
+      if (bytes[i] !== 0x11 || bytes[i+1] < 128 || bytes[i+1] > 132 ||
+          bytes[i+2] !== 128 || bytes[i+3] !== 128 || bytes[i+4] !== 128 ||
+          bytes[i+5] !== 0 || bytes[i+6] !== 128 || bytes[i+7] !== 128 ||
+          bytes[i+8] !== 128 || bytes[i+9] !== 128 || bytes[i+10] !== 0) continue;
+      bytes.set([0, 1, 1, 1, 1], i+6);
+      count++;
+    }
+    if (count !== 66) throw e;
+    ({instance} = await WebAssembly.instantiate(bytes, {}));
+  }
   const x = instance.exports;
   function put(bytes) {
     const p = x.tinytranslate_alloc(bytes.length);

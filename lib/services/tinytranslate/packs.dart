@@ -26,8 +26,11 @@ Future<Directory> tinyRoot() async => Directory(
   "${(await getApplicationSupportDirectory()).path}/tinytranslate/$tinyRevision",
 );
 
-Future<bool> matchesTiny(File file, String name) async {
-  final (size, digest) = tinyFiles[name]!;
+Future<bool> matchesTiny(File file, String name) =>
+    _matches(file, name, tinyFiles[name]!);
+
+Future<bool> _matches(File file, String name, (int, String) entry) async {
+  final (size, digest) = entry;
   if (!await file.exists() || await file.length() != size) return false;
   if (name == tinyRuntime) {
     return (await sha256.bind(file.openRead()).first).toString() == digest;
@@ -41,8 +44,18 @@ Future<bool> matchesTiny(File file, String name) async {
   return (await sha1.bind(blob()).first).toString() == digest;
 }
 
+enum TinyFailure { oversized }
+
 class TinyStore {
-  TinyStore(this.root);
+  TinyStore(this.root, {this.client, this.manifest = tinyFiles});
+  final Dio? client;
+  final Map<String, (int, String)> manifest;
+
+  Future<Set<String>> reusableShared() async => {
+    for (final name in [tinyRuntime, tinyCore])
+      if (await _matches(file(name), name, manifest[name]!)) name,
+  };
+
   final Directory root;
   File file(String name) => File("${root.path}/$name");
   File get enabled => file("enabled");
@@ -75,25 +88,28 @@ class TinyStore {
     final names = tinyPack(code);
     await root.create(recursive: true);
     final staging = await root.createTemp();
-    final total = names.fold<int>(0, (n, key) => n + tinyFiles[key]!.$1);
+    final total = names.fold<int>(0, (n, key) => n + manifest[key]!.$1);
     final verified = <String, File>{};
     var done = 0;
     try {
       for (final name in names) {
-        final size = tinyFiles[name]!.$1;
-        if (!await matchesTiny(file(name), name)) {
+        final size = manifest[name]!.$1;
+        if (!await _matches(file(name), name, manifest[name]!)) {
           final temp = File("${staging.path}/$name");
           final folder = name == tinyRuntime ? "web" : "models";
-          await AppHttp.dio.download(
+          await (client ?? AppHttp.dio).download(
             "https://raw.githubusercontent.com/dkaraush/tinytranslate/$tinyRevision/$folder/$name",
             temp.path,
             cancelToken: token,
             onReceiveProgress: (n, _) {
-              if (n > size) token.cancel("Unexpected size");
+              if (n > size && !token.isCancelled) {
+                token.cancel(TinyFailure.oversized);
+              }
               if (!token.isCancelled) progress((done + n) / total);
             },
           );
-          if (!await matchesTiny(temp, name)) {
+          if (token.isCancelled) throw token.cancelError!;
+          if (!await _matches(temp, name, manifest[name]!)) {
             throw const FormatException("Invalid model");
           }
           if (token.isCancelled) throw token.cancelError!;
@@ -139,7 +155,7 @@ class TinyStore {
       "$to.ttpack.gz",
       "${to}_out.ttpack.gz",
     ]) {
-      if (!await matchesTiny(file(name), name)) {
+      if (!await _matches(file(name), name, manifest[name]!)) {
         throw StateError("Invalid TinyTranslate pack: $name");
       }
       result[name] = file(name);

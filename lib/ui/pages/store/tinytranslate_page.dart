@@ -25,6 +25,7 @@ class TinyTranslatePage extends StatefulWidget {
 class _TinyTranslatePageState extends State<TinyTranslatePage> {
   TinyStore? store;
   Set<String> installed = {};
+  Set<String> reusable = {};
   bool active = false;
   CancelToken? transfer;
   double progress = 0;
@@ -47,11 +48,13 @@ class _TinyTranslatePageState extends State<TinyTranslatePage> {
     try {
       final s = TinyStore(await tinyRoot());
       final codes = await s.installed();
+      final shared = await s.reusableShared();
       final enabled = await s.enabled.exists();
       if (mounted) {
         setState(() {
           store = s;
           installed = codes;
+          reusable = shared;
           active = enabled;
         });
       }
@@ -73,9 +76,13 @@ class _TinyTranslatePageState extends State<TinyTranslatePage> {
     } catch (e) {
       if (mounted) {
         final l = AppLocalizations.of(context)!;
-        error = token.isCancelled
-            ? l.storeDownloadCancelled
-            : l.storeInstallFailed(e.toString());
+        if (token.cancelError?.error == TinyFailure.oversized) {
+          error = l.storeInstallFailed(l.tinyOversized);
+        } else if (token.isCancelled) {
+          error = l.storeDownloadCancelled;
+        } else {
+          error = l.storeInstallFailed(e.toString());
+        }
       }
     } finally {
       if (mounted) await refresh();
@@ -106,7 +113,7 @@ class _TinyTranslatePageState extends State<TinyTranslatePage> {
 
   String downloadSize(String code) {
     final files = tinyPack(code);
-    if (installed.isNotEmpty) files.removeAll({tinyRuntime, tinyCore});
+    files.removeAll(reusable);
     final bytes = files.fold<int>(0, (n, key) => n + tinyFiles[key]!.$1);
     return (bytes / 1048576).toStringAsFixed(1);
   }
@@ -130,7 +137,7 @@ class _TinyTranslatePageState extends State<TinyTranslatePage> {
                 : 1,
           );
     return Scaffold(
-      appBar: AppBar(title: Text("TinyTranslate · ${l.storeTitle}")),
+      appBar: AppBar(title: Text(l.tinyTitle(l.storeTitle))),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
@@ -150,7 +157,7 @@ class _TinyTranslatePageState extends State<TinyTranslatePage> {
                 ),
               );
             },
-            child: const Text("dkaraush/tinytranslate · Apache 2.0"),
+            child: Text(l.tinyAttribution),
           ),
           if (error != null) Text(error!),
           if (transfer != null) ...[
@@ -173,7 +180,7 @@ class _TinyTranslatePageState extends State<TinyTranslatePage> {
               subtitle: Text(
                 installed.contains(code)
                     ? l.storeInstalled
-                    : "${downloadSize(code)} MiB",
+                    : l.tinySize(downloadSize(code)),
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,

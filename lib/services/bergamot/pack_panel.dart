@@ -107,12 +107,12 @@ class _PackPanelState extends State<PackPanel> {
           if (error != null) Text("${l.packFailed} $error"),
           if (Platform.isAndroid)
             ListTile(
-              title: const Text("TinyTranslate"),
+              title: Text(l.tinyName),
               trailing: Text(l.storeTitle),
               onTap: () => openTinyStore(context),
             ),
           ExpansionTile(
-            title: Text("Bergamot · ${l.localModels} (${installed.length})"),
+            title: Text(l.bergamotTitle(l.localModels, installed.length)),
             children: [
               Text(l.packImportHelp),
               for (final pair in modelCatalogue.keys)

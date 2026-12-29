@@ -529,7 +529,7 @@ class _StorePageState extends ConsumerState<StorePage> {
         actions: [
           if (Platform.isAndroid)
             IconButton(
-              tooltip: "TinyTranslate · ${l10n.offlineTranslate}",
+              tooltip: l10n.tinyTitle(l10n.offlineTranslate),
               icon: const Icon(Icons.translate),
               onPressed: () => openTinyStore(context),
             ),
