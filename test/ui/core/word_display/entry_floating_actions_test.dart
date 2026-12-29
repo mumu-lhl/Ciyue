@@ -1,6 +1,9 @@
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/app_initialization.dart";
+import "package:ciyue/core/providers.dart";
+import "package:ciyue/models/audio.dart";
 import "package:ciyue/repositories/settings.dart";
+import "package:ciyue/viewModels/audio.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
@@ -11,6 +14,22 @@ import "package:material_ui/material_ui.dart";
 import "package:shared_preferences/shared_preferences.dart";
 import "package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart";
 import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
+
+class _FakeAudioModel extends AudioModel {
+  String? playedWord;
+
+  @override
+  bool isWordPlaying(String word) => false;
+
+  @override
+  Future<PronunciationResult> playWord(
+    String word, {
+    List<dynamic>? mddList,
+  }) async {
+    playedWord = word;
+    return PronunciationResult.tts;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -326,5 +345,38 @@ void main() {
     expect(find.byIcon(Icons.refresh), findsOneWidget);
     expect(find.byIcon(Icons.edit), findsOneWidget);
     expect(find.byIcon(Icons.volume_up), findsOneWidget);
+  });
+
+  testWidgets("bar-less pronunciation floating action plays the word", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    settings.entrySecondaryActionsPlacement =
+        EntrySecondaryActionsPlacement.floating;
+    final audio = _FakeAudioModel();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [audioModelProvider.overrideWith((ref) => audio)],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: EntryFloatingActionsLayer(
+              enabled: true,
+              word: "apple",
+              hasBottomBar: false,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.volume_up));
+    await tester.pump();
+
+    expect(audio.playedWord, "apple");
   });
 }

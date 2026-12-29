@@ -206,7 +206,8 @@ class _EntryFloatingActionsOverlayState
   String? _dragKey;
   Offset? _dragStartGlobal;
   Offset? _dragStartPosition;
-  Offset? _dragBounds;
+  Offset _currentBounds = Offset.zero;
+  bool _isRtl = false;
 
   @override
   void initState() {
@@ -255,19 +256,12 @@ class _EntryFloatingActionsOverlayState
     return Offset(left, top);
   }
 
-  void _startDrag(
-    String key,
-    LongPressStartDetails details,
-    Offset current,
-    double maxLeft,
-    double maxTop,
-  ) {
+  void _startDrag(String key, LongPressStartDetails details, Offset current) {
     unawaited(HapticFeedback.mediumImpact());
     setState(() {
       _dragKey = key;
       _dragStartGlobal = details.globalPosition;
       _dragStartPosition = current;
-      _dragBounds = Offset(maxLeft, maxTop);
       _dragPositions[key] = current;
     });
   }
@@ -276,14 +270,9 @@ class _EntryFloatingActionsOverlayState
     final key = _dragKey;
     final startGlobal = _dragStartGlobal;
     final startPosition = _dragStartPosition;
-    final bounds = _dragBounds;
-    if (key == null ||
-        startGlobal == null ||
-        startPosition == null ||
-        bounds == null) {
-      return;
-    }
+    if (key == null || startGlobal == null || startPosition == null) return;
     final delta = details.globalPosition - startGlobal;
+    final bounds = _currentBounds;
     final next = Offset(
       (startPosition.dx + delta.dx).clamp(0.0, bounds.dx),
       (startPosition.dy + delta.dy).clamp(0.0, bounds.dy),
@@ -291,30 +280,62 @@ class _EntryFloatingActionsOverlayState
     setState(() => _dragPositions[key] = next);
   }
 
+  /// Whether [position] would cover a non-draggable action, which keeps its
+  /// stacked slot and must stay tappable.
+  bool _overlapsFixedAction(String key, Offset position) {
+    final rect = Rect.fromLTWH(
+      position.dx,
+      position.dy,
+      _actionExtent,
+      _actionExtent,
+    );
+    for (var i = 0; i < widget.actions.length; i++) {
+      final action = widget.actions[i];
+      if (action.draggable || action.positionKey == key) continue;
+      final fixed = _defaultPosition(
+        i,
+        _currentBounds.dx,
+        _currentBounds.dy,
+        _isRtl,
+      );
+      if (rect.overlaps(
+        Rect.fromLTWH(fixed.dx, fixed.dy, _actionExtent, _actionExtent),
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   void _endDrag() {
     final key = _dragKey;
-    final bounds = _dragBounds;
     if (key == null) return;
     final position = _dragPositions[key];
-    if (position != null && bounds != null) {
-      final fraction = Offset(
-        bounds.dx <= 0 ? 0 : (position.dx / bounds.dx).clamp(0.0, 1.0),
-        bounds.dy <= 0 ? 0 : (position.dy / bounds.dy).clamp(0.0, 1.0),
+    final bounds = _currentBounds;
+    if (position != null) {
+      final clamped = Offset(
+        position.dx.clamp(0.0, bounds.dx),
+        position.dy.clamp(0.0, bounds.dy),
       );
-      _positions[key] = fraction;
-      unawaited(
-        prefs.setString(
-          key,
-          "${fraction.dx.toStringAsFixed(4)},"
-          "${fraction.dy.toStringAsFixed(4)}",
-        ),
-      );
+      if (!_overlapsFixedAction(key, clamped)) {
+        final fraction = Offset(
+          bounds.dx <= 0 ? 0 : (clamped.dx / bounds.dx).clamp(0.0, 1.0),
+          bounds.dy <= 0 ? 0 : (clamped.dy / bounds.dy).clamp(0.0, 1.0),
+        );
+        _positions[key] = fraction;
+        unawaited(
+          prefs.setString(
+            key,
+            "${fraction.dx.toStringAsFixed(4)},"
+            "${fraction.dy.toStringAsFixed(4)}",
+          ),
+        );
+      }
     }
     setState(() {
       _dragKey = null;
       _dragStartGlobal = null;
       _dragStartPosition = null;
-      _dragBounds = null;
       _dragPositions.remove(key);
     });
   }
@@ -326,7 +347,6 @@ class _EntryFloatingActionsOverlayState
       _dragKey = null;
       _dragStartGlobal = null;
       _dragStartPosition = null;
-      _dragBounds = null;
       _dragPositions.remove(key);
     });
   }
@@ -346,6 +366,8 @@ class _EntryFloatingActionsOverlayState
           0.0,
           size.height - widget.bottomInset - _actionExtent,
         );
+        _currentBounds = Offset(maxLeft, maxTop);
+        _isRtl = isRtl;
         return SizedBox(
           width: size.width,
           height: size.height,
@@ -409,7 +431,7 @@ class _EntryFloatingActionsOverlayState
         key: ValueKey("entryFloatingAction_${action.positionKey}"),
         behavior: HitTestBehavior.opaque,
         onLongPressStart: (details) =>
-            _startDrag(action.positionKey, details, position, maxLeft, maxTop),
+            _startDrag(action.positionKey, details, position),
         onLongPressMoveUpdate: _moveDrag,
         onLongPressEnd: (_) => _endDrag(),
         onLongPressCancel: _cancelDrag,
