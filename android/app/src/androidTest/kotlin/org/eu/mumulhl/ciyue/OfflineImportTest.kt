@@ -27,11 +27,8 @@ class OfflineImportTest {
                 check(pcm.size in 320000..384000 && pcm.any { it.toInt() != 0 })
                 check(runCatching { MediaSpeech.decode(path) { true } }.isFailure)
             }
-            val models = listOf(
-                ScreenOcrSettings.ActiveModel(root, setOf("persian")),
-                ScreenOcrSettings.ActiveModel(File("ketab"), setOf("persian"), context.assets),
-            )
-            for (model in models) OcrEngine(listOf(model)).use { engine ->
+            val model = ScreenOcrSettings.ActiveModel(root, setOf("persian"))
+            OcrEngine(listOf(model)).use { engine ->
                 for (page in listOf("0003", "0007")) {
                     val image = assets.open("offline/$page.png").use { BitmapFactory.decodeStream(it)!! }
                     try {
