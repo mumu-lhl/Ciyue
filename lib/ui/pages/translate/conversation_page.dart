@@ -516,11 +516,11 @@ class _ConversationPageState extends State<ConversationPage>
   }
 
   void cancel() {
+    generation++;
+    download?.close(force: true);
     final active = _neural;
     _neural = null;
     if (active != null) unawaited(_disposeNeural(active));
-    generation++;
-    download?.close(force: true);
     looping = false;
     checking = false;
     partial = "";

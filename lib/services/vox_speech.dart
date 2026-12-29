@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
 
+import "package:ciyue/services/vox_word_cache.dart";
 import "package:crypto/crypto.dart";
 import "package:path_provider/path_provider.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -89,17 +90,12 @@ class VoxSpeech {
     );
   }
 
-  static Future<void> _pending = Future<void>.value();
-
-  static Future<void> _serialize(Future<void> Function() action) {
-    final next = _pending.then((_) => action());
-    // Keep the queue usable even if this caller receives a filesystem error.
-    _pending = next.catchError((Object _) {});
-    return next;
-  }
-
-  static Future<Directory> _folder() async =>
-      Directory("${(await getTemporaryDirectory()).path}/ciyue-vox-v1");
+  static final _cache = VoxWordCache(
+    () async =>
+        Directory("${(await getTemporaryDirectory()).path}/ciyue-vox-v1"),
+    limit: limit,
+    valid: wav,
+  );
 
   static void invalidate() {
     _epoch++;
@@ -110,42 +106,7 @@ class VoxSpeech {
 
   static Future<void> clear() async {
     invalidate();
-    await _serialize(() async {
-      final dir = await _folder();
-      if (await dir.exists()) await dir.delete(recursive: true);
-    });
-  }
-
-  static Future<void> _save(
-    File file,
-    Uint8List data,
-    int mb,
-    bool Function() active,
-  ) async {
-    if (!active()) return;
-    final dir = file.parent;
-    await dir.create(recursive: true);
-    final files = <({File file, FileStat stat})>[];
-    await for (final f in dir.list(followLinks: false)) {
-      if (f is File && f.path != file.path) {
-        files.add((file: f, stat: await f.stat()));
-      }
-    }
-    files.sort((a, b) => a.stat.modified.compareTo(b.stat.modified));
-    var total = files.fold(data.length, (sum, f) => sum + f.stat.size);
-    for (final item in files) {
-      if (total <= mb * 1024 * 1024 || !active()) break;
-      await item.file.delete();
-      total -= item.stat.size;
-    }
-    if (!active()) return;
-    final temp = File("${file.path}.part");
-    try {
-      await temp.writeAsBytes(data);
-      if (active()) await temp.rename(file.path);
-    } finally {
-      if (await temp.exists()) await temp.delete();
-    }
+    await _cache.clear();
   }
 
   static Future<Uint8List?> synthesize(
@@ -162,21 +123,22 @@ class VoxSpeech {
     try {
       final prefs = await SharedPreferences.getInstance();
       final options = prefs.getStringList(key);
-      if (options == null || options[conversation ? 2 : 1] != "true") {
+      if (options == null ||
+          options.length != 5 ||
+          options[conversation ? 2 : 1] != "true") {
         return null;
       }
       final uri = endpoint(options.first);
       if (uri == null || !active()) return null;
-      final payload = jsonEncode({"text": text, "voice": options[3]});
-      final mb = int.parse(options[4]);
-      File? file;
+      final voice = options[3];
+      if (!["neutral", "female", "male"].contains(voice)) return null;
+      final payload = jsonEncode({"text": text, "voice": voice});
+      final mb = int.tryParse(options[4]) ?? 0;
+      String? cacheKey;
       if (!conversation && [16, 64, 128].contains(mb)) {
-        final hash = sha256.convert(utf8.encode("$uri\n$payload"));
-        file = File("${(await _folder()).path}/$hash.wav");
-        if (await file.exists() && await file.length() <= limit) {
-          final data = await file.readAsBytes();
-          if (wav(data) && active()) return data;
-        }
+        cacheKey = sha256.convert(utf8.encode("$uri\n$payload")).toString();
+        final cached = await _cache.read(cacheKey, active);
+        if (cached != null && active()) return cached;
       }
       if (!active()) return null;
       final http = HttpClient();
@@ -208,13 +170,8 @@ class VoxSpeech {
 
       final data = await fetch().timeout(const Duration(seconds: 15));
       if (!active() || !wav(data)) return null;
-      final destination = file;
-      if (destination != null) {
-        try {
-          await _serialize(() => _save(destination, data, mb, active));
-        } on FileSystemException {
-          /* Playback can continue. */
-        }
+      if (cacheKey != null) {
+        await _cache.save(cacheKey, data, mb * 1024 * 1024, active);
       }
       return active() ? data : null;
     } catch (_) {

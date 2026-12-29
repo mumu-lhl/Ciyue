@@ -31,8 +31,11 @@ class _VoxSettingsState extends State<VoxSettings> {
       address.text = values.first;
       words = values[1] == "true";
       turns = values[2] == "true";
-      voice = values[3];
-      cache = int.tryParse(values[4]) ?? 0;
+      if (["neutral", "female", "male"].contains(values[3])) {
+        voice = values[3];
+      }
+      final size = int.tryParse(values[4]);
+      if ([0, 16, 64, 128].contains(size)) cache = size!;
     }
     setState(() => ready = true);
   }
@@ -51,8 +54,10 @@ class _VoxSettingsState extends State<VoxSettings> {
       final prefs = await SharedPreferences.getInstance();
       final old = prefs.getStringList(VoxSpeech.key);
       if (clearOnly ||
-          old?.last != "$cache" ||
-          old?.first != address.text.trim()) {
+          old == null ||
+          old.length != 5 ||
+          old.last != "$cache" ||
+          old.first != address.text.trim()) {
         await VoxSpeech.clear();
       }
       if (!clearOnly) {

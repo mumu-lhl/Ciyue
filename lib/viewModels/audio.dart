@@ -481,18 +481,20 @@ class AudioModel extends ChangeNotifier {
         }
       });
 
-      _safetyTimer?.cancel();
-      _safetyTimer = Timer(
-        playbackLimit,
-        () => unawaited(_finishAudioPlayback(player)),
-      );
-
       await player.setSourceBytes(audio, mimeType: mimeType);
       if (!identical(player, _activePlayer) ||
           generation != _speechGeneration) {
         return false;
       }
       await player.resume();
+      if (generation != _speechGeneration) return false;
+      if (identical(player, _activePlayer)) {
+        _safetyTimer?.cancel();
+        _safetyTimer = Timer(
+          playbackLimit,
+          () => unawaited(_finishAudioPlayback(player)),
+        );
+      }
       return true;
     } catch (e) {
       talker.error("Failed to play audio bytes", e);
@@ -530,12 +532,13 @@ class AudioModel extends ChangeNotifier {
 
     _safetyTimer?.cancel();
     _safetyTimer = null;
-    await _playerCompleteSub?.cancel();
+    final completeSub = _playerCompleteSub;
+    final stateSub = _playerStateSub;
     _playerCompleteSub = null;
-    await _playerStateSub?.cancel();
     _playerStateSub = null;
-
     _clearPlayingState();
+    await completeSub?.cancel();
+    await stateSub?.cancel();
     await _releasePlayer(player);
   }
 

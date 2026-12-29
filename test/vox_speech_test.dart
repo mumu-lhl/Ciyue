@@ -5,7 +5,14 @@ import "dart:typed_data";
 
 import "package:ciyue/services/vox_speech.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
 import "package:shared_preferences/shared_preferences.dart";
+
+class _UnavailableTemporaryDirectory extends PathProviderPlatform {
+  @override
+  Future<String?> getTemporaryPath() async =>
+      throw FileSystemException("Temporary storage unavailable");
+}
 
 Uint8List pcm(int samples) {
   final bytes = Uint8List(44 + samples * 2)
@@ -110,4 +117,42 @@ void main() {
     expect(await pending, isNull);
     expect(calls, 2);
   });
+  test(
+    "unavailable word cache never prevents healthy server playback",
+    () async {
+      final previous = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _UnavailableTemporaryDirectory();
+      addTearDown(() => PathProviderPlatform.instance = previous);
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final bytes = pcm(2);
+      var calls = 0;
+      server.listen((req) async {
+        calls++;
+        await req.drain<void>();
+        req.response.headers.contentType = ContentType("audio", "wav");
+        req.response.add(bytes);
+        await req.response.close();
+      });
+      SharedPreferences.setMockInitialValues({
+        VoxSpeech.key: [
+          "http://127.0.0.1:${server.port}",
+          "true",
+          "true",
+          "neutral",
+          "16",
+        ],
+      });
+      expect(
+        await VoxSpeech.synthesize(
+          "hello",
+          "en",
+          conversation: false,
+          current: () => true,
+        ),
+        bytes,
+      );
+      expect(calls, 1);
+    },
+  );
 }
