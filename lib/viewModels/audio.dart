@@ -214,23 +214,35 @@ class AudioModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  int? _nativeTtsGeneration;
+
+  void _finishNativeTts() {
+    if (_nativeTtsGeneration != _speechGeneration || _activePlayer != null) {
+      return;
+    }
+    _nativeTtsGeneration = null;
+    _safetyTimer?.cancel();
+    _safetyTimer = null;
+    _clearPlayingState();
+  }
+
   void _setupTtsHandlers() {
     if (Platform.isLinux) return;
     try {
       flutterTts.setStartHandler(() {
-        if (!_isPlaying) {
+        if (_nativeTtsGeneration == _speechGeneration && !_isPlaying) {
           _isPlaying = true;
           notifyListeners();
         }
       });
       flutterTts.setCompletionHandler(() {
-        _onPlaybackComplete();
+        _finishNativeTts();
       });
       flutterTts.setCancelHandler(() {
-        _onPlaybackComplete();
+        _finishNativeTts();
       });
       flutterTts.setErrorHandler((dynamic msg) {
-        _onPlaybackComplete();
+        _finishNativeTts();
       });
     } catch (e) {
       talker.error("Failed to setup TTS handlers", e);
@@ -369,25 +381,28 @@ class AudioModel extends ChangeNotifier {
       }
     }
 
+    _nativeTtsGeneration = generation;
     _isPlaying = true;
     _playingWord = word;
     notifyListeners();
 
     _safetyTimer?.cancel();
     final seconds = (word.length ~/ 2).clamp(3, 10);
-    _safetyTimer = Timer(Duration(seconds: seconds), _onPlaybackComplete);
+    _safetyTimer = Timer(Duration(seconds: seconds), _finishNativeTts);
 
     try {
       _setupTtsHandlers();
       final result = await flutterTts.speak(playbackText(word));
+      if (generation != _speechGeneration) return PronunciationResult.cancelled;
       if (Platform.isAndroid && result == 0) {
-        _onPlaybackComplete();
+        _finishNativeTts();
         return PronunciationResult.unavailable;
       }
       return PronunciationResult.tts;
     } catch (e) {
+      if (generation != _speechGeneration) return PronunciationResult.cancelled;
       talker.error("Failed to speak via TTS", e);
-      _onPlaybackComplete();
+      _finishNativeTts();
       return PronunciationResult.unavailable;
     }
   }
@@ -556,6 +571,7 @@ class AudioModel extends ChangeNotifier {
   }
 
   Future<void> _stopPlayback(int generation) async {
+    _nativeTtsGeneration = null;
     _safetyTimer?.cancel();
     _safetyTimer = null;
 
