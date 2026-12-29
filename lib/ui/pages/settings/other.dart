@@ -471,9 +471,9 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
       return;
     }
     setState(() {
+      _modelsRevision++;
       _modelsLoadFailed = activeModels == null;
       if (activeModels != null) {
-        _modelsRevision++;
         _activeModels = activeModels;
         _modelsLoaded = true;
       }
