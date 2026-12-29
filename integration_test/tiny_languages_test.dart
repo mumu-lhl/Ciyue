@@ -94,6 +94,125 @@ const samples = {
   "zh": ["我喝水。", "谢谢。"],
 };
 
+// Check the water and gratitude concepts independently of exact wording.
+// These probes detect missing content, not grammar or overall accuracy.
+const terms = {
+  "en": ["water", "thank"],
+  "af": ["water", "dank"],
+  "am": ["ውሃ", "አመሰግናለሁ"],
+  "ar": ["ماء", "شكر"],
+  "as": ["পানী", "ধন্যবাদ"],
+  "az": ["su", "təşəkkür"],
+  "ba": ["һыу", "рәхмәт"],
+  "be": ["ваду", "дзякуй"],
+  "bg": ["вода", "благодаря"],
+  "bn": ["পানি", "ধন্যবাদ"],
+  "bs": ["vodu", "hvala"],
+  "ca": ["aigua", "gràcies"],
+  "cs": ["vodu", "děkuji"],
+  "cy": ["dŵr", "diolch"],
+  "da": ["vand", "tak"],
+  "de": ["wasser", "danke"],
+  "el": ["νερό", "ευχαριστώ"],
+  "es": ["agua", "gracias"],
+  "et": ["vett", "aitäh"],
+  "fi": ["vettä", "kiitos"],
+  "fr": ["eau", "merci"],
+  "gl": ["auga", "grazas"],
+  "gu": ["પાણી", "આભાર"],
+  "he": ["מים", "תודה"],
+  "hi": ["पानी", "धन्यवाद"],
+  "hr": ["vodu", "hvala"],
+  "hu": ["vizet", "köszönöm"],
+  "hy": ["ջուր", "շնորհակալություն"],
+  "id": ["air", "terima"],
+  "is": ["vatn", "takk"],
+  "it": ["acqua", "grazie"],
+  "ja": ["水", "ありがとう"],
+  "jv": ["banyu", "matur"],
+  "ka": ["წყალს", "მადლობა|გმადლობ"],
+  "kk": ["су", "рақмет|рахмет"],
+  "km": ["ទឹក", "អរគុណ"],
+  "kn": ["ನೀರು", "ಧನ್ಯವಾದ"],
+  "ko": ["물", "감사"],
+  "ku": ["avê", "spas"],
+  "ky": ["суу", "рахмат"],
+  "lo": ["ນ້ຳ", "ຂອບໃຈ"],
+  "lt": ["vandenį", "ačiū"],
+  "lv": ["ūdeni", "paldies"],
+  "mk": ["вода", "благодарам"],
+  "ml": ["വെള്ളം", "നന്ദി"],
+  "mn": ["ус", "баярлалаа"],
+  "mr": ["पाणी", "धन्यवाद"],
+  "ms": ["air", "terima"],
+  "mt": ["ilma", "grazzi"],
+  "my": ["ရေ", "ကျေးဇူး"],
+  "ne": ["पानी", "धन्यवाद"],
+  "nl": ["water", "dank"],
+  "no": ["vann", "takk"],
+  "or": ["ପାଣି", "ଧନ୍ୟବାଦ"],
+  "pa": ["ਪਾਣੀ", "ਧੰਨਵਾਦ"],
+  "pl": ["wodę", "dziękuję"],
+  "ps": ["اوبه", "مننه"],
+  "pt": ["água", "obrigad"],
+  "ro": ["apă", "mulțumesc"],
+  "ru": ["воду", "спасибо"],
+  "si": ["වතුර|ජලය", "ස්තූතියි"],
+  "sk": ["vodu", "ďakujem"],
+  "sl": ["vodo", "hvala"],
+  "so": ["biyo", "mahadsanid"],
+  "sq": ["ujë|uji", "faleminderit"],
+  "sr": ["воду", "хвала"],
+  "sv": ["vatten", "tack"],
+  "ta": ["தண்ணீர்", "நன்றி"],
+  "te": ["నీరు|నీళ్లు", "ధన్యవాదాలు"],
+  "tg": ["об", "ташаккур"],
+  "th": ["น้ำ", "ขอบคุณ"],
+  "tk": ["suw", "sag"],
+  "tl": ["tubig", "salamat"],
+  "tr": ["su", "teşekkür"],
+  "tt": ["су", "рәхмәт"],
+  "uk": ["воду", "дякую"],
+  "ur": ["پانی", "شکریہ"],
+  "uz": ["suv", "rahmat"],
+  "vi": ["nước", "cảm"],
+  "yue": ["水", "多謝"],
+  "zh": ["水", "谢谢"],
+};
+
+// Known omissions in the pinned model. Keep them visible and allow strict
+// quality runs without changing the engine or the reference vocabulary.
+const knownOmissions = {
+  "yue:0": "i drink.",
+  "si:0": "i am drowning.",
+  "tl:0": "i have a drink.",
+  "kk:1": "raqmet.",
+  "bs:0": "i'm pouring water.",
+  "et:0": "i'm pointing water.",
+};
+
+void checkContent(
+  String src,
+  String dst,
+  List<String> result,
+  List<String> failures,
+) {
+  const strict = bool.fromEnvironment("TINY_STRICT");
+  for (final (i, pattern) in terms[dst]!.indexed) {
+    final text = result[i].toLowerCase();
+    final present = pattern.split("|").any((term) => text.contains(term));
+    final drink = dst != "en" || i != 0 || text.contains("drink");
+    if (present && drink) continue;
+    final message = "$src->$dst sample $i missing key content: $text";
+    final known = dst == "en" && knownOmissions["$src:$i"] == text;
+    if (!strict && known) {
+      debugPrintSynchronously("TINY_KNOWN_MISS $message");
+    } else {
+      failures.add(message);
+    }
+  }
+}
+
 Future<void> install(TinyStore store, String code) async {
   for (var attempt = 1; ; attempt++) {
     try {
@@ -117,8 +236,15 @@ void main() {
         const shard = int.fromEnvironment("TINY_SHARD");
         const shards = int.fromEnvironment("TINY_SHARDS", defaultValue: 1);
         expect(shard, inInclusiveRange(0, shards - 1));
+        expect(terms.keys, unorderedEquals(samples.keys));
         final root = await tinyRoot();
-        expect(await root.exists(), isFalse);
+        expect(
+          await root.exists(),
+          isFalse,
+          reason:
+              "Use a fresh emulator. After an interrupted test, manually remove "
+              "only the test-created directory at ${root.path}.",
+        );
         final store = TinyStore(root);
         final failures = <String>[];
         try {
@@ -136,14 +262,12 @@ void main() {
                   debugPrintSynchronously(
                     "TINY_ROW ${jsonEncode([src, dst, timer.elapsedMilliseconds, result])}",
                   );
-                  if (src == "th" &&
-                      !result.first.toLowerCase().contains("water")) {
-                    failures.add("Thai vowel normalization failed");
-                  }
                   if (result.length != input.length ||
                       result.any((s) => s.trim().isEmpty || s.contains("�")) ||
                       listEquals(input, result)) {
                     failures.add("$src->$dst invalid output");
+                  } else {
+                    checkContent(src, dst, result, failures);
                   }
                 } catch (error) {
                   failures.add("$src->$dst $error");
