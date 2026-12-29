@@ -1726,8 +1726,7 @@ class _ConversationPageState extends State<ConversationPage>
               onConnected: (v) => setState(() => connected = v),
             ),
             if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
-            if ((support?.sdk ?? 0) >= 31 && lecture == null)
-              lecturePanel(l),
+            if ((support?.sdk ?? 0) >= 31 && lecture == null) lecturePanel(l),
             side(ConversationPair.english),
             SwitchListTile(
               title: Text(
