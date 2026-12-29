@@ -6,6 +6,21 @@ import "package:ciyue/services/offline_media.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("handle both joined and spaced OCR variants in comparisons", () {
+    for (final conjunction in ["و", "و "]) {
+      final text =
+          "بلکه بیشتر به یک جمعیت دوستانه شباهت دارند تا به "
+          "یک گروه دارای هدف ${conjunction}مشی معین.";
+      expect(
+        bookTranslationInput(text, "fa"),
+        "اما آن‌ها بیشتر شبیه یک جمع دوستانه هستند تا "
+        "یک گروه دارای هدف و روش مشخص.",
+      );
+    }
+    const unrelated = "هدف و مشی معینی ندارد.";
+    expect(bookTranslationInput(unrelated, "fa"), unrelated);
+  });
+
   test("keep both sides of plural comparisons in their original order", () {
     const input = "بلکه بیشتر بیک گروه شباهت دارند تا بیک سازمان.";
     expect(
