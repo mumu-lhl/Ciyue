@@ -26,4 +26,17 @@ void main() {
   test("OCR runs on ONNX Runtime", () {
     expect(gradle, contains("com.microsoft.onnxruntime:onnxruntime-android"));
   });
+
+  test("OCR models are downloaded from the store, not bundled in the APK", () {
+    expect(gradle, isNot(contains("addGeneratedSourceDirectory")));
+    expect(gradle, isNot(contains("bundlePersianOcr")));
+    final assets = Directory("android/app/src/main/assets");
+    expect(
+      assets
+          .listSync(recursive: true)
+          .whereType<File>()
+          .any((file) => file.path.endsWith(".onnx")),
+      isFalse,
+    );
+  });
 }

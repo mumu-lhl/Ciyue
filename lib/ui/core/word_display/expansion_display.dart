@@ -10,6 +10,7 @@ import "package:ciyue/ui/core/word_display/ai_widgets.dart";
 import "package:ciyue/ui/core/word_display/audio_waveform.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
+import "package:ciyue/ui/core/word_display/entry_appbar_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_safe_area.dart";
 import "package:ciyue/ui/core/word_display/entry_pager.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
@@ -257,6 +258,21 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
     final searchBar = _buildSearchBar(settings);
     final isDesktopScreen = app_utils.isLargeScreen(context);
     final customActions = widget.customEntryActions;
+    final useOverflow =
+        !isDesktopScreen && !customActions && !widget.inLookupPopup;
+    final showGroupSelector =
+        !customActions &&
+        !widget.inLookupPopup &&
+        settings.showSidebarIcon &&
+        widget.showBackButton &&
+        dictManager.groups.isNotEmpty;
+    final leadingWithGroup = !isDesktopScreen && showGroupSelector;
+    final leadingBackButton = widget.showBackButton
+        ? IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => _goBack(context),
+          )
+        : null;
 
     final locale = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
@@ -280,13 +296,19 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
     );
     return Scaffold(
       appBar: AppBar(
-        leading: widget.showBackButton
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () => _goBack(context),
+        leading: leadingWithGroup && leadingBackButton != null
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const GroupSelectorButton(compact: true),
+                  leadingBackButton,
+                ],
               )
+            : leadingBackButton,
+        leadingWidth: leadingWithGroup && leadingBackButton != null
+            ? entryLeadingWithGroupWidth
             : null,
-        automaticallyImplyLeading: widget.showBackButton,
+        automaticallyImplyLeading: false,
         title: settings.searchBarInAppBar
             ? (searchBar ?? Text(widget.word, overflow: TextOverflow.ellipsis))
             : (widget.pagerInfo != null
@@ -309,9 +331,12 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
                   : Text(widget.word, overflow: TextOverflow.ellipsis)),
         actions: [
           ...widget.appBarActions,
-          if (!customActions &&
-              settings.showSidebarIcon &&
-              widget.showBackButton)
+          if (!useOverflow && !customActions && !widget.inLookupPopup)
+            EntryDirectionMenuButton(
+              direction: settings.entryDirection,
+              onSelected: settings.setEntryDirection,
+            ),
+          if (!useOverflow && showGroupSelector)
             GroupSelectorButton(compact: !isDesktopScreen),
           if (settings.searchBarInAppBar &&
               widget.pagerInfo != null &&
@@ -351,7 +376,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           ],
           // The chat button pushes "/chat?...": hidden in the popup, which
           // has no router to push onto.
-          if (!customActions && !widget.inLookupPopup)
+          if (!useOverflow && !customActions && !widget.inLookupPopup)
             IconButton(
               tooltip: locale.aiChat,
               icon: const Icon(Icons.chat_bubble_outline),
@@ -359,7 +384,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
                 "/chat?word=${Uri.encodeComponent(widget.word)}",
               ),
             ),
-          if (!customActions)
+          if (!useOverflow && !customActions)
             IconButton(
               tooltip: locale.copy,
               icon: const Icon(Icons.copy),
@@ -372,6 +397,16 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
             const PagingButton(screens: -1),
             const PagingButton(screens: 1),
           ],
+          if (useOverflow)
+            EntryOverflowButton(
+              word: widget.word,
+              direction: settings.entryDirection,
+              onDirectionSelected: settings.setEntryDirection,
+              onChat: () => context.push(
+                "/chat?word=${Uri.encodeComponent(widget.word)}",
+              ),
+              onCopy: () => app_utils.addToClipboard(context, widget.word),
+            ),
         ],
       ),
       bottomNavigationBar:
