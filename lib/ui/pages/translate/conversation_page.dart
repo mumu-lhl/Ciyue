@@ -582,6 +582,8 @@ class _ConversationPageState extends State<ConversationPage>
           if (!current()) return;
           final handled = await VoxSpeech.playConversation(
             completed: player.onPlayerComplete.first,
+            positions: player.onPositionChanged,
+            current: current,
             resume: player.resume,
             timeout: VoxSpeech.duration(bytes)! * (slow ? 1.34 : 1) +
                 const Duration(seconds: 15),

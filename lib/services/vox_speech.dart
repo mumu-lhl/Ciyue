@@ -110,23 +110,36 @@ class VoxSpeech {
     await _cache.clear();
   }
 
-  /// Once playback starts, a missing completion must not replay the whole turn.
+  /// Acknowledging resume does not guarantee that the audio clock advanced.
   static Future<bool> playConversation({
     required Future<void> completed,
+    required Stream<Duration> positions,
     required Future<void> Function() resume,
+    required bool Function() current,
     required Duration timeout,
   }) async {
+    final result = Completer<bool>();
     var started = false;
+    void finish(bool handled) {
+      if (!result.isCompleted) result.complete(handled || !current());
+    }
+
+    void failed(Object _) => finish(started);
+    var deadline = Timer(const Duration(seconds: 4), () => finish(false));
+    final subscription = positions.listen((position) {
+      if (result.isCompleted || started || position <= Duration.zero) return;
+      started = true;
+      deadline.cancel();
+      deadline = Timer(timeout, () => finish(true));
+    }, onError: failed);
     try {
-      await Future.wait<void>([
-        completed,
-        resume().then<void>((_) {
-          started = true;
-        }),
-      ], eagerError: true).timeout(timeout);
-      return true;
-    } catch (_) {
-      return started;
+      // Short clips may finish before the first position update.
+      unawaited(completed.then((_) => finish(true), onError: failed));
+      unawaited(Future<void>.sync(resume).catchError(failed));
+      return await result.future;
+    } finally {
+      deadline.cancel();
+      await subscription.cancel();
     }
   }
 

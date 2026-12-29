@@ -33,12 +33,57 @@ Uint8List pcm(int samples) {
 }
 
 void main() {
-  testWidgets("missing completion after resume suppresses fallback", (
+  testWidgets("resume without progress allows fallback", (tester) async {
+    final positions = StreamController<Duration>();
+    final handled = VoxSpeech.playConversation(
+      completed: Completer<void>().future,
+      positions: positions.stream,
+      current: () => true,
+      resume: () async {},
+      timeout: const Duration(minutes: 1),
+    );
+    positions.add(Duration.zero);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    expect(await handled, isFalse);
+    expect(positions.hasListener, isFalse);
+    await positions.close();
+  });
+
+  test("short clip completion suppresses fallback without progress", () async {
+    final handled = await VoxSpeech.playConversation(
+      completed: Future<void>.value(),
+      positions: const Stream<Duration>.empty(),
+      current: () => true,
+      resume: () async {},
+      timeout: const Duration(seconds: 15),
+    );
+    expect(handled, isTrue);
+  });
+
+  test("cancelled turn suppresses fallback on player disposal", () async {
+    final completion = Completer<void>();
+    var active = true;
+    final handled = VoxSpeech.playConversation(
+      completed: completion.future,
+      positions: const Stream<Duration>.empty(),
+      current: () => active,
+      resume: () async {},
+      timeout: const Duration(seconds: 15),
+    );
+    active = false;
+    completion.completeError(StateError("Disposed"));
+    expect(await handled, isTrue);
+  });
+
+  testWidgets("missing completion after progress suppresses fallback", (
     tester,
   ) async {
     final completion = Completer<void>();
     final handled = VoxSpeech.playConversation(
       completed: completion.future,
+      positions: Stream.value(const Duration(milliseconds: 50)),
+      current: () => true,
       resume: () async {},
       timeout: const Duration(seconds: 15),
     );
@@ -52,6 +97,8 @@ void main() {
     final completion = Completer<void>();
     final handled = await VoxSpeech.playConversation(
       completed: completion.future,
+      positions: const Stream<Duration>.empty(),
+      current: () => true,
       resume: () async => throw StateError("Cannot start"),
       timeout: const Duration(seconds: 15),
     );
