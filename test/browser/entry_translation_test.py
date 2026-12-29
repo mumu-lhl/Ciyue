@@ -60,6 +60,7 @@ class EntryTranslationTest(unittest.TestCase):
 
             # Empty values skip that snippet but still apply the rest.
             page.set_content('<b>first</b><i>second</i>')
+            self.assertEqual(page.evaluate(collect, False), ['first', 'second'])
             self.assertTrue(page.evaluate("window.__ciyueApplyTranslations", ['', 'دوم']))
             self.assertEqual(page.locator('bdi[data-ciyue-translation="1"]').count(), 1)
             self.assertIn('دوم', page.locator('i').inner_html())
