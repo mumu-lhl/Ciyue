@@ -333,6 +333,15 @@ void main() {
     tester,
   ) async {
     usePhoneSurface(tester);
+    dictManager.groups = const [
+      DictGroupData(
+        dictIds: "$dictId",
+        hunspellIds: "",
+        id: 1,
+        name: "English",
+        order: 0,
+      ),
+    ];
 
     final router = GoRouter(
       initialLocation: "/word/apple",
