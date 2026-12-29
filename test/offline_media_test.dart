@@ -1,0 +1,34 @@
+import "dart:io";
+import "dart:typed_data";
+
+import "package:ciyue/services/khatkhan.dart";
+import "package:ciyue/services/offline_media.dart";
+import "package:flutter_test/flutter_test.dart";
+
+void main() {
+  test("media windows split on pauses without losing samples", () {
+    final data = Uint8List(32000 * 25)..fillRange(0, 32000 * 25, 10);
+    data.fillRange(320000 - 640, 320000, 0);
+    final parts = speechWindows(data).toList();
+    expect(parts.first.end, 10000);
+    expect(parts.last.end, 25000);
+    expect(
+      parts.map((p) => p.data.length).reduce((a, b) => a + b),
+      data.length,
+    );
+    for (var i = 1; i < parts.length; i++) {
+      expect(parts[i].start, parts[i - 1].end);
+      expect(parts[i].data.length, lessThanOrEqualTo(384000));
+    }
+    expect(() => speechWindows(Uint8List(3)).toList(), throwsFormatException);
+    expect(speechWindows(Uint8List(0)), isEmpty);
+  });
+
+  test("unknown K8 packages fail before extraction", () {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File("${dir.path}/k8.zip")..writeAsBytesSync([1, 2, 3]);
+    expect(() => unpackKhatkhan(file), throwsFormatException);
+    expect(dir.listSync(), hasLength(1));
+  });
+}

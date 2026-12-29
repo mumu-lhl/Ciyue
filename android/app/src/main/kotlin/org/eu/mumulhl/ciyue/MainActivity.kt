@@ -131,6 +131,10 @@ class MainActivity : FlutterActivity() {
         requestCode: Int, resultCode: Int, data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ConversationAudio.PICK_IMPORT) {
+            conversation?.picked(resultCode, data)
+            return
+        }
         if (requestCode == ConversationLecture.REQUEST) {
             conversation?.lecture?.complete(resultCode, data)
             return

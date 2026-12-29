@@ -1,3 +1,5 @@
+import "package:ciyue/services/khatkhan.dart";
+
 import "dart:async";
 import "dart:io";
 
@@ -437,15 +439,84 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
         ScreenOcrScript.devanagari => locale.screenOcrScriptDevanagari,
       };
 
+  Future<void> _khatkhan(bool offline) async {
+    final l = AppLocalizations.of(context)!;
+    Directory? staging;
+    var loading = false;
+    try {
+      final file = offline
+          ? await openFile(
+              acceptedTypeGroups: const [
+                XTypeGroup(
+                  label: "K8",
+                  extensions: ["zip"],
+                  mimeTypes: ["application/zip", "application/octet-stream"],
+                ),
+              ],
+            )
+          : null;
+      if (!mounted || (offline && file == null)) return;
+      showLoadingDialog(context, text: l.storeOcrImporting);
+      loading = true;
+      staging = await (await getTemporaryDirectory()).createTemp("k8-");
+      await stageKhatkhan(staging, file == null ? null : File(file.path));
+      if (!mounted) return;
+      const details = _OcrImportDetails(
+        name: "Khatkhan K8",
+        scripts: ["persian"],
+      );
+      final installed = await StoreService.instance
+          .importLocalOcrModelDirectory(
+            staging,
+            name: details.name,
+            scripts: details.scripts,
+          );
+      await _finish(installed, details);
+    } catch (error) {
+      if (mounted) await _showError(error);
+    } finally {
+      if (mounted && loading) closeLoadingDialog(context);
+      if (staging != null && await staging.exists()) {
+        try {
+          await staging.delete(recursive: true);
+        } on FileSystemException {}
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return ListTile(
-      leading: const Icon(Icons.folder_open),
-      title: Text(l10n.storeOcrImportModels),
-      subtitle: Text(l10n.storeOcrImportModelsDescription),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => unawaited(_openSourceMenu()),
+    return Column(
+      children: [
+        if (Platform.isAndroid)
+          ListTile(
+            title: const Text("Khatkhan K8 · خط‌خوان"),
+            subtitle: Text(l10n.k8Help),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: l10n.k8Download,
+                  icon: const Icon(Icons.download),
+                  onPressed: () => _khatkhan(false),
+                ),
+                IconButton(
+                  tooltip: l10n.k8Import,
+                  icon: const Icon(Icons.folder_zip),
+                  onPressed: () => _khatkhan(true),
+                ),
+              ],
+            ),
+          ),
+        ListTile(
+          leading: const Icon(Icons.folder_open),
+          title: Text(l10n.storeOcrImportModels),
+          subtitle: Text(l10n.storeOcrImportModelsDescription),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => unawaited(_openSourceMenu()),
+        ),
+      ],
     );
   }
 }

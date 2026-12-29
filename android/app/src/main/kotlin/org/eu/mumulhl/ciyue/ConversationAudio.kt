@@ -19,6 +19,33 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     private val channel = MethodChannel(messenger, "ciyue/conversation")
     private val peer = ConversationPeer(activity, channel)
     internal val lecture = ConversationLecture(activity, messenger)
+    companion object { const val PICK_IMPORT = 4721 }
+    private var picker: MethodChannel.Result? = null
+    private var selected: android.net.Uri? = null
+
+    fun picked(code: Int, data: Intent?) {
+        val request = picker ?: return
+        picker = null
+        selected = data?.data?.takeIf { code == Activity.RESULT_OK && it.scheme == "content" }
+        request.success(selected != null)
+    }
+
+    private fun pick(model: Boolean, result: MethodChannel.Result) {
+        if (picker != null) return result.error("busy", null, null)
+        selected = null
+        picker = result
+        try {
+            activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                if (!model) putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*"))
+            }, PICK_IMPORT)
+        } catch (_: RuntimeException) {
+            picker = null
+            result.error("picker", null, null)
+        }
+    }
+
     private var searchWriter: android.os.ParcelFileDescriptor? = null
 
     private fun stopSearchDecode() {
@@ -27,6 +54,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
         runCatching { writer?.close() }
     }
 
+    @Volatile private var mediaGeneration = 0
     private var searchCapture = false
     private var capture: ConversationCapture? = null
     private var recognizer: SpeechRecognizer? = null
@@ -37,6 +65,23 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
         channel.setMethodCallHandler { call, result ->
             if (call.method.startsWith("peer")) {
                 peer.handle(call, result)
+            } else if (call.method == "pickImport") {
+                pick(call.argument<Boolean>("model") == true, result)
+            } else if (call.method == "tinyInstall" || call.method == "mediaPcm") {
+                val uri = selected ?: return@setMethodCallHandler result.error("missing", null, null)
+                selected = null
+                val generation = ++mediaGeneration
+                kotlin.concurrent.thread {
+                    val data = runCatching {
+                        if (call.method == "tinyInstall") TinyClient.install(activity, uri)
+                        else MediaSpeech.decode(activity, uri) { generation != mediaGeneration }
+                    }.getOrNull()
+                    activity.runOnUiThread {
+                        if (generation != mediaGeneration) result.success(null)
+                        else if (data == null) result.error("media", null, null)
+                        else result.success(data)
+                    }
+                }
             } else if (call.method == "tinyAvailable") {
                 result.success(TinyClient.available(activity))
             } else if (call.method == "tinyDecode") {
@@ -224,12 +269,16 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     }
 
     private fun cancel() {
+        mediaGeneration++
         capture?.cancelled = true
         capture = null
         pending?.let { finish(it, null) }
     }
 
     fun dispose() {
+        picker?.success(false)
+        picker = null
+        selected = null
         stopSearchDecode()
         lecture.dispose()
         peer.close()

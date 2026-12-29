@@ -9,7 +9,10 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 abi=arm64-v8a
 mkdir -p "$out"/{classes,assets,lib/$abi}
-cp "$TINYASR"/models/{en-fa.tzf,silero_vad.onnx,tinylid.bin}.gz "$out/assets/"
+cp "$TINYASR"/models/{silero_vad.onnx,tinylid.bin}.gz "$out/assets/"
+if [[ ${TINYASR_EXTERNAL_MODEL:-0} != 1 ]]; then
+    cp "$TINYASR/models/en-fa.tzf.gz" "$out/assets/"
+fi
 cp "$TINYASR/LICENSE" "$out/assets/TinyASR-LICENSE.txt"
 target=aarch64-linux-android
 # Apply the Android-only cancellation hooks in a disposable source tree.

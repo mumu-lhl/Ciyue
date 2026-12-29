@@ -1,3 +1,6 @@
+import "package:ciyue/services/offline_media.dart";
+import "package:ciyue/services/image_ocr.dart";
+import "package:ciyue/ui/pages/image_ocr/image_ocr_picker.dart";
 import "package:ciyue/services/tiny_asr.dart";
 
 import "dart:async";
@@ -264,6 +267,31 @@ class _ConversationPageState extends State<ConversationPage>
                   unawaited(prefs.setBool("conversationTiny", v));
                 }),
         ),
+      if (hasTiny)
+        ListTile(
+          leading: const Icon(Icons.folder_zip),
+          title: const Text("TinyASR · en-fa.tzf.gz"),
+          subtitle: Text(l.tinyImportPack),
+          onTap: busy
+              ? null
+              : () async {
+                  try {
+                    final picked = await channel.invokeMethod<bool>(
+                      "pickImport",
+                      {"model": true},
+                    );
+                    if (picked != true || !mounted || busy) return;
+                    final ok = await channel.invokeMethod<bool>("tinyInstall");
+                    if (mounted) {
+                      report(
+                        ok == true ? l.conversationSaved : l.conversationFailed,
+                      );
+                    }
+                  } catch (_) {
+                    if (mounted) report(l.conversationFailed);
+                  }
+                },
+        ),
       if (!tiny) ...[
         Text(l.conversationWhisperHelp),
         for (final size in SpeechModel.values)
@@ -309,7 +337,7 @@ class _ConversationPageState extends State<ConversationPage>
   bool onlineDrafts = false;
   String draftTranslation = "";
   bool floating = false, skipped = false, playback = false;
-  final subtitles = LectureSubtitles();
+  var subtitles = LectureSubtitles();
   int? subtitleSession;
 
   Future<void> saveCaptions(String format) async {
@@ -1578,6 +1606,98 @@ class _ConversationPageState extends State<ConversationPage>
     );
   }
 
+  Future<void> importOffline(String from, {required bool image}) async {
+    if (busy || !local) return;
+    final l = AppLocalizations.of(context)!;
+    final initial = generation;
+    LectureDecoder? worker;
+    int? id;
+    try {
+      final path = image ? await pickImageForOcr(context) : null;
+      if (image && path == null) return;
+      if (!image && await channel.invokeMethod<bool>("pickImport") != true) {
+        return;
+      }
+      if (!mounted || initial != generation || busy || !local) return;
+      id = ++generation;
+      setState(() => checking = true);
+      final target = ConversationPair.target(from);
+      final original = <String>[];
+      final translated = <String>[];
+      final cues = LectureSubtitles();
+      var failed = false;
+      Future<void> accept(String raw, int start, int end) async {
+        final text = raw.trim();
+        if (text.isEmpty || !mounted || generation != id) return;
+        original.add(text);
+        String output = "";
+        try {
+          output = (await translateLocal(text, from, target)).trim();
+        } catch (_) {
+          // Preserve the transcript even when the language pair is missing.
+        }
+        if (!mounted || generation != id) return;
+        failed |= output.isEmpty;
+        if (output.isNotEmpty) translated.add(output);
+        if (!image) {
+          cues.add(start, end, output.isEmpty ? text : "$text — $output");
+        }
+      }
+
+      if (image) {
+        final result = await ImageOcr.recognize(path!);
+        try {
+          await accept(result.text, 0, 0);
+        } finally {
+          final preview = File(result.previewPath);
+          if (await preview.exists()) await preview.delete();
+        }
+      } else {
+        final pcm = await channel.invokeMethod<Uint8List>("mediaPcm");
+        if (!mounted || generation != id || pcm == null) return;
+        if (!tiny) {
+          final model = from == "fa" && persian ? persianModel : whisper!;
+          worker = LectureDecoder(modelDir(model), from, model.isPersian);
+        }
+        for (final window in speechWindows(pcm)) {
+          if (!mounted || generation != id) return;
+          final text = worker == null
+              ? (await tinyDecode(window.data, from)).text
+              : await worker.decode(
+                  Int16List.view(
+                    window.data.buffer,
+                    window.data.offsetInBytes,
+                    window.data.length ~/ 2,
+                  ),
+                );
+          await accept(text, window.start, window.end);
+        }
+      }
+      if (!mounted || generation != id) return;
+      if (original.isEmpty) {
+        report(l.conversationFailed);
+        return;
+      }
+      setState(() {
+        fields[from]!.text = original.join("\n");
+        translations.remove(from);
+        if (!failed) translations[from] = translated.join("\n");
+        if (!image) {
+          subtitles = cues;
+          subtitleSession = id;
+        }
+      });
+      if (failed) report(l.importTranscriptOnly);
+    } catch (_) {
+      if (mounted && generation == (id ?? initial)) {
+        report(l.conversationFailed);
+      }
+    } finally {
+      worker?.close();
+      if (mounted && generation == id) setState(() => checking = false);
+    }
+  }
+
   Widget side(String from) {
     final l = AppLocalizations.of(context)!;
     final fa = from == ConversationPair.persian;
@@ -1601,6 +1721,70 @@ class _ConversationPageState extends State<ConversationPage>
                   labelText: fa ? l.languageNameFa : l.languageNameEn,
                 ),
               ),
+              if (Platform.isAndroid && local)
+                Wrap(
+                  children: [
+                    IconButton(
+                      tooltip: l.importImageText,
+                      onPressed: busy
+                          ? null
+                          : () => importOffline(from, image: true),
+                      icon: const Icon(Icons.image_search),
+                    ),
+                    IconButton(
+                      tooltip: l.importSpeechFile,
+                      onPressed:
+                          busy || !(tiny || whisper != null || (fa && persian))
+                          ? null
+                          : () => importOffline(from, image: false),
+                      icon: const Icon(Icons.video_file_outlined),
+                    ),
+                    IconButton(
+                      tooltip: l.conversationReplay,
+                      onPressed: busy
+                          ? null
+                          : () {
+                              if (field.text.isNotEmpty) {
+                                unawaited(replay(field.text, from));
+                              }
+                            },
+                      icon: const Icon(Icons.record_voice_over),
+                    ),
+                    IconButton(
+                      tooltip: l.importLookup,
+                      onPressed: busy
+                          ? null
+                          : () {
+                              final words = field.text
+                                  .split(RegExp(r"\s+"))
+                                  .map(lookupToken)
+                                  .where((s) => s.isNotEmpty)
+                                  .toList();
+                              if (words.isEmpty) return;
+                              unawaited(
+                                showModalBottomSheet<void>(
+                                  context: context,
+                                  builder: (sheet) => ListView.builder(
+                                    itemCount: words.length,
+                                    itemBuilder: (_, i) => ListTile(
+                                      title: Text(words[i]),
+                                      onTap: () {
+                                        Navigator.pop(sheet);
+                                        unawaited(
+                                          context.push<void>(
+                                            "/word/${Uri.encodeComponent(words[i])}",
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.menu_book),
+                    ),
+                  ],
+                ),
               if (listening == from && partial.isNotEmpty)
                 Text(
                   partial,
@@ -1769,8 +1953,7 @@ class _ConversationPageState extends State<ConversationPage>
               onConnected: (v) => setState(() => connected = v),
             ),
             if ((support?.sdk ?? 0) >= 31 && modelRoot != null) models(l),
-            if ((support?.sdk ?? 0) >= 31 && lecture == null)
-              lecturePanel(l),
+            if ((support?.sdk ?? 0) >= 31 && lecture == null) lecturePanel(l),
             side(ConversationPair.english),
             SwitchListTile(
               title: Text(

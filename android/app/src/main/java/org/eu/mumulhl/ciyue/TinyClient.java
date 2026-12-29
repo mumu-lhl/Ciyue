@@ -21,6 +21,16 @@ final class TinyClient {
                 == PackageManager.PERMISSION_DENIED;
     }
 
+    static boolean install(Context context, Uri uri) throws Exception {
+        if (!available(context)) return false;
+        try (var fd = context.getContentResolver().openFileDescriptor(uri, "r")) {
+            Bundle args = new Bundle();
+            args.putParcelable("model", fd);
+            Bundle reply = context.getContentResolver().call(URI, "install", null, args);
+            return reply != null && reply.getBoolean("installed");
+        }
+    }
+
     static String decode(Context context, byte[] pcm, String lang) throws Exception {
         return decode(context, pcm, lang, null);
     }

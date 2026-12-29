@@ -7,6 +7,11 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.SharedMemory;
 import java.io.IOException;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import android.os.ParcelFileDescriptor;
+import java.security.MessageDigest;
 import java.nio.ByteBuffer;
 import java.util.Set;
 import java.util.zip.GZIPInputStream;
@@ -21,9 +26,39 @@ public final class SpeechProvider extends ContentProvider {
 
     @Override public boolean onCreate() { return true; }
 
+    private File pack() { return new File(getContext().getFilesDir(), "en-fa.tzf.gz"); }
+
+    // Only the exact model used by the pinned native library may reach its parser.
+    private Bundle install(Bundle args) {
+        var pending = new File(getContext().getFilesDir(), "en-fa.part");
+        try (ParcelFileDescriptor fd = args.getParcelable("model");
+             var in = new ParcelFileDescriptor.AutoCloseInputStream(fd)) {
+            var hash = MessageDigest.getInstance("SHA-256");
+            try (var out = new FileOutputStream(pending)) {
+                byte[] buffer = new byte[65536];
+                int n, total = 0;
+                while ((n = in.read(buffer)) != -1) {
+                    total += n;
+                    if (total > (40 << 20)) return null;
+                    hash.update(buffer, 0, n);
+                    out.write(buffer, 0, n);
+                }
+                out.getFD().sync();
+            }
+            String digest = String.format("%064x", new java.math.BigInteger(1, hash.digest()));
+            if (!"026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411".equals(digest)) return null;
+            if (!pending.renameTo(pack())) return null;
+            Bundle reply = new Bundle();
+            reply.putBoolean("installed", true);
+            return reply;
+        } catch (Exception e) { return null; }
+        finally { pending.delete(); }
+    }
+
     private ByteBuffer asset(String name, int capacity) throws IOException {
         ByteBuffer data = ByteBuffer.allocateDirect(capacity);
-        try (var stream = new GZIPInputStream(getContext().getAssets().open(name))) {
+        try (var stream = new GZIPInputStream(name.equals("en-fa.tzf.gz") && pack().isFile()
+                ? new FileInputStream(pack()) : getContext().getAssets().open(name))) {
             byte[] chunk = new byte[65536];
             int count;
             while ((count = stream.read(chunk)) != -1) data.put(chunk, 0, count);
@@ -35,6 +70,7 @@ public final class SpeechProvider extends ContentProvider {
     @Override public synchronized Bundle call(String method, String lang, Bundle args) {
         String caller = getCallingPackage();
         if (caller == null || !CLIENTS.contains(caller)) throw new SecurityException();
+        if ("install".equals(method) && args != null) return install(args);
         if (!"decode".equals(method) || args == null || lang == null) return null;
         int language = java.util.List.of("auto", "fa", "en").indexOf(lang);
         try (SharedMemory memory = args.getParcelable("audio");

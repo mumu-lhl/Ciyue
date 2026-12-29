@@ -52,3 +52,13 @@ copy of the pinned Rust sources. This checks cancellation inside the encoder,
 beam search and segment loop. A running kernel can still finish before the
 next check. Include the script with the corresponding sources.
 Older companions ignore the optional descriptor and finish decoding.
+
+### Offline model import
+
+Build with `TINYASR_EXTERNAL_MODEL=1 bash build.sh` to leave the bilingual
+pack out of the APK. Install the companion, open Conversation → Models in
+Ciyue and select the original `models/en-fa.tzf.gz` from the pinned TinyASR
+revision. Do not decompress or recompress it. The provider accepts only the
+SHA-256 pinned in SpeechProvider and replaces its private copy after verification.
+The default APK still works without a separate import. Other language packs
+and different native model formats are unsupported.
