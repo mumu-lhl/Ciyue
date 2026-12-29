@@ -259,59 +259,97 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     }
 
     private fun speak(language: String, local: Boolean, text: String, result: MethodChannel.Result, slow: Boolean) {
-        speech = TextToSpeech(activity.applicationContext) { status ->
-            activity.window.decorView.post {
-                if (pending !== result) return@post
-                val engine = speech ?: return@post
-                try {
-                    val locale = Locale.forLanguageTag(language)
-                    if (status != TextToSpeech.SUCCESS || engine.setLanguage(locale) < 0) {
-                        return@post finish(result, null)
-                    }
-                    if (local) {
-                        val preferred = engine.voice?.name
-                        val voice = engine.voices?.filter {
-                            it.locale.language == locale.language && !it.isNetworkConnectionRequired &&
-                                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
-                        }?.maxWithOrNull(
-                            compareBy<Voice> { it.locale == locale }
-                                .thenBy { it.name == preferred }
-                                .thenBy { it.quality }
-                                .thenBy { it.name },
-                        )
-                        if (voice == null || engine.setVoice(voice) != TextToSpeech.SUCCESS) {
-                            return@post finish(result, null)
+        val locale = Locale.forLanguageTag(language)
+        val engines = if (local && locale.language == "fa") {
+            val installed = activity.packageManager
+                .queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
+                .mapNotNull { it.serviceInfo?.packageName }
+            PersianSpeech.order(installed)
+        } else listOf(null)
+        val view = activity.window.decorView
+        fun attempt(index: Int) {
+            if (pending !== result) return
+            if (index >= engines.size) return finish(result, null)
+            val requested = engines[index]
+            lateinit var engine: TextToSpeech
+            val started = java.util.concurrent.atomic.AtomicBoolean()
+            fun retry() {
+                if (pending !== result || speech !== engine) return
+                speech = null
+                engine.shutdown()
+                attempt(index + 1)
+            }
+            val listener = TextToSpeech.OnInitListener { status ->
+                view.post {
+                    if (pending !== result || speech !== engine) return@post
+                    try {
+                        if (status != TextToSpeech.SUCCESS || engine.setLanguage(locale) < 0) {
+                            return@post retry()
                         }
-                    }
-                    val espeak = local && engine.defaultEngine == "com.reecedunn.espeak"
-                    val espeakEnglish = espeak && locale.language == "en"
-                    if (slow) engine.setSpeechRate(0.65f)
-                    else if (espeak && locale.language == "fa") engine.setSpeechRate(0.82f)
-                    else if (espeakEnglish) {
-                        engine.setSpeechRate(0.75f)
-                        engine.setPitch(1.10f)
-                    }
-                    // Give unpunctuated headings a pause before the next sentence.
-                    val spoken = if (espeakEnglish) {
-                        text.replace(Regex("""(?<=[a-zA-Z])\s*\n(?=[A-Z])"""), ". ")
-                    } else text
-                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(id: String?) {}
-                        override fun onDone(id: String?) = complete("done")
-                        @Deprecated("Android callback")
-                        override fun onError(id: String?) = complete(null)
-                        private fun complete(value: String?) {
-                            activity.runOnUiThread { finish(result, value) }
+                        if (local) {
+                            val preferred = engine.voice?.name
+                            val voice = engine.voices?.filter {
+                                it.locale.language == locale.language && !it.isNetworkConnectionRequired &&
+                                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+                            }?.maxWithOrNull(
+                                compareBy<Voice> { requested != null && requested in PersianSpeech.sherpa && it.name.contains("gyro", true) }
+                                    .thenBy { it.locale == locale }
+                                    .thenBy { it.name == preferred }
+                                    .thenBy { it.quality }
+                                    .thenBy { it.name },
+                            )
+                            if (voice == null || engine.setVoice(voice) != TextToSpeech.SUCCESS) {
+                                return@post retry()
+                            }
                         }
-                    })
-                    if (engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "turn") == TextToSpeech.ERROR) {
-                        finish(result, null)
+                        val espeak = local && (requested ?: engine.defaultEngine) == PersianSpeech.ESPEAK
+                        val espeakEnglish = espeak && locale.language == "en"
+                        if (slow) engine.setSpeechRate(0.65f)
+                        else if (espeak && locale.language == "fa") engine.setSpeechRate(0.82f)
+                        else if (espeakEnglish) {
+                            engine.setSpeechRate(0.75f)
+                            engine.setPitch(1.10f)
+                        }
+                        // Give unpunctuated headings a pause before the next sentence.
+                        val spoken = if (espeakEnglish) {
+                            text.replace(Regex("""(?<=[a-zA-Z])\s*\n(?=[A-Z])"""), ". ")
+                        } else text
+                        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(id: String?) { started.set(true) }
+                            override fun onDone(id: String?) = complete("done")
+                            @Deprecated("Android callback")
+                            override fun onError(id: String?) = complete(null)
+                            private fun complete(value: String?) {
+                                view.post callback@{
+                                    if (pending !== result || speech !== engine) return@callback
+                                    if (value == null && !started.get()) retry() else finish(result, value)
+                                }
+                            }
+                        })
+                        if (engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "turn") == TextToSpeech.ERROR) {
+                            retry()
+                        }
+                    } catch (_: RuntimeException) {
+                        retry()
                     }
-                } catch (_: RuntimeException) {
-                    finish(result, null)
                 }
             }
+            try {
+                engine = TextToSpeech(activity.applicationContext, listener, requested)
+                speech = engine
+            } catch (_: RuntimeException) {
+                return attempt(index + 1)
+            }
+            if (index < engines.lastIndex) {
+                view.postDelayed({
+                    if (!started.get() && speech === engine && pending === result) {
+                        engine.stop()
+                        retry()
+                    }
+                }, 8000)
+            }
         }
+        attempt(0)
     }
 
     fun cancelSearch() {
