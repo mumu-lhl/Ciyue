@@ -520,7 +520,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
             children: [
               Text(
                 _activeModels.isEmpty
-                    ? "Ketab OCR v10 · ${locale.screenOcrScriptPersian}"
+                    ? locale.screenOcrModelMissing
                     : _activeModels
                           .map(
                             (model) =>
