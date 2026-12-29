@@ -19,7 +19,7 @@ async function read(path) {
   if (!r.ok) throw Error('Missing language data');
   return r.arrayBuffer();
 }
-window.runModel = async function(from, to, texts, files) {
+async function run(from, to, texts, files, fullVocabulary) {
   const code = from + to;
   if (pair !== code) {
     if (worker) worker.terminate();
@@ -28,14 +28,23 @@ window.runModel = async function(from, to, texts, files) {
     await invoke('initialize', {cacheSize: 128});
     const vocabs = files.vocab ? [files.vocab] : [files.srcvocab, files.trgvocab];
     await invoke('loadTranslationModel', {from,to}, {
-      model:await read(files.model), shortlist:await read(files.lex),
+      model:await read(files.model), shortlist:fullVocabulary ? null : await read(files.lex),
       vocabs:await Promise.all(vocabs.map(read))
     });
     pair = code;
   }
-  const result = await invoke('translate', {
+  return invoke('translate', {
     models:[{from,to}], texts:texts.map(text => ({text,html:false,qualityScores:false}))
+  }).catch(error => {
+    // Older Android WebViews can reject a valid sentence during decoding.
+    // Retry once in a clean worker without the lexical shortlist.
+    if (fullVocabulary) throw error;
+    pair = null;
+    return run(from, to, texts, files, true);
   });
+}
+window.runModel = async function(from, to, texts, files) {
+  const result = await run(from, to, texts, files, false);
   return result.map(item => item.target.text);
 };
 """;
