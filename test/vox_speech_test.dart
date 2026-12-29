@@ -33,6 +33,32 @@ Uint8List pcm(int samples) {
 }
 
 void main() {
+  testWidgets("missing completion after resume suppresses fallback", (
+    tester,
+  ) async {
+    final completion = Completer<void>();
+    final handled = VoxSpeech.playConversation(
+      completed: completion.future,
+      resume: () async {},
+      timeout: const Duration(seconds: 15),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 16));
+    expect(await handled, isTrue);
+    completion.complete();
+  });
+
+  test("resume failure allows platform fallback", () async {
+    final completion = Completer<void>();
+    final handled = await VoxSpeech.playConversation(
+      completed: completion.future,
+      resume: () async => throw StateError("Cannot start"),
+      timeout: const Duration(seconds: 15),
+    );
+    expect(handled, isFalse);
+    completion.complete();
+  });
+
   test("derive playback duration only from complete PCM frames", () {
     expect(VoxSpeech.duration(pcm(48000 * 20)), const Duration(seconds: 20));
     for (final offset in [4, 12, 16, 20, 24, 28, 32, 34, 36, 40]) {
@@ -113,8 +139,11 @@ void main() {
     final pending = say(false, true);
     await started.future.timeout(const Duration(seconds: 5));
     live = false;
-    release.complete();
-    expect(await pending, isNull);
+    try {
+      expect(await pending.timeout(const Duration(seconds: 3)), isNull);
+    } finally {
+      release.complete();
+    }
     expect(calls, 2);
   });
   test(

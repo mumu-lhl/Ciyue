@@ -507,7 +507,7 @@ class AudioModel extends ChangeNotifier {
     }
   }
 
-  /// Stops and releases [player], swallowing the plugin's errors.
+  /// Stops and disposes [player], swallowing the plugin's errors.
   ///
   /// `stop()` first, matching [stopAudio]: releasing a player that is still
   /// preparing or playing leaves the plugin's native side touching freed
@@ -515,7 +515,7 @@ class AudioModel extends ChangeNotifier {
   Future<void> _releasePlayer(AudioPlayer player) async {
     try {
       await player.stop();
-      await player.release();
+      await player.dispose();
     } catch (e) {
       talker.error("Error releasing audio player", e);
     }

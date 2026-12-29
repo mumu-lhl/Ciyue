@@ -580,14 +580,13 @@ class _ConversationPageState extends State<ConversationPage>
           if (!current()) return;
           if (slow) await player.setPlaybackRate(0.75);
           if (!current()) return;
-          await Future.wait([
-            player.onPlayerComplete.first,
-            player.resume(),
-          ], eagerError: true).timeout(
-            VoxSpeech.duration(bytes)! * (slow ? 1.34 : 1) +
+          final handled = await VoxSpeech.playConversation(
+            completed: player.onPlayerComplete.first,
+            resume: player.resume,
+            timeout: VoxSpeech.duration(bytes)! * (slow ? 1.34 : 1) +
                 const Duration(seconds: 15),
           );
-          return;
+          if (handled || !current()) return;
         } catch (_) {
           if (!current()) return;
         } finally {

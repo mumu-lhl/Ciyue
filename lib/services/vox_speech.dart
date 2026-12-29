@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
@@ -109,6 +110,26 @@ class VoxSpeech {
     await _cache.clear();
   }
 
+  /// Once playback starts, a missing completion must not replay the whole turn.
+  static Future<bool> playConversation({
+    required Future<void> completed,
+    required Future<void> Function() resume,
+    required Duration timeout,
+  }) async {
+    var started = false;
+    try {
+      await Future.wait<void>([
+        completed,
+        resume().then<void>((_) {
+          started = true;
+        }),
+      ], eagerError: true).timeout(timeout);
+      return true;
+    } catch (_) {
+      return started;
+    }
+  }
+
   static Future<Uint8List?> synthesize(
     String input,
     String? language, {
@@ -120,6 +141,7 @@ class VoxSpeech {
     final epoch = _epoch;
     bool active() => current() && epoch == _epoch;
     HttpClient? client;
+    Timer? cancellation;
     try {
       final prefs = await SharedPreferences.getInstance();
       final options = prefs.getStringList(key);
@@ -144,6 +166,11 @@ class VoxSpeech {
       final http = HttpClient();
       client = http;
       _clients.add(http);
+      cancellation = Timer.periodic(const Duration(milliseconds: 200), (timer) {
+        if (active()) return;
+        timer.cancel();
+        http.close(force: true);
+      });
       Future<Uint8List> fetch() async {
         final request = await http.postUrl(uri);
         request.followRedirects = false;
@@ -177,6 +204,7 @@ class VoxSpeech {
     } catch (_) {
       return null;
     } finally {
+      cancellation?.cancel();
       _clients.remove(client);
       client?.close(force: true);
     }
