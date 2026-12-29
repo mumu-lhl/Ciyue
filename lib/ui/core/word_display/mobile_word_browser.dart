@@ -311,9 +311,7 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
     _starFuture = future;
     try {
       final value = await future;
-      if (!mounted ||
-          !identical(_starFuture, future) ||
-          widget.word != word) {
+      if (!mounted || !identical(_starFuture, future) || widget.word != word) {
         return true;
       }
       setState(() {
@@ -322,9 +320,7 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
       });
       return true;
     } catch (_) {
-      if (!mounted ||
-          !identical(_starFuture, future) ||
-          widget.word != word) {
+      if (!mounted || !identical(_starFuture, future) || widget.word != word) {
         return false;
       }
       setState(() {
