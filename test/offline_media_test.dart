@@ -6,6 +6,16 @@ import "package:ciyue/services/offline_media.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("keep both sides of plural comparisons in their original order", () {
+    const input = "بلکه بیشتر بیک گروه شباهت دارند تا بیک سازمان.";
+    expect(
+      bookTranslationInput(input, "fa"),
+      "اما آن‌ها بیشتر شبیه یک گروه هستند تا یک سازمان.",
+    );
+    const literal = "جمعیت دوستانه است. آن‌ها به هم شباهت دارند.";
+    expect(bookTranslationInput(literal, "fa"), literal);
+  });
+
   test("match Persian reflexives to second-person verbs in the clause", () {
     const text = "خود را آماده میکنی؟ خود را معرفی می کنید.";
     expect(

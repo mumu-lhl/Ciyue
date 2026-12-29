@@ -57,6 +57,7 @@ String bookTranslationInput(String text, String language) {
       .replaceAll(RegExp(r"(?<!\S)بمعن(?:ی|ای)(?=\s)"), "به معنای")
       .replaceAll(RegExp(r"‌را(?=\s)"), " را")
       .replaceAll(RegExp(r"‌دارای(?=\s)"), " دارای")
+      .replaceAll(RegExp(r"(?<!\S)هدف و ?مشی معین(?![آ-ی‌])"), "هدف و روش مشخص")
       .replaceAllMapped(
         RegExp(r"(?<!\S)می[ ‌]?(دهی|دهید|کنی|کنید)(?![آ-ی‌])"),
         (m) => "می‌${m[1]}",
@@ -81,11 +82,26 @@ String bookTranslationInput(String text, String language) {
   );
   // At the start of a sentence a marked object can be mistaken for the
   // subject. Only expand the omitted plural subject with matching verbs.
-  return reflexive.replaceAllMapped(
+  final expanded = reflexive.replaceAllMapped(
     RegExp(
       r"(^|[.!؟]\s+)(یک [^.!؟؛،\n]{1,100} را) نداشته و ندارند(?=[ ،.؛]|$)",
       multiLine: true,
     ),
     (m) => "${m[1]}آن‌ها ${m[2]} در گذشته نداشتند و اکنون هم ندارند",
+  );
+
+  // Keep the two sides of a comparison together. In older prose the verb
+  // often falls between them, which can reverse the translated comparison.
+  return expanded.replaceAllMapped(
+    RegExp(
+      r"(?<!\S)بلکه بیشتر به ([^.!؟؛،:\n]{1,80}) شباهت دارند تا به (?=\S)",
+    ),
+    (m) {
+      final group = m[1]!.replaceAll(
+        RegExp(r"(?<!\S)جمعیت دوستانه$"),
+        "جمع دوستانه",
+      );
+      return "اما آن‌ها بیشتر شبیه $group هستند تا ";
+    },
   );
 }

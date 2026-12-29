@@ -286,7 +286,10 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
                     val espeakEnglish = local && locale.language == "en" &&
                         engine.defaultEngine == "com.reecedunn.espeak"
                     if (slow) engine.setSpeechRate(0.65f)
-                    else if (espeakEnglish) engine.setSpeechRate(0.78f)
+                    else if (espeakEnglish) {
+                        engine.setSpeechRate(0.75f)
+                        engine.setPitch(1.10f)
+                    }
                     // Give unpunctuated headings a pause before the next sentence.
                     val spoken = if (espeakEnglish) {
                         text.replace(Regex("""(?<=[a-zA-Z])\s*\n(?=[A-Z])"""), ". ")
