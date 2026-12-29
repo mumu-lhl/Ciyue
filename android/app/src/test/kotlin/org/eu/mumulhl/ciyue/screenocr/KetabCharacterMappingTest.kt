@@ -66,26 +66,23 @@ class KetabCharacterMappingTest {
     }
 
     @Test
-    fun `ketab reader is detected by its graph signature`() {
+    fun `ketab reader is detected by its graph signature alone`() {
         assertTrue(
             KetabReaderContract.isKetabReader(
-                scripts = setOf("persian"),
                 inputNames = setOf("image", "widths"),
                 outputNames = setOf("logprobs", "lengths"),
             ),
         )
         assertFalse(
             KetabReaderContract.isKetabReader(
-                scripts = setOf("persian"),
                 inputNames = setOf("input"),
                 outputNames = setOf("output"),
             ),
         )
         assertFalse(
             KetabReaderContract.isKetabReader(
-                scripts = setOf("latin"),
                 inputNames = setOf("image", "widths"),
-                outputNames = setOf("logprobs", "lengths"),
+                outputNames = setOf("output"),
             ),
         )
     }

@@ -12,14 +12,13 @@ internal object KetabReaderContract {
 
     /**
      * Detects the iw4p/ketab-ocr reader contract by its ONNX graph signature
-     * rather than by filename or bundled assets, so a store-installed model
-     * uses runKetab.
+     * alone. Script labels only govern reading order and punctuation mirroring,
+     * so a locally imported Ketab graph dispatches to runKetab even if the user
+     * did not select Persian.
      */
     fun isKetabReader(
-        scripts: Set<String>,
         inputNames: Set<String>,
         outputNames: Set<String>,
-    ): Boolean = "persian" in scripts &&
-        inputNames == setOf("image", "widths") &&
+    ): Boolean = inputNames == setOf("image", "widths") &&
         outputNames.containsAll(listOf("logprobs", "lengths"))
 }

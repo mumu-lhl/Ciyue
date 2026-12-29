@@ -66,7 +66,6 @@ class OcrEngine(
         val scripts: Set<String>,
     ) {
         val ketab = KetabReaderContract.isKetabReader(
-            scripts,
             session.inputNames,
             session.outputNames,
         )

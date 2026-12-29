@@ -393,6 +393,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
 
   bool _scriptLoaded = false;
   bool _modelsLoaded = false;
+  bool _modelsLoadFailed = false;
   int _modelsRevision = 0;
   int _refreshSequence = 0;
   ScreenOcrScript _script = ScreenOcrScript.auto;
@@ -414,9 +415,12 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
         _script = script;
         _scriptLoaded = true;
       }
-      if (activeModels != null && revision == _modelsRevision) {
-        _activeModels = activeModels;
-        _modelsLoaded = true;
+      if (revision == _modelsRevision) {
+        _modelsLoadFailed = activeModels == null;
+        if (activeModels != null) {
+          _activeModels = activeModels;
+          _modelsLoaded = true;
+        }
       }
     });
   }
@@ -463,13 +467,16 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
   Future<void> _refreshModels() async {
     final sequence = ++_refreshSequence;
     final activeModels = await _readActiveModels();
-    if (!mounted || activeModels == null || sequence != _refreshSequence) {
+    if (!mounted || sequence != _refreshSequence) {
       return;
     }
     setState(() {
-      _modelsRevision++;
-      _activeModels = activeModels;
-      _modelsLoaded = true;
+      _modelsLoadFailed = activeModels == null;
+      if (activeModels != null) {
+        _modelsRevision++;
+        _activeModels = activeModels;
+        _modelsLoaded = true;
+      }
     });
   }
 
@@ -521,7 +528,18 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_modelsLoaded)
+              if (_modelsLoadFailed) ...[
+                Text(locale.screenOcrModelsLoadFailed),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 40),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => unawaited(_refreshModels()),
+                  child: Text(locale.retry),
+                ),
+              ] else if (_modelsLoaded)
                 Text(
                   _activeModels.isEmpty
                       ? locale.screenOcrModelMissing
