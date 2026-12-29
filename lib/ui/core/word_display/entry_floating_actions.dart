@@ -207,7 +207,7 @@ class _EntryFloatingActionsOverlayState
   Offset? _dragStartGlobal;
   Offset? _dragStartPosition;
   Offset _currentBounds = Offset.zero;
-  bool _isRtl = false;
+  Map<String, Offset> _resolvedPositions = {};
 
   @override
   void initState() {
@@ -280,31 +280,61 @@ class _EntryFloatingActionsOverlayState
     setState(() => _dragPositions[key] = next);
   }
 
-  /// Whether [position] would cover a non-draggable action, which keeps its
-  /// stacked slot and must stay tappable.
-  bool _overlapsFixedAction(String key, Offset position) {
-    final rect = Rect.fromLTWH(
-      position.dx,
-      position.dy,
-      _actionExtent,
-      _actionExtent,
+  /// Resolves a stored or fallback position that avoids already occupied slots
+  /// (fixed actions and earlier draggable actions). Among candidates, a
+  /// collision-free slot wins; otherwise one that avoids fixed actions and has
+  /// the least total overlap is chosen so the fixed pronunciation action stays
+  /// tappable even in a short layout.
+  Offset _collisionFreePosition(
+    Offset preferred,
+    int index,
+    double maxLeft,
+    double maxTop,
+    bool isRtl,
+    List<Rect> fixedRects,
+    List<Rect> occupied,
+  ) {
+    double overlapArea(Offset p, List<Rect> rects) {
+      final rect = Rect.fromLTWH(p.dx, p.dy, _actionExtent, _actionExtent);
+      var area = 0.0;
+      for (final other in rects) {
+        final hit = rect.intersect(other);
+        if (!hit.isEmpty) area += hit.width * hit.height;
+      }
+      return area;
+    }
+
+    final clamped = Offset(
+      preferred.dx.clamp(0.0, maxLeft),
+      preferred.dy.clamp(0.0, maxTop),
     );
-    for (var i = 0; i < widget.actions.length; i++) {
-      final action = widget.actions[i];
-      if (action.draggable || action.positionKey == key) continue;
-      final fixed = _defaultPosition(
-        i,
-        _currentBounds.dx,
-        _currentBounds.dy,
-        _isRtl,
-      );
-      if (rect.overlaps(
-        Rect.fromLTWH(fixed.dx, fixed.dy, _actionExtent, _actionExtent),
-      )) {
-        return true;
+    if (overlapArea(clamped, occupied) == 0) return clamped;
+
+    final base = _defaultPosition(index, maxLeft, maxTop, isRtl);
+    final step = _actionExtent + _actionGap;
+    final candidates = <Offset>[
+      base,
+      for (var top = base.dy - step; top >= 0; top -= step)
+        Offset(base.dx, top),
+      for (var top = base.dy + step; top <= maxTop; top += step)
+        Offset(base.dx, top),
+      Offset(base.dx, 0),
+      Offset(base.dx, maxTop),
+    ];
+    var best = base;
+    var bestScore = (1, double.maxFinite);
+    for (final candidate in candidates) {
+      final total = overlapArea(candidate, occupied);
+      final fixed = overlapArea(candidate, fixedRects);
+      final score = (fixed > 0 ? 1 : 0, total);
+      if (total == 0) return candidate;
+      if (score.$1 < bestScore.$1 ||
+          (score.$1 == bestScore.$1 && score.$2 < bestScore.$2)) {
+        best = candidate;
+        bestScore = score;
       }
     }
-    return false;
+    return best;
   }
 
   void _endDrag() {
@@ -317,7 +347,7 @@ class _EntryFloatingActionsOverlayState
         position.dx.clamp(0.0, bounds.dx),
         position.dy.clamp(0.0, bounds.dy),
       );
-      if (!_overlapsFixedAction(key, clamped)) {
+      if (!_overlapsOtherActions(key, clamped)) {
         final fraction = Offset(
           bounds.dx <= 0 ? 0 : (clamped.dx / bounds.dx).clamp(0.0, 1.0),
           bounds.dy <= 0 ? 0 : (clamped.dy / bounds.dy).clamp(0.0, 1.0),
@@ -376,7 +406,7 @@ class _EntryFloatingActionsOverlayState
           size.height - widget.bottomInset - _actionExtent,
         );
         _currentBounds = Offset(maxLeft, maxTop);
-        _isRtl = isRtl;
+        _resolvedPositions = _resolvePositions(maxLeft, maxTop, isRtl);
         return SizedBox(
           width: size.width,
           height: size.height,
@@ -388,10 +418,7 @@ class _EntryFloatingActionsOverlayState
                 _buildAction(
                   context,
                   widget.actions[i],
-                  i,
-                  maxLeft,
-                  maxTop,
-                  isRtl,
+                  _resolvedPositions[widget.actions[i].positionKey]!,
                 ),
             ],
           ),
@@ -400,36 +427,97 @@ class _EntryFloatingActionsOverlayState
     );
   }
 
-  Widget _buildAction(
-    BuildContext context,
-    EntryFloatingActionSpec action,
-    int index,
+  Offset _clampToBounds(Offset p) => Offset(
+    p.dx.clamp(0.0, _currentBounds.dx),
+    p.dy.clamp(0.0, _currentBounds.dy),
+  );
+
+  /// Resolves every action's position in index order, checking each draggable
+  /// action against the slots already taken by fixed actions and earlier
+  /// draggable actions. This keeps fallback slots collision-free even after a
+  /// resize or a short layout.
+  Map<String, Offset> _resolvePositions(
     double maxLeft,
     double maxTop,
     bool isRtl,
   ) {
-    final dragging = action.draggable
-        ? _dragPositions[action.positionKey]
-        : null;
-    final stored = action.draggable ? _positions[action.positionKey] : null;
-    Offset raw;
-    if (dragging != null) {
-      // Active dragging may temporarily pass over other actions; release
-      // rejects an overlap with a fixed action.
-      raw = dragging;
-    } else if (stored != null &&
-        !_overlapsFixedAction(
-          action.positionKey,
-          Offset(stored.dx * maxLeft, stored.dy * maxTop),
-        )) {
-      raw = Offset(stored.dx * maxLeft, stored.dy * maxTop);
-    } else {
-      raw = _defaultPosition(index, maxLeft, maxTop, isRtl);
+    final positions = <String, Offset>{};
+    final occupied = <Rect>[];
+    final fixedRects = <Rect>[];
+    // Place fixed actions first so draggable actions always avoid them.
+    for (var i = 0; i < widget.actions.length; i++) {
+      final action = widget.actions[i];
+      if (action.draggable) continue;
+      final position = _clampToBounds(
+        _defaultPosition(i, maxLeft, maxTop, isRtl),
+      );
+      positions[action.positionKey] = position;
+      final rect = Rect.fromLTWH(
+        position.dx,
+        position.dy,
+        _actionExtent,
+        _actionExtent,
+      );
+      occupied.add(rect);
+      fixedRects.add(rect);
     }
-    final position = Offset(
-      raw.dx.clamp(0.0, maxLeft),
-      raw.dy.clamp(0.0, maxTop),
+    for (var i = 0; i < widget.actions.length; i++) {
+      final action = widget.actions[i];
+      if (!action.draggable) continue;
+      final key = action.positionKey;
+      final drag = _dragPositions[key];
+      Offset position;
+      if (drag != null) {
+        // Active dragging may temporarily pass over other actions; release
+        // rejects an overlapping drop.
+        position = _clampToBounds(drag);
+      } else {
+        final stored = _positions[key];
+        final preferred = stored != null
+            ? Offset(stored.dx * maxLeft, stored.dy * maxTop)
+            : _defaultPosition(i, maxLeft, maxTop, isRtl);
+        position = _collisionFreePosition(
+          preferred,
+          i,
+          maxLeft,
+          maxTop,
+          isRtl,
+          fixedRects,
+          occupied,
+        );
+      }
+      positions[key] = position;
+      occupied.add(
+        Rect.fromLTWH(position.dx, position.dy, _actionExtent, _actionExtent),
+      );
+    }
+    return positions;
+  }
+
+  bool _overlapsOtherActions(String key, Offset position) {
+    final rect = Rect.fromLTWH(
+      position.dx,
+      position.dy,
+      _actionExtent,
+      _actionExtent,
     );
+    for (final entry in _resolvedPositions.entries) {
+      if (entry.key == key) continue;
+      final other = entry.value;
+      if (rect.overlaps(
+        Rect.fromLTWH(other.dx, other.dy, _actionExtent, _actionExtent),
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Widget _buildAction(
+    BuildContext context,
+    EntryFloatingActionSpec action,
+    Offset position,
+  ) {
     if (!action.draggable) {
       return Positioned(
         left: position.dx,

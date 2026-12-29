@@ -515,4 +515,114 @@ void main() {
     expect(star.overlaps(pron), isFalse);
     expect(star.top, closeTo(300 - 48 - 16, 0.5));
   });
+
+  testWidgets("resizing a three-action layout avoids fixed and saved slots", (
+    tester,
+  ) async {
+    await prefs.setString(entryFloatingStarPositionKey, "0.96,0.5");
+    await prefs.setString(entryFloatingTranslatePositionKey, "0.96,0.8125");
+    tester.view.physicalSize = const Size(448, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Widget buildActions() => MaterialApp(
+      home: Scaffold(
+        body: EntryFloatingActionsOverlay(
+          actions: [
+            EntryFloatingActionSpec(
+              positionKey: entryFloatingStarPositionKey,
+              builder: (_) => const SizedBox(width: 40, height: 40),
+            ),
+            EntryFloatingActionSpec(
+              positionKey: entryFloatingPronouncePositionKey,
+              draggable: false,
+              builder: (_) => const SizedBox(width: 40, height: 40),
+            ),
+            EntryFloatingActionSpec(
+              positionKey: entryFloatingTranslatePositionKey,
+              builder: (_) => const SizedBox(width: 40, height: 40),
+            ),
+          ],
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildActions());
+    await tester.pump();
+    tester.view.physicalSize = const Size(448, 304);
+    await tester.pump();
+
+    final star = tester.getRect(find.byKey(actionKey));
+    final pron = tester.getRect(
+      find.byKey(
+        const ValueKey(
+          "entryFloatingAction_$entryFloatingPronouncePositionKey",
+        ),
+      ),
+    );
+    final translate = tester.getRect(
+      find.byKey(
+        const ValueKey(
+          "entryFloatingAction_$entryFloatingTranslatePositionKey",
+        ),
+      ),
+    );
+    expect(star.overlaps(pron), isFalse);
+    expect(translate.overlaps(pron), isFalse);
+    expect(translate.overlaps(star), isFalse);
+  });
+
+  testWidgets(
+    "short layout keeps the default translation clear of pronunciation",
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 160);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EntryFloatingActionsOverlay(
+              actions: [
+                EntryFloatingActionSpec(
+                  positionKey: entryFloatingStarPositionKey,
+                  builder: (_) => const SizedBox(width: 40, height: 40),
+                ),
+                EntryFloatingActionSpec(
+                  positionKey: entryFloatingPronouncePositionKey,
+                  draggable: false,
+                  builder: (_) => const SizedBox(width: 40, height: 40),
+                ),
+                EntryFloatingActionSpec(
+                  positionKey: entryFloatingTranslatePositionKey,
+                  builder: (_) => const SizedBox(width: 40, height: 40),
+                ),
+              ],
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final pron = tester.getRect(
+        find.byKey(
+          const ValueKey(
+            "entryFloatingAction_$entryFloatingPronouncePositionKey",
+          ),
+        ),
+      );
+      final translate = tester.getRect(
+        find.byKey(
+          const ValueKey(
+            "entryFloatingAction_$entryFloatingTranslatePositionKey",
+          ),
+        ),
+      );
+      expect(translate.overlaps(pron), isFalse);
+    },
+  );
 }
