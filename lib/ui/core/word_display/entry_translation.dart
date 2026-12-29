@@ -29,8 +29,8 @@ const collectEntryText = r"""
     const value = n.data.slice(range && range.startContainer === n ? range.startOffset : 0,
       range && range.endContainer === n ? range.endOffset : undefined).trim();
     if (!value || /^[\p{P}\p{S}\s\d]+$/u.test(value) || /^\/[^/]+\/$/.test(value)) continue;
-    total += value.length;
     if (nodes.length >= 200 || total + value.length > 32000) break;
+    total += value.length;
     nodes.push({n, value, original:n.data});
   }
   const documentEntry = document.body;
@@ -242,6 +242,11 @@ class _EntryTranslationState extends State<EntryTranslation> {
           );
         }
         if (!mounted) return;
+        // Every external snippet was refused: show the failure instead of
+        // silently closing the sheet with no translation applied.
+        if (external && values.every((value) => value.isEmpty)) {
+          throw StateError("Entry translation failed");
+        }
         final ok = await web.evaluateJavascript(
           source:
               "window.__ciyueApplyTranslations && window.__ciyueApplyTranslations(${jsonEncode(values)})",

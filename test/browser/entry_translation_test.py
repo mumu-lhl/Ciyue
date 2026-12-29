@@ -29,6 +29,42 @@ class EntryTranslationTest(unittest.TestCase):
             self.assertFalse(page.evaluate("window.__ciyueApplyTranslations", ['stale']))
             browser.close()
 
+    def test_long_entry_and_symbols(self):
+        source = (Path(__file__).resolve().parents[2] /
+                  'lib/ui/core/word_display/entry_translation.dart').read_text()
+        collect, restore = re.findall('r"""(.*?)"""', source, re.S)
+        with sync_playwright() as playwright:
+            import shutil
+            browser = playwright.chromium.launch(executable_path=shutil.which('chromium') if Path('/usr/lib/chromium/chromium').exists() else None)
+            page = browser.new_page()
+            # Isolated symbols/digits must never be sent to the companion.
+            page.set_content('<b>|</b><span>+=</span><i>123</i><em>word</em>'
+                             '<span>/ phonetic /</span>')
+            self.assertEqual(page.evaluate(collect, False), ['word'])
+            page.evaluate(restore)
+
+            # A single oversized text node near the 32000 char cap must not
+            # abort the whole entry (the cap counts the node once, not twice).
+            long_word = 'a' * 20000
+            page.set_content(f'<b>{long_word}</b><i>tail</i>')
+            collected = page.evaluate(collect, False)
+            self.assertEqual(collected, [long_word, 'tail'])
+            page.evaluate(restore)
+
+            # More than 200 text nodes must be truncated, not rejected.
+            page.set_content(''.join(f'<span>n{i}</span>' for i in range(250)))
+            collected = page.evaluate(collect, False)
+            self.assertEqual(len(collected), 200)
+            self.assertEqual(collected[0], 'n0')
+            page.evaluate(restore)
+
+            # Empty values skip that snippet but still apply the rest.
+            page.set_content('<b>first</b><i>second</i>')
+            self.assertTrue(page.evaluate("window.__ciyueApplyTranslations", ['', 'دوم']))
+            self.assertEqual(page.locator('bdi[data-ciyue-translation="1"]').count(), 1)
+            self.assertIn('دوم', page.locator('i').inner_html())
+            browser.close()
+
 
 if __name__ == '__main__':
     unittest.main()
