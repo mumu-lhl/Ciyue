@@ -6,6 +6,32 @@ import "package:ciyue/services/offline_media.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("keep a fronted object distinct from an implied plural subject", () {
+    const sentence = "یک خانه را نداشته و ندارند.";
+    expect(
+      bookTranslationInput(sentence, "fa"),
+      "آن‌ها یک خانه را در گذشته نداشتند و اکنون هم ندارند.",
+    );
+    const explicit = "والدین من $sentence";
+    expect(bookTranslationInput(explicit, "fa"), explicit);
+  });
+
+  test("normalize old Persian print without rewriting names", () {
+    expect(
+      bookTranslationInput("آن‌را می‌خوانند و کتابی‌دارای جلد است.", "fa"),
+      "آن را می‌خوانند و کتابی دارای جلد است.",
+    );
+    const text = "حسن بیک بیشتر بیک گروه شباهت دارد تا بیک انجمن.";
+    expect(
+      bookTranslationInput(text, "fa"),
+      "حسن بیک بیشتر به یک گروه شباهت دارد تا به یک انجمن.",
+    );
+    expect(
+      bookTranslationInput("بمعنی واقعی ندارندبلکه دارند", "fa"),
+      "به معنای واقعی ندارند، بلکه دارند",
+    );
+  });
+
   test("Persian OCR reflows prose without merging headings or lists", () {
     const line = "این نوشته برای بررسی ترجمه متن فارسی است";
     const input = "عنوان\n$line\nكه چاپ شد.\n$line\n۲. دوم\n\nپایان";

@@ -9,6 +9,7 @@ import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.Voice
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import io.flutter.plugin.common.BinaryMessenger
@@ -268,15 +269,28 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
                         return@post finish(result, null)
                     }
                     if (local) {
+                        val preferred = engine.voice?.name
                         val voice = engine.voices?.filter {
                             it.locale.language == locale.language && !it.isNetworkConnectionRequired &&
                                 TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
-                        }?.maxByOrNull { it.quality }
+                        }?.maxWithOrNull(
+                            compareBy<Voice> { it.locale == locale }
+                                .thenBy { it.name == preferred }
+                                .thenBy { it.quality }
+                                .thenBy { it.name },
+                        )
                         if (voice == null || engine.setVoice(voice) != TextToSpeech.SUCCESS) {
                             return@post finish(result, null)
                         }
                     }
+                    val espeakEnglish = local && locale.language == "en" &&
+                        engine.defaultEngine == "com.reecedunn.espeak"
                     if (slow) engine.setSpeechRate(0.65f)
+                    else if (espeakEnglish) engine.setSpeechRate(0.78f)
+                    // Give unpunctuated headings a pause before the next sentence.
+                    val spoken = if (espeakEnglish) {
+                        text.replace(Regex("""(?<=[a-zA-Z])\s*\n(?=[A-Z])"""), ". ")
+                    } else text
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String?) {}
                         override fun onDone(id: String?) = complete("done")
@@ -286,7 +300,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
                             activity.runOnUiThread { finish(result, value) }
                         }
                     })
-                    if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "turn") == TextToSpeech.ERROR) {
+                    if (engine.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "turn") == TextToSpeech.ERROR) {
                         finish(result, null)
                     }
                 } catch (_: RuntimeException) {

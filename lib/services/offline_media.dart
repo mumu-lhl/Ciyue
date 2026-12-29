@@ -50,5 +50,29 @@ String bookTranslationInput(String text, String language) {
     result.write(line);
     wrap = endsWord.hasMatch(line) && letter.allMatches(line).length >= 24;
   }
-  return result.toString();
+  // Older printed prose often attaches the preposition to the next word.
+  // Limit ambiguous بیک (also a title/name) to comparative constructions.
+  final normalized = result
+      .toString()
+      .replaceAll(RegExp(r"(?<!\S)بمعن(?:ی|ای)(?=\s)"), "به معنای")
+      .replaceAll(RegExp(r"‌را(?=\s)"), " را")
+      .replaceAll(RegExp(r"‌دارای(?=\s)"), " دارای")
+      .replaceAllMapped(
+        RegExp(r"(?<!\S)(بیشتر|تا) بیک(?= )"),
+        (m) => "${m[1]} به یک",
+      )
+      .replaceAllMapped(
+        RegExp(r"(?<!\S)(ن?دارند|ن?داشتند)بلکه(?= )"),
+        (m) => "${m[1]}، بلکه",
+      );
+
+  // At the start of a sentence a marked object can be mistaken for the
+  // subject. Only expand the omitted plural subject with matching verbs.
+  return normalized.replaceAllMapped(
+    RegExp(
+      r"(^|[.!؟]\s+)(یک [^.!؟؛،\n]{1,100} را) نداشته و ندارند(?=[ ،.؛]|$)",
+      multiLine: true,
+    ),
+    (m) => "${m[1]}آن‌ها ${m[2]} در گذشته نداشتند و اکنون هم ندارند",
+  );
 }
