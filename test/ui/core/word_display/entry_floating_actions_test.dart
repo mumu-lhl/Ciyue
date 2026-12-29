@@ -1,5 +1,7 @@
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/app_initialization.dart";
+import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_floating_actions.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
@@ -147,6 +149,45 @@ void main() {
     expect(rect.left, closeTo(0, 0.1));
     expect(rect.top, closeTo(0, 0.1));
     expect(prefs.getString(entryFloatingStarPositionKey), "0.0000,0.0000");
+  });
+
+  testWidgets("long press drags the real bookmark button without a tooltip", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: EntryFloatingActionsOverlay(
+            actions: [
+              EntryFloatingActionSpec(
+                positionKey: entryFloatingStarPositionKey,
+                builder: (_) => const WordStarFloatingButton(word: "find"),
+              ),
+            ],
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final finder = find.byKey(actionKey);
+    final before = tester.getRect(finder);
+    final gesture = await tester.startGesture(tester.getCenter(finder));
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveBy(const Offset(-120, -160));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    final after = tester.getRect(finder);
+    expect(after.left, closeTo(before.left - 120, 0.5));
+    expect(after.top, closeTo(before.top - 160, 0.5));
+    expect(find.byType(Tooltip), findsNothing);
+    expect(find.bySemanticsLabel("Word Book"), findsOneWidget);
   });
 
   testWidgets("a second floating action stacks above the first", (

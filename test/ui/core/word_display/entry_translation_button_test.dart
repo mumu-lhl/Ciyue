@@ -29,7 +29,7 @@ void main() {
 
     expect(find.byIcon(Icons.translate), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsOneWidget);
-    expect(find.byTooltip("Translate entry"), findsOneWidget);
+    expect(find.bySemanticsLabel("Translate entry"), findsOneWidget);
     final fab = tester.widget<FloatingActionButton>(
       find.byType(FloatingActionButton),
     );

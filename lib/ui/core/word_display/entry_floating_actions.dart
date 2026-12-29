@@ -4,6 +4,7 @@ import "dart:math" as math;
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_translation.dart";
+import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 
 /// Preference key for the bookmark button's normalized floating position.
@@ -154,6 +155,7 @@ class _EntryFloatingActionsOverlayState
     double maxLeft,
     double maxTop,
   ) {
+    unawaited(HapticFeedback.mediumImpact());
     setState(() {
       _dragKey = key;
       _dragStartGlobal = details.globalPosition;

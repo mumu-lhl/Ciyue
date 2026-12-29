@@ -183,24 +183,27 @@ class _WordStarFloatingButtonState extends State<WordStarFloatingButton> {
       builder: (BuildContext context, AsyncSnapshot<bool> snapshot) {
         final isStared = snapshot.data ?? false;
         final hasData = snapshot.hasData;
-        return FloatingActionButton.small(
-          // A route can show more than one word display; skipping the hero
-          // transition keeps the action independent of Hero tag uniqueness.
-          heroTag: null,
-          tooltip: locale.wordBook,
-          foregroundColor: colorScheme.primary,
-          backgroundColor: hasData
-              ? colorScheme.primaryContainer
-              : colorScheme.surface,
-          onPressed: hasData
-              ? () => toggleStarWord(
-                  context,
-                  widget.word,
-                  currentStared: isStared,
-                  onUpdated: checkStared,
-                )
-              : () {},
-          child: Icon(isStared ? Icons.star : Icons.star_outline),
+        return Semantics(
+          button: true,
+          label: locale.wordBook,
+          child: FloatingActionButton.small(
+            // A route can show more than one word display; skipping the hero
+            // transition keeps the action independent of Hero tag uniqueness.
+            heroTag: null,
+            foregroundColor: colorScheme.primary,
+            backgroundColor: hasData
+                ? colorScheme.primaryContainer
+                : colorScheme.surface,
+            onPressed: hasData
+                ? () => toggleStarWord(
+                    context,
+                    widget.word,
+                    currentStared: isStared,
+                    onUpdated: checkStared,
+                  )
+                : () {},
+            child: Icon(isStared ? Icons.star : Icons.star_outline),
+          ),
         );
       },
     );
@@ -215,13 +218,16 @@ class WordTranslateFloatingButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final locale = AppLocalizations.of(context)!;
-    return FloatingActionButton.small(
-      heroTag: null,
-      tooltip: locale.translateEntry,
-      foregroundColor: colorScheme.primary,
-      backgroundColor: colorScheme.primaryContainer,
-      onPressed: () => unawaited(showActiveEntryTranslation(context)),
-      child: const Icon(Icons.translate),
+    return Semantics(
+      button: true,
+      label: locale.translateEntry,
+      child: FloatingActionButton.small(
+        heroTag: null,
+        foregroundColor: colorScheme.primary,
+        backgroundColor: colorScheme.primaryContainer,
+        onPressed: () => unawaited(showActiveEntryTranslation(context)),
+        child: const Icon(Icons.translate),
+      ),
     );
   }
 }
