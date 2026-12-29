@@ -13,6 +13,7 @@ import "package:ciyue/ui/core/word_display/ai_widgets.dart";
 import "package:ciyue/ui/core/word_display/audio_waveform.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
+import "package:ciyue/ui/core/word_display/entry_appbar_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_safe_area.dart";
 import "package:ciyue/ui/core/word_display/expansion_display.dart";
 import "package:ciyue/ui/core/word_display/missing_word_suggestions.dart";
@@ -661,11 +662,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
               showBackButton: widget.showBackButton,
               bottomNavigationBar: widget.bottomNavigationBar,
               searchBarBuilder: widget.searchBarBuilder,
-              appBarActions: [
-                ...widget.appBarActions,
-                if (!widget.customEntryActions && !widget.inLookupPopup)
-                  _directionMenu(context, settings),
-              ],
+              appBarActions: widget.appBarActions,
               customEntryActions: widget.customEntryActions,
               showPagerCounter: widget.onlyDictId == null,
               inLookupPopup: widget.inLookupPopup,
@@ -762,11 +759,32 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
     // Desktop: show browser-like back/forward buttons (mobile has them in
     // the bottom bar). Uses the tab's word history.
     final homeModel = isDesktopScreen ? ref.watch(homeModelProvider) : null;
+    final useOverflow =
+        !isDesktopScreen && !customActions && !widget.inLookupPopup;
+    final showGroupSelector =
+        !customActions &&
+        !widget.inLookupPopup &&
+        settings.showSidebarIcon &&
+        widget.showBackButton &&
+        dictManager.groups.isNotEmpty;
+    final leadingWithGroup = !isDesktopScreen && showGroupSelector;
+    final leadingBackButton = widget.showBackButton
+        ? BackButton(onPressed: () => _goBack(context))
+        : null;
     return AppBar(
-      leading: widget.showBackButton
-          ? BackButton(onPressed: () => _goBack(context))
+      leading: leadingWithGroup && leadingBackButton != null
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const GroupSelectorButton(compact: true),
+                leadingBackButton,
+              ],
+            )
+          : leadingBackButton,
+      leadingWidth: leadingWithGroup && leadingBackButton != null
+          ? entryLeadingWithGroupWidth
           : null,
-      automaticallyImplyLeading: widget.showBackButton,
+      automaticallyImplyLeading: false,
       title: settings.searchBarInAppBar
           ? (title ?? Text(_word, overflow: TextOverflow.ellipsis))
           : (widget.pagerInfo != null && widget.onlyDictId == null
@@ -788,18 +806,22 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
         // Reading mode supplies its own controls (dictionary picker, random
         // word); they go first so the shared ones keep their familiar order.
         ...widget.appBarActions,
-        if (!customActions && !widget.inLookupPopup)
-          _directionMenu(context, settings),
+        if (!useOverflow && !customActions && !widget.inLookupPopup)
+          EntryDirectionMenuButton(
+            direction: settings.entryDirection,
+            onSelected: settings.setEntryDirection,
+          ),
         // The embedded home pane keeps its group switcher in the word tab
         // bar, so drawing another one here would duplicate it. A standalone
         // word page has no tab bar and needs its own switcher.
-        if (!customActions && settings.showSidebarIcon && widget.showBackButton)
+        if (!useOverflow && showGroupSelector)
           GroupSelectorButton(compact: !isDesktopScreen),
         // Both a pushed entry page and the wide home pane offer this per
         // dictionary; reading mode (`customEntryActions`) and the popup must
         // not draw another one. The button pops only when it came from a
         // pushed page — the home pane has nothing to pop.
-        if (!customActions &&
+        if (!useOverflow &&
+            !customActions &&
             settings.showReadFromHereButton &&
             !widget.inLookupPopup &&
             _entryDictId != null)
@@ -875,7 +897,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
         ],
         // The chat button pushes "/chat?...": hidden in the popup, which
         // has no router to push onto.
-        if (!customActions && !widget.inLookupPopup)
+        if (!useOverflow && !customActions && !widget.inLookupPopup)
           IconButton(
             // The home top row offers a general chat; this one is scoped to
             // the word on screen, so the tooltip says which.
@@ -884,7 +906,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
             onPressed: () =>
                 context.push("/chat?word=${Uri.encodeComponent(_word)}"),
           ),
-        if (!customActions)
+        if (!useOverflow && !customActions)
           IconButton(
             tooltip: locale.copy,
             icon: const Icon(Icons.copy),
@@ -898,6 +920,26 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
           const PagingButton(screens: -1),
           const PagingButton(screens: 1),
         ],
+        if (useOverflow)
+          EntryOverflowButton(
+            word: _word,
+            direction: settings.entryDirection,
+            onDirectionSelected: settings.setEntryDirection,
+            onReadFromHere:
+                settings.showReadFromHereButton && _entryDictId != null
+                ? () {
+                    final dictId = _entryDictId!;
+                    MainPage.openReading(
+                      dictId: dictId,
+                      word: storedHeadwordFor(ref, _word, dictId),
+                    );
+                    if (context.canPop()) context.pop();
+                  }
+                : null,
+            onChat: () =>
+                context.push("/chat?word=${Uri.encodeComponent(_word)}"),
+            onCopy: () => app_utils.addToClipboard(context, _word),
+          ),
       ],
       bottom: (showTab && settings.tabBarPosition == TabBarPosition.top)
           ? buildTabBar(context, validDictIds)
@@ -981,25 +1023,4 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
   Widget _buildWebView(int id) {
     return buildWebView(_word, id, false);
   }
-}
-
-Widget _directionMenu(BuildContext context, Settings settings) {
-  final labels = AppLocalizations.of(context)!;
-  return PopupMenuButton<EntryDirection>(
-    tooltip: labels.entryDirectionMenu,
-    icon: const Icon(Icons.format_textdirection_r_to_l, size: 20),
-    initialValue: settings.entryDirection,
-    onSelected: settings.setEntryDirection,
-    itemBuilder: (_) => [
-      for (final mode in EntryDirection.values)
-        PopupMenuItem(
-          value: mode,
-          child: Text(switch (mode) {
-            EntryDirection.auto => labels.entryDirectionAuto,
-            EntryDirection.rtl => labels.entryDirectionRtl,
-            EntryDirection.ltr => labels.entryDirectionLtr,
-          }),
-        ),
-    ],
-  );
 }

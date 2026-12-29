@@ -2090,6 +2090,8 @@
   "@screenOcrModelsManage": {},
   "screenOcrModelMissing": "No OCR model",
   "@screenOcrModelMissing": {},
+  "screenOcrModelsLoadFailed": "Could not load OCR model settings.",
+  "@screenOcrModelsLoadFailed": {},
   "imageOcrAction": "Image lookup",
   "@imageOcrAction": {},
   "imageOcrChooseImage": "Choose image",
