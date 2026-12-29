@@ -604,6 +604,7 @@
   "@autoUpdate": {},
   "legacyImport": "Import (Legacy, will be removed in future)",
   "@legacyImport": {},
+  "voxCleanupFailed": "Settings saved. Could not clear cached audio. Try Clear again.",
   "voxTitle": "VoxCPM2",
   "voxAddressHint": "https://voice.example.org",
   "voxCacheSize": "{size} MB",

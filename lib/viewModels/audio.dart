@@ -242,7 +242,7 @@ class AudioModel extends ChangeNotifier {
     List<MddAudioListData>? mddList,
   }) async {
     final generation = ++_speechGeneration;
-    await _stopPlayback();
+    await _stopPlayback(generation);
     if (generation != _speechGeneration) return PronunciationResult.cancelled;
 
     final mode = settings.pronunciationMode;
@@ -458,7 +458,7 @@ class AudioModel extends ChangeNotifier {
     // A word lookup already stopped the previous player. Keep the same
     // request through preparation so an explicit stop also cancels fallback.
     final generation = requestGeneration ?? ++_speechGeneration;
-    if (requestGeneration == null) await _stopPlayback();
+    if (requestGeneration == null) await _stopPlayback(generation);
     if (generation != _speechGeneration) return false;
 
     _isPlaying = true;
@@ -552,21 +552,23 @@ class AudioModel extends ChangeNotifier {
 
   Future<void> stopAudio() {
     _speechGeneration++;
-    return _stopPlayback();
+    return _stopPlayback(_speechGeneration);
   }
 
-  Future<void> _stopPlayback() async {
+  Future<void> _stopPlayback(int generation) async {
     _safetyTimer?.cancel();
     _safetyTimer = null;
 
-    await _playerCompleteSub?.cancel();
-    _playerCompleteSub = null;
-    await _playerStateSub?.cancel();
-    _playerStateSub = null;
-
+    final complete = _playerCompleteSub;
+    final state = _playerStateSub;
     final active = _activePlayer;
+    _playerCompleteSub = null;
+    _playerStateSub = null;
     _activePlayer = null;
+    await complete?.cancel();
+    await state?.cancel();
     if (active != null) await _releasePlayer(active);
+    if (generation != _speechGeneration) return;
 
     if (Platform.isLinux) {
       // Stop the Linux backend too, so tapping the speaker button
@@ -581,7 +583,7 @@ class AudioModel extends ChangeNotifier {
       } catch (_) {}
     }
 
-    _clearPlayingState();
+    if (generation == _speechGeneration) _clearPlayingState();
   }
 
   void _onPlaybackComplete() {

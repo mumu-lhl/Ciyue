@@ -51,32 +51,20 @@ class _VoxSettingsState extends State<VoxSettings> {
     final l = AppLocalizations.of(context)!;
     setState(() => busy = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final old = prefs.getStringList(VoxSpeech.key);
-      if (clearOnly ||
-          old == null ||
-          old.length != 5 ||
-          old.last != "$cache" ||
-          old.first != address.text.trim()) {
+      var message = l.voxCleared;
+      if (clearOnly) {
         await VoxSpeech.clear();
-      }
-      if (!clearOnly) {
-        VoxSpeech.invalidate();
-        if (!await prefs.setStringList(VoxSpeech.key, [
+      } else {
+        final cleaned = await VoxSpeech.saveSettings([
           address.text.trim(),
           "$words",
           "$turns",
           voice,
           "$cache",
-        ])) {
-          throw StateError("preferences");
-        }
+        ]);
+        message = cleaned ? l.voxSaved : l.voxCleanupFailed;
       }
-      if (mounted) {
-        messages.showSnackBar(
-          SnackBar(content: Text(clearOnly ? l.voxCleared : l.voxSaved)),
-        );
-      }
+      if (mounted) messages.showSnackBar(SnackBar(content: Text(message)));
     } catch (_) {
       if (mounted) messages.showSnackBar(SnackBar(content: Text(l.voxFailed)));
     } finally {

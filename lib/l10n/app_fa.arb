@@ -392,6 +392,7 @@
   "@autoUpdate": {},
   "legacyImport": "وارد کردن قدیمی (در آینده حذف خواهد شد)",
   "@legacyImport": {},
+  "voxCleanupFailed": "تنظیمات ذخیره شد. پاک‌کردن صدای ذخیره‌شده انجام نشد. دوباره پاک‌سازی را امتحان کنید.",
   "voxTitle": "VoxCPM2",
   "voxAddressHint": "https://voice.example.org",
   "voxCacheSize": "{size} مگابایت",

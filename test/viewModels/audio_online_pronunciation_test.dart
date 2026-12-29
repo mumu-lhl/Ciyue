@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 
 import "package:ciyue/core/app_globals.dart";
@@ -65,7 +66,16 @@ class _NeverSpeaksLinuxTtsDriver implements LinuxTtsDriver {
   }
 
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async {
+    if (!started.isCompleted && hold) {
+      started.complete();
+      await release.future;
+    }
+  }
+
+  bool hold = false;
+  final started = Completer<void>();
+  final release = Completer<void>();
 
   @override
   Future<Uint8List?> synthesizeWav(
@@ -142,6 +152,19 @@ void main() {
     addTearDown(model.dispose);
     return model;
   }
+
+  test("late stop preserves newer playback", () async {
+    final driver = _NeverSpeaksLinuxTtsDriver()..hold = true;
+    linuxTtsDriverOverride = driver;
+    final model = newModel();
+    final pending = model.stopAudio();
+    await driver.started.future;
+    await model.stopAudio();
+    model.setPlaybackStateForTesting(isPlaying: true, word: "new");
+    driver.release.complete();
+    await pending;
+    expect(model.isWordPlaying("new"), isTrue);
+  }, skip: !Platform.isLinux);
 
   test("online hit returns .online and does not fall through", () async {
     final model = newModel();

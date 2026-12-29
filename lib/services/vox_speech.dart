@@ -105,6 +105,30 @@ class VoxSpeech {
     }
   }
 
+  // False means preferences were saved but old audio could not be removed.
+  static Future<bool> saveSettings(List<String> values) async {
+    final prefs = await SharedPreferences.getInstance();
+    final old = prefs.getStringList(key);
+    final changed =
+        old == null ||
+        old.length != 5 ||
+        old.first != values.first ||
+        old.last != values.last;
+    final disabled = values.last == "0";
+    if (changed && !disabled) await clear();
+    invalidate();
+    if (!await prefs.setStringList(key, values))
+      throw StateError("preferences");
+    if (changed && disabled && old != null) {
+      try {
+        await clear();
+      } catch (_) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   static Future<void> clear() async {
     invalidate();
     await _cache.clear();

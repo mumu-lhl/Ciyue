@@ -33,6 +33,21 @@ Uint8List pcm(int samples) {
 }
 
 void main() {
+  test("disabled cache saves survive unavailable temporary storage", () async {
+    final previous = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _UnavailableTemporaryDirectory();
+    addTearDown(() => PathProviderPlatform.instance = previous);
+    final values = ["https://example.org", "true", "false", "neutral", "0"];
+    SharedPreferences.setMockInitialValues({});
+    expect(await VoxSpeech.saveSettings(values), isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList(VoxSpeech.key), values);
+    await prefs.setStringList(VoxSpeech.key, [...values.take(4), "16"]);
+    expect(await VoxSpeech.saveSettings(values), isFalse);
+    expect(prefs.getStringList(VoxSpeech.key), values);
+    await expectLater(VoxSpeech.clear(), throwsA(isA<FileSystemException>()));
+  });
+
   testWidgets("resume without progress allows fallback", (tester) async {
     final positions = StreamController<Duration>();
     final handled = VoxSpeech.playConversation(
