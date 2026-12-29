@@ -82,6 +82,17 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
     error = page.evaluate("() => runModel('en','fa',['x']).catch(e => e.message)")
     assert 'Missing model component' in error, error
     assert page.evaluate('stopped') == 2
+    for target, decomposed, composed in [
+        ('th', 'น้\u0e4d\u0e32', 'น้ำ'),
+        ('lo', 'ນ້\u0ecd\u0eb2', 'ນ້ຳ'),
+    ]:
+        assets[f'/{target}.ttpack.gz'] = gzip.compress(bytes([4]))
+        assets[f'/{target}_out.ttpack.gz'] = gzip.compress(bytes([5]))
+        output = page.evaluate(
+            "([target, text]) => runModel('en', target, [text])",
+            [target, decomposed],
+        )
+        assert output == ['ترجمه ' + composed], output
     browser.close()
     server.shutdown()
     print('PASS: compressed assets, cumulative output, batch order, whitespace, cleanup')

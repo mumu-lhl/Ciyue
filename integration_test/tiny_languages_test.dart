@@ -1,4 +1,5 @@
 import "dart:convert";
+import "dart:io";
 
 import "package:ciyue/services/bergamot/local_engine.dart";
 import "package:ciyue/services/tinytranslate/catalogue.dart";
@@ -107,55 +108,60 @@ Future<void> install(TinyStore store, String code) async {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  testWidgets("English and all remaining TinyTranslate pairs", (tester) async {
-    await tester.runAsync(() async {
-      final codes = tinyLanguages.keys.toSet()..removeAll(["en", "fa"]);
-      expect(samples.keys, unorderedEquals(["en", ...codes]));
-      const shard = int.fromEnvironment("TINY_SHARD");
-      const shards = int.fromEnvironment("TINY_SHARDS", defaultValue: 1);
-      expect(shard, inInclusiveRange(0, shards - 1));
-      final root = await tinyRoot();
-      expect(await root.exists(), isFalse);
-      final store = TinyStore(root);
-      final failures = <String>[];
-      try {
-        await install(store, "en");
-        for (final (index, code) in codes.indexed) {
-          if (index % shards != shard) continue;
-          try {
-            await install(store, code);
-            await store.activate(true);
-            for (final (src, dst) in [("en", code), (code, "en")]) {
-              try {
-                final timer = Stopwatch()..start();
-                final input = samples[src]!;
-                final result = await translateLocally(input, src, dst);
-                debugPrintSynchronously(
-                  "TINY_ROW ${jsonEncode([src, dst, timer.elapsedMilliseconds, result])}",
-                );
-                if (src == "th" &&
-                    !result.first.toLowerCase().contains("water")) {
-                  failures.add("Thai vowel normalization failed");
+  testWidgets(
+    "English and all remaining TinyTranslate pairs",
+    (tester) async {
+      await tester.runAsync(() async {
+        final codes = tinyLanguages.keys.toSet()..removeAll(["en", "fa"]);
+        expect(samples.keys, unorderedEquals(["en", ...codes]));
+        const shard = int.fromEnvironment("TINY_SHARD");
+        const shards = int.fromEnvironment("TINY_SHARDS", defaultValue: 1);
+        expect(shard, inInclusiveRange(0, shards - 1));
+        final root = await tinyRoot();
+        expect(await root.exists(), isFalse);
+        final store = TinyStore(root);
+        final failures = <String>[];
+        try {
+          await install(store, "en");
+          for (final (index, code) in codes.indexed) {
+            if (index % shards != shard) continue;
+            try {
+              await install(store, code);
+              await store.activate(true);
+              for (final (src, dst) in [("en", code), (code, "en")]) {
+                try {
+                  final timer = Stopwatch()..start();
+                  final input = samples[src]!;
+                  final result = await translateLocally(input, src, dst);
+                  debugPrintSynchronously(
+                    "TINY_ROW ${jsonEncode([src, dst, timer.elapsedMilliseconds, result])}",
+                  );
+                  if (src == "th" &&
+                      !result.first.toLowerCase().contains("water")) {
+                    failures.add("Thai vowel normalization failed");
+                  }
+                  if (result.length != input.length ||
+                      result.any((s) => s.trim().isEmpty || s.contains("�")) ||
+                      listEquals(input, result)) {
+                    failures.add("$src->$dst invalid output");
+                  }
+                } catch (error) {
+                  failures.add("$src->$dst $error");
                 }
-                if (result.length != input.length ||
-                    result.any((s) => s.trim().isEmpty || s.contains("�")) ||
-                    listEquals(input, result)) {
-                  failures.add("$src->$dst invalid output");
-                }
-              } catch (error) {
-                failures.add("$src->$dst $error");
               }
+            } catch (error) {
+              failures.add("$code installation: $error");
+            } finally {
+              await store.remove(code);
             }
-          } catch (error) {
-            failures.add("$code installation: $error");
-          } finally {
-            await store.remove(code);
           }
+          expect(failures, isEmpty);
+        } finally {
+          if (await root.exists()) await root.delete(recursive: true);
         }
-        expect(failures, isEmpty);
-      } finally {
-        if (await root.exists()) await root.delete(recursive: true);
-      }
-    });
-  }, timeout: const Timeout(Duration(minutes: 40)));
+      });
+    },
+    skip: !Platform.isAndroid,
+    timeout: const Timeout(Duration(minutes: 40)),
+  );
 }
