@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
  * Offline text recognition backed by PaddleOCR's PP-OCR models (Apache-2.0)
  * running on ONNX Runtime (MIT).
  *
- * Models come from the APK or a local Resource Store directory. Detection is shared by
+ * Models come from the local Resource Store directory. Detection is shared by
  * every writing system; the recognition sessions of all enabled models run on
  * the same detected crops and the most confident line wins. This lets models
  * for different scripts work together on the same screenshot instead of
@@ -65,9 +65,11 @@ class OcrEngine(
         val characters: List<String>,
         val scripts: Set<String>,
     ) {
-        val ketab = "persian" in scripts &&
-            session.inputNames == setOf("image", "widths") &&
-            session.outputNames.containsAll(listOf("logprobs", "lengths"))
+        val ketab = KetabReaderContract.isKetabReader(
+            scripts,
+            session.inputNames,
+            session.outputNames,
+        )
     }
 
     private data class RecognizedLine(
@@ -100,7 +102,9 @@ class OcrEngine(
                         model.open(RECOGNITION_FILE),
                         options,
                     )
-                    val characters = readCharacters(File(model.directory, KEYS_FILE))
+                    val characters = KetabReaderContract.readCharacters(
+                        File(model.directory, KetabReaderContract.KEYS_FILE),
+                    )
                     loaded += Recognizer(
                         session = rec,
                         inputName = rec.inputNames.first(),
@@ -480,7 +484,6 @@ class OcrEngine(
         )
         const val DETECTION_FILE = "det.onnx"
         const val RECOGNITION_FILE = "rec.onnx"
-        const val KEYS_FILE = "keys.txt"
         const val DETECTION_MAX_SIDE = 1024
         const val RECOGNITION_HEIGHT = 48
         const val RECOGNITION_MAX_WIDTH = 3200
@@ -496,10 +499,5 @@ class OcrEngine(
             val bytes = input.use { it.readBytes() }
             return OrtEnvironment.getEnvironment().createSession(bytes, options)
         }
-
-        fun readCharacters(file: File): List<String> =
-            file.bufferedReader(Charsets.UTF_8).use { reader ->
-                reader.readLines()
-            }
     }
 }

@@ -392,6 +392,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
   final ScreenOcrPreferences _preferences = ScreenOcrPreferences();
 
   bool _scriptLoaded = false;
+  bool _modelsLoaded = false;
   int _modelsRevision = 0;
   int _refreshSequence = 0;
   ScreenOcrScript _script = ScreenOcrScript.auto;
@@ -415,6 +416,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
       }
       if (activeModels != null && revision == _modelsRevision) {
         _activeModels = activeModels;
+        _modelsLoaded = true;
       }
     });
   }
@@ -467,6 +469,7 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
     setState(() {
       _modelsRevision++;
       _activeModels = activeModels;
+      _modelsLoaded = true;
     });
   }
 
@@ -518,17 +521,18 @@ class _OcrSettingsSectionState extends State<OcrSettingsSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                _activeModels.isEmpty
-                    ? locale.screenOcrModelMissing
-                    : _activeModels
-                          .map(
-                            (model) =>
-                                model.name.isNotEmpty ? model.name : model.id,
-                          )
-                          .where((name) => name.isNotEmpty)
-                          .join(", "),
-              ),
+              if (_modelsLoaded)
+                Text(
+                  _activeModels.isEmpty
+                      ? locale.screenOcrModelMissing
+                      : _activeModels
+                            .map(
+                              (model) =>
+                                  model.name.isNotEmpty ? model.name : model.id,
+                            )
+                            .where((name) => name.isNotEmpty)
+                            .join(", "),
+                ),
               const SizedBox(height: 4),
               TextButton(
                 style: TextButton.styleFrom(
