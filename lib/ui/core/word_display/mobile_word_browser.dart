@@ -300,7 +300,7 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
   /// Reads membership and reports whether the read succeeded. A failed read
   /// leaves [_isStared] unknown so the overflow toggle stays disabled and can
   /// be retried, instead of treating a saved word as unsaved.
-  Future<bool> _loadStar() async {
+  Future<bool> _loadStar({bool invalidate = true}) async {
     final word = widget.word;
     if (word.isEmpty) {
       _starFuture = null;
@@ -309,9 +309,12 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
       return true;
     }
     // Invalidate the previous word's membership before awaiting the read so a
-    // menu opened in the meantime cannot act on stale state.
-    _isStared = null;
-    _starReadFailed = false;
+    // menu opened in the meantime cannot act on stale state. An explicit
+    // menu-open refresh keeps the shown value instead of briefly disabling it.
+    if (invalidate) {
+      _isStared = null;
+      _starReadFailed = false;
+    }
     final future = wordbookDao.wordExist(word);
     _starFuture = future;
     try {
@@ -415,7 +418,7 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
         // Retry a failed membership read (and refresh any external change) when
         // the menu opens; the shared wordbookRevision listener keeps toggles
         // from the floating button in sync while this bar stays mounted.
-        onOpened: () => unawaited(_loadStar()),
+        onOpened: () => unawaited(_loadStar(invalidate: false)),
         onSelected: (value) {
           switch (value) {
             case "retry_star":

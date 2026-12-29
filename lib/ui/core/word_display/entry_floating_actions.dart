@@ -7,6 +7,7 @@ import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_translation.dart";
 import "package:flutter/services.dart";
+import "package:flutter_inappwebview/flutter_inappwebview.dart";
 import "package:material_ui/material_ui.dart";
 
 /// Preference key for the bookmark button's normalized floating position.
@@ -65,8 +66,8 @@ class EntryFloatingActionsOverlay extends StatefulWidget {
 }
 
 /// Adds the draggable entry action buttons over [child] when [enabled] is
-/// true. The translation button only appears while [dictId] has a WebView
-/// entry translation target.
+/// true. The translation button only appears while one of [dictIds] has a
+/// WebView entry translation target.
 ///
 /// Hosts without a bottom action bar ([hasBottomBar] == false) get a floating
 /// overflow menu in [EntrySecondaryActionsPlacement.overflow] placement and
@@ -78,7 +79,7 @@ class EntryFloatingActionsLayer extends StatelessWidget {
     required this.enabled,
     required this.word,
     required this.child,
-    this.dictId,
+    this.dictIds = const [],
     this.bottomInset = 0.0,
     this.hasBottomBar = true,
   });
@@ -87,9 +88,12 @@ class EntryFloatingActionsLayer extends StatelessWidget {
   final String word;
   final Widget child;
 
-  /// The dictionary of the entry on screen, used to scope translation to the
-  /// displayed entry rather than any active WebView on the route.
-  final int? dictId;
+  /// Candidate dictionaries of the entry on screen, in priority order, used to
+  /// scope translation to the displayed entry rather than any active WebView on
+  /// the route. The first candidate with a registered translation target wins;
+  /// an expanded-panel host can pass all expanded dictionaries so a native
+  /// StarDict panel does not hide a visible WebView panel's translation.
+  final List<int> dictIds;
 
   /// Reserved bottom space (e.g. bottom dictionary tabs).
   final double bottomInset;
@@ -104,7 +108,11 @@ class EntryFloatingActionsLayer extends StatelessWidget {
     return ValueListenableBuilder(
       valueListenable: entryTranslationRevision,
       builder: (context, _, _) {
-        final controller = entryTranslationControllerFor(dictId);
+        InAppWebViewController? controller;
+        for (final dictId in dictIds) {
+          controller = entryTranslationControllerFor(dictId);
+          if (controller != null) break;
+        }
         final placement = settings.entrySecondaryActionsPlacement;
         final barLess = !hasBottomBar;
         return ValueListenableBuilder(

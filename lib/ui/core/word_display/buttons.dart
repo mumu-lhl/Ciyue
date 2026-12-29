@@ -44,9 +44,9 @@ Future<void> toggleStarWord(
       await wordbookModel.add(word);
     }
 
-    await autoExportWordbook();
     wordbookRevision.value++;
     onUpdated();
+    await autoExportWordbook();
   }
 
   if (wordbookTagsDao.tagExist) {
@@ -78,9 +78,9 @@ Future<void> toggleStarWord(
                   onTap: () async {
                     Navigator.of(context).pop();
                     await wordbookModel.removeWordWithAllTags(word);
-                    await autoExportWordbook();
                     wordbookRevision.value++;
                     onUpdated();
+                    await autoExportWordbook();
                   },
                 ),
             ],
@@ -112,9 +112,9 @@ Future<void> toggleStarWord(
                   }
                 }
 
-                await autoExportWordbook();
                 wordbookRevision.value++;
                 onUpdated();
+                await autoExportWordbook();
               },
             ),
           ],
@@ -195,8 +195,9 @@ class _WordStarFloatingButtonState extends State<WordStarFloatingButton> {
     return FutureBuilder<bool>(
       future: stared,
       builder: (BuildContext context, AsyncSnapshot<bool> snapshot) {
-        final isStared = snapshot.data ?? false;
-        final hasData = snapshot.hasData;
+        final done = snapshot.connectionState == ConnectionState.done;
+        final hasData = done && snapshot.hasData;
+        final isStared = hasData ? snapshot.data! : false;
         return Semantics(
           button: true,
           label: locale.wordBook,
@@ -475,14 +476,15 @@ class _WordStarIconButtonState extends State<WordStarIconButton> {
     return FutureBuilder<bool>(
       future: stared,
       builder: (context, snapshot) {
-        final isStared = snapshot.data ?? false;
+        final done = snapshot.connectionState == ConnectionState.done;
+        final isStared = done && snapshot.hasData ? snapshot.data! : false;
         return IconButton(
           tooltip: locale.wordBook,
           icon: Icon(
             isStared ? Icons.star : Icons.star_outline,
             color: isStared ? Theme.of(context).colorScheme.primary : null,
           ),
-          onPressed: snapshot.hasData
+          onPressed: done && snapshot.hasData
               ? () => toggleStarWord(
                   context,
                   widget.word,

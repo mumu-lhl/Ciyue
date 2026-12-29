@@ -318,7 +318,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
     return EntryFloatingActionsLayer(
       enabled: enabled,
       word: _word,
-      dictId: _entryDictId,
+      dictIds: _entryDictId != null ? [_entryDictId!] : const [],
       bottomInset: bottomInset,
       hasBottomBar: widget.bottomNavigationBar != null,
       child: child,
