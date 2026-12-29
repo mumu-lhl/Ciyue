@@ -60,24 +60,30 @@ class LectureQueue {
       failed();
     }
 
-    // A timeout releases the caller, but only completion releases the decoder.
-    var expired = false;
-    final operation = _recognition.then((_) async {
-      if (_closed || expired) return "";
-      return (await recognize()).trim();
+    // Start the deadline only after acquiring the decoder. A timeout releases
+    // the caller, but only completion of the underlying decode releases ownership.
+    final result = Completer<String>();
+    _recognition = _recognition.then((_) async {
+      if (_closed) {
+        result.complete("");
+        return;
+      }
+      final operation = Future<String>.sync(recognize);
+      result.complete(operation.timeout(timeout));
+      try {
+        await operation;
+      } catch (_) {
+        // The timed result reports the failure; keep the decoder chain usable.
+      }
     });
-    _recognition = operation.then<void>((_) {}, onError: (Object _) {});
-    final ready = operation
-        .timeout(timeout)
-        .then<void>(
-          (text) {
-            original = text;
-          },
-          onError: (Object _) {
-            expired = true;
-            if (!interim) fail();
-          },
-        );
+    final ready = result.future.then<void>(
+      (text) {
+        original = text.trim();
+      },
+      onError: (Object _) {
+        if (!interim) fail();
+      },
+    );
     if (interim) {
       return ready.then((_) {
         if (displayPreview != null) {

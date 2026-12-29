@@ -209,7 +209,7 @@ class _ConversationPageState extends State<ConversationPage>
       );
       if (!mounted || accepted != true || busy) return;
     }
-    final id = ++generation;
+    final id = nextGeneration();
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20);
     download = client;
@@ -380,7 +380,7 @@ class _ConversationPageState extends State<ConversationPage>
   Future<void> manageStream(LectureModel model) async {
     final root = modelRoot;
     if (busy || root == null) return;
-    final id = ++generation;
+    final id = nextGeneration();
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20);
     download = client;
@@ -465,7 +465,7 @@ class _ConversationPageState extends State<ConversationPage>
         captions.addAll(retained);
       });
     }
-    final id = ++generation;
+    final id = nextGeneration();
     final l = AppLocalizations.of(context)!;
     setState(() => checking = true);
     try {
@@ -853,7 +853,10 @@ class _ConversationPageState extends State<ConversationPage>
 
   bool get active => lecture != null || session.busy || playing || checking;
 
-  int generation = 0;
+  // Native lecture events may still be in transit when this page is recreated.
+  static int _lastGeneration = 0;
+  int generation = ++_lastGeneration;
+  int nextGeneration() => generation = ++_lastGeneration;
   bool get busy => active || looping;
   final translation = ConversationTranslation();
   final books = <String, ({int id, String name})>{};
@@ -1103,7 +1106,7 @@ class _ConversationPageState extends State<ConversationPage>
   }
 
   void cancel() {
-    generation++;
+    nextGeneration();
     if (lecture != null) {
       lecture!.close();
       decoder?.close();
@@ -1168,7 +1171,7 @@ class _ConversationPageState extends State<ConversationPage>
 
   Future<void> replay(String text, String lang) async {
     if (busy) return;
-    final id = ++generation;
+    final id = nextGeneration();
     setState(() => playing = true);
     try {
       await speak(text, lang);
@@ -1183,7 +1186,7 @@ class _ConversationPageState extends State<ConversationPage>
 
   Future<void> checkSupport({bool warn = false, String? download}) async {
     if (busy) return;
-    final id = ++generation;
+    final id = nextGeneration();
     setState(() => checking = true);
     var info = const SpeechSupport(0, false);
     try {
@@ -1250,7 +1253,7 @@ class _ConversationPageState extends State<ConversationPage>
   Future<void> testLocal() async {
     if (busy || !local) return;
     final l = AppLocalizations.of(context)!;
-    final id = ++generation;
+    final id = nextGeneration();
     setState(() => checking = true);
     var error = l.conversationTestFail;
     try {
@@ -1277,7 +1280,7 @@ class _ConversationPageState extends State<ConversationPage>
 
   Future<void> start(String first) async {
     if (busy || !canStart(first)) return;
-    final id = ++generation;
+    final id = nextGeneration();
     setState(() => looping = true);
     try {
       await alternateTurns(first, (lang) async {
@@ -1299,7 +1302,7 @@ class _ConversationPageState extends State<ConversationPage>
   Future<bool> run(String from, {bool mic = false}) async {
     if (active || (!mic && looping)) return false;
     FocusScope.of(context).unfocus();
-    final id = mic ? generation : ++generation;
+    final id = mic ? generation : nextGeneration();
     final l = AppLocalizations.of(context)!;
     var source = from;
     final result = session.turn(
@@ -1386,7 +1389,7 @@ class _ConversationPageState extends State<ConversationPage>
 
   Future<void> backTranslate(String from, String text) async {
     if (busy) return;
-    final id = ++generation;
+    final id = nextGeneration();
     final l = AppLocalizations.of(context)!;
     setState(() => checking = true);
     try {
@@ -1624,7 +1627,7 @@ class _ConversationPageState extends State<ConversationPage>
         return;
       }
       if (!mounted || initial != generation || busy || !local) return;
-      id = ++generation;
+      id = nextGeneration();
       setState(() => checking = true);
       final target = ConversationPair.target(from);
       final original = <String>[];

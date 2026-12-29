@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:ciyue/services/lecture_queue.dart";
+import "package:fake_async/fake_async.dart";
 import "package:test/test.dart";
 
 void main() {
@@ -192,6 +193,36 @@ void main() {
     gate.complete("late");
     await next;
     expect(events, ["listen final", "fa en final", "output final"]);
+  });
+
+  test("each final gets its full recognition deadline without overlap", () {
+    fakeAsync((clock) {
+      queue = LectureQueue("fa");
+      final firstGate = Completer<void>();
+      final secondGate = Completer<void>();
+      unawaited(send("one", recognition: firstGate.future));
+      clock.flushMicrotasks();
+      clock.elapse(const Duration(seconds: 3));
+      unawaited(send("two", recognition: secondGate.future));
+      clock.elapse(const Duration(seconds: 57));
+      expect(events, ["listen one"]);
+      firstGate.complete();
+      clock.flushMicrotasks();
+      expect(events, containsAll(["output one", "listen two"]));
+      clock.elapse(const Duration(seconds: 10));
+      expect(events, isNot(contains("failed")));
+      secondGate.complete();
+      clock.flushMicrotasks();
+      expect(events.where((event) => event.startsWith("listen")), [
+        "listen one",
+        "listen two",
+      ]);
+      expect(events.where((event) => event.startsWith("output")), [
+        "output one",
+        "output two",
+      ]);
+      expect(events, isNot(contains("failed")));
+    });
   });
 
   test("a stalled recognizer fails once and releases drain", () async {
