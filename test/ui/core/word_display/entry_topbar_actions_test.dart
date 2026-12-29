@@ -279,6 +279,10 @@ void main() {
       tester.getRect(group).center.dx,
       lessThan(tester.getRect(back).center.dx),
     );
+    expect(
+      tester.widget<AppBar>(find.byType(AppBar).first).leadingWidth,
+      entryLeadingWithGroupWidth,
+    );
   });
 
   testWidgets(
@@ -349,6 +353,49 @@ void main() {
     expect(find.byType(GroupSelectorButton), findsNothing);
     expect(find.byType(BackButton), findsOneWidget);
   });
+
+  for (final style in [
+    DictionarySwitchStyle.tag,
+    DictionarySwitchStyle.expansion,
+  ]) {
+    testWidgets(
+      "${style.name} empty groups do not reserve the group leading slot",
+      (tester) async {
+        usePhoneSurface(tester);
+        settings.showSidebarIcon = true;
+        settings.dictionarySwitchStyle = style;
+        dictManager.groups = const [];
+
+        final router = GoRouter(
+          initialLocation: "/word/apple",
+          routes: [
+            GoRoute(
+              path: "/word/:word",
+              builder: (context, state) =>
+                  WordDisplay(word: state.pathParameters["word"]!),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(buildEntryApp(router: router));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.byType(GroupSelectorButton), findsNothing);
+        expect(
+          style == DictionarySwitchStyle.expansion
+              ? find.byIcon(Icons.arrow_back)
+              : find.byType(BackButton),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<AppBar>(find.byType(AppBar).first).leadingWidth,
+          isNot(entryLeadingWithGroupWidth),
+        );
+      },
+    );
+  }
 
   testWidgets("wide entry keeps shared actions flat without overflow", (
     tester,

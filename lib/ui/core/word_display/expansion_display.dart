@@ -264,7 +264,8 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
         !customActions &&
         !widget.inLookupPopup &&
         settings.showSidebarIcon &&
-        widget.showBackButton;
+        widget.showBackButton &&
+        dictManager.groups.isNotEmpty;
     final leadingWithGroup = !isDesktopScreen && showGroupSelector;
     final leadingBackButton = widget.showBackButton
         ? IconButton(

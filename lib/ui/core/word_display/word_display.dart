@@ -765,7 +765,8 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
         !customActions &&
         !widget.inLookupPopup &&
         settings.showSidebarIcon &&
-        widget.showBackButton;
+        widget.showBackButton &&
+        dictManager.groups.isNotEmpty;
     final leadingWithGroup = !isDesktopScreen && showGroupSelector;
     final leadingBackButton = widget.showBackButton
         ? BackButton(onPressed: () => _goBack(context))
