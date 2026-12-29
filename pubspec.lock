@@ -1686,7 +1686,7 @@ packages:
     dependency: "direct main"
     description:
       name: sherpa_onnx
-      sha256: "d890890e71eb3d3f32f40871df1b412e457bf82f1fd27094f7fdab0e285d8536"
+      sha256: d890890e71eb3d3f32f40871df1b412e457bf82f1fd27094f7fdab0e285d8536
       url: "https://pub.dev"
     source: hosted
     version: "2.0.4"
@@ -1702,7 +1702,7 @@ packages:
     dependency: transitive
     description:
       name: sherpa_onnx_android_armeabi
-      sha256: "bd7750930cfa8248eae0249ef360b93e4ca59f1f783ebb08d11205078ea9f12c"
+      sha256: bd7750930cfa8248eae0249ef360b93e4ca59f1f783ebb08d11205078ea9f12c
       url: "https://pub.dev"
     source: hosted
     version: "2.0.4"
