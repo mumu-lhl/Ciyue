@@ -137,6 +137,13 @@ class HomeModel extends ChangeNotifier {
 
   final searchController = SearchController();
   final searchBarFocusNode = FocusNode();
+  final homeTabActive = ValueNotifier<bool>(true);
+
+  @override
+  void dispose() {
+    homeTabActive.dispose();
+    super.dispose();
+  }
 
   List<String> get tabs =>
       List.unmodifiable(_tabs.map((tab) => tab.currentWord));

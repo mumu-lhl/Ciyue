@@ -53,7 +53,13 @@ class MainPage {
 class _HomeState extends ConsumerState<Home> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   late String searchWord;
-  var _currentIndex = 0;
+  int _selectedPage = 0;
+  int get _currentIndex => _selectedPage;
+  set _currentIndex(int index) {
+    _selectedPage = index;
+    ref.read(homeModelProvider).homeTabActive.value = index == 0;
+  }
+
   // null = follow the automatic size rule; otherwise the reader's manual
   // choice for this run (horizontal top row / vertical rail).
   bool? _navStyleOverride;
@@ -389,6 +395,7 @@ class _HomeState extends ConsumerState<Home> {
   void initState() {
     super.initState();
 
+    ref.read(homeModelProvider).homeTabActive.value = _currentIndex == 0;
     MainPage.setScreenIndex = (int index) {
       setState(() {
         _currentIndex = index;

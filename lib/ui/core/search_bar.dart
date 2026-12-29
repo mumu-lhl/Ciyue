@@ -297,29 +297,42 @@ class _WordSearchBarWithSuggestionsState
       _cancelLookup();
       return;
     }
+    final homeActive = widget.isHome
+        ? ref.read(homeModelProvider).homeTabActive
+        : null;
+    if (homeActive?.value == false) return;
     _lookupOwner?._cancelLookup();
     _lookupOwner = this;
     final id = ++_lookupId;
     final l = AppLocalizations.of(context)!;
     final route = ModalRoute.of(context);
     final original = controller.text;
+    bool ownsLookup() =>
+        mounted &&
+        id == _lookupId &&
+        identical(_lookupOwner, this) &&
+        homeActive?.value != false;
+
+    void onTabChanged() {
+      if (mounted && id == _lookupId && homeActive?.value == false) {
+        _cancelLookup();
+      }
+    }
+
+    homeActive?.addListener(onTabChanged);
     setState(() => _recognizing = true);
     try {
       if (!await mic.Permission.microphone.request().isGranted ||
-          id != _lookupId ||
-          !mounted ||
+          !ownsLookup() ||
           route?.isCurrent == false) {
         return;
       }
       final cancellation = _lookupCancellation = Completer<String>();
       final word = await Future.any([
-        tinySearchWord(
-          cancelled: () => id != _lookupId || !identical(_lookupOwner, this),
-        ),
+        tinySearchWord(cancelled: () => !ownsLookup()),
         cancellation.future,
       ]);
-      if (id != _lookupId ||
-          !mounted ||
+      if (!ownsLookup() ||
           route?.isCurrent == false ||
           original != controller.text) {
         return;
@@ -327,11 +340,12 @@ class _WordSearchBarWithSuggestionsState
       if (word.isEmpty) throw const FormatException();
       _openWord(controller, word);
     } catch (_) {
-      if (id == _lookupId && mounted && route?.isCurrent != false) {
+      if (mounted && ownsLookup() && route?.isCurrent != false) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(l.tinyError)));
       }
     } finally {
+      homeActive?.removeListener(onTabChanged);
       if (mounted && id == _lookupId) {
         _releaseLookup();
         _lookupCancellation = null;

@@ -304,7 +304,9 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     private fun cancel() {
         mediaGeneration++
         decodeCancellation.cancelRegular()
-        cancelCapture()
+        // Stop belongs to Conversation. A pending speech request without a
+        // microphone task must still finish after a previous search capture.
+        if (!searchCapture || capture == null) cancelCapture()
     }
 
     private fun cancelCapture() {
@@ -317,7 +319,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
         picker?.success(if (pickingK8) null else false)
         picker = null
         selected = null
-        decodeCancellation.cancelSearch()
+        cancelSearch()
         lecture.dispose()
         peer.close()
         channel.setMethodCallHandler(null)
