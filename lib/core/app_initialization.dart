@@ -691,6 +691,7 @@ const preferencesAllowList = <String>{
   "entryFloatingTranslatePosition",
   "entryFloatingAiRefreshPosition",
   "entryFloatingAiEditPosition",
+  "entryFloatingPronouncePosition",
   "rockerGestureAction",
   "wheelGestureAction",
   "translationProvider",

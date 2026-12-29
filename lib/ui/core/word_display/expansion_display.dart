@@ -377,7 +377,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           if (!customActions && isDesktopScreen) ...[
             WordPronounceIconButton(word: widget.word),
             WordStarIconButton(word: widget.word),
-            const WordTranslateIconButton(),
+            WordTranslateIconButton(dictIds: expandedDictIds),
             // The AI edit button pushes a route, which the popup has none
             // of, so no AI buttons are shown there at all.
             if (isAIExplainTabSelected && !widget.inLookupPopup) ...[

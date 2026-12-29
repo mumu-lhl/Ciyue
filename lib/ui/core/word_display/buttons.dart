@@ -182,6 +182,7 @@ class _WordStarFloatingButtonState extends State<WordStarFloatingButton> {
   }
 
   void checkStared() {
+    if (!mounted) return;
     setState(() {
       stared = wordbookDao.wordExist(widget.word);
     });
@@ -259,20 +260,43 @@ class WordTranslateFloatingButton extends StatelessWidget {
 /// App bar entry-translation button. Hidden when no WebView entry is on
 /// screen so native StarDict and non-Android platforms do not get a dead icon.
 class WordTranslateIconButton extends StatelessWidget {
-  const WordTranslateIconButton({super.key});
+  const WordTranslateIconButton({super.key, this.dictIds});
+
+  /// Candidate dictionaries in priority order. When given, the controller is
+  /// resolved from these panels instead of the global active dictionary.
+  final List<int>? dictIds;
+
+  Widget _buildButton(
+    BuildContext context,
+    InAppWebViewController? controller,
+  ) {
+    if (controller == null) return const SizedBox.shrink();
+    return IconButton(
+      tooltip: AppLocalizations.of(context)!.translateEntry,
+      icon: const Icon(Icons.translate),
+      onPressed: () => unawaited(showEntryTranslation(context, controller)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final ids = dictIds;
+    if (ids != null) {
+      return ValueListenableBuilder(
+        valueListenable: entryTranslationRevision,
+        builder: (context, _, _) {
+          InAppWebViewController? controller;
+          for (final id in ids) {
+            controller = entryTranslationControllerFor(id);
+            if (controller != null) break;
+          }
+          return _buildButton(context, controller);
+        },
+      );
+    }
     return ValueListenableBuilder(
       valueListenable: activeEntryTranslationController,
-      builder: (context, controller, _) {
-        if (controller == null) return const SizedBox.shrink();
-        return IconButton(
-          tooltip: AppLocalizations.of(context)!.translateEntry,
-          icon: const Icon(Icons.translate),
-          onPressed: () => unawaited(showActiveEntryTranslation(context)),
-        );
-      },
+      builder: (context, controller, _) => _buildButton(context, controller),
     );
   }
 }
@@ -464,6 +488,7 @@ class _WordStarIconButtonState extends State<WordStarIconButton> {
   }
 
   void checkStared() {
+    if (!mounted) return;
     setState(() {
       stared = wordbookDao.wordExist(widget.word);
     });
@@ -501,7 +526,14 @@ class _WordStarIconButtonState extends State<WordStarIconButton> {
 class WordPronounceIconButton extends ConsumerStatefulWidget {
   final String word;
 
-  const WordPronounceIconButton({super.key, required this.word});
+  /// Render as a small FAB for floating action overlays.
+  final bool floating;
+
+  const WordPronounceIconButton({
+    super.key,
+    required this.word,
+    this.floating = false,
+  });
 
   @override
   ConsumerState<WordPronounceIconButton> createState() =>
@@ -520,6 +552,13 @@ class _WordPronounceIconButtonState
     final audioModel = ref.watch(audioModelProvider);
     final isPlaying = audioModel.isWordPlaying(widget.word);
     final colorScheme = Theme.of(context).colorScheme;
+    final icon = isPlaying
+        ? AudioWaveformIcon(
+            key: const ValueKey("playing"),
+            color: colorScheme.primary,
+            size: 20,
+          )
+        : const Icon(Icons.volume_up, key: ValueKey("idle"));
 
     return LongPressDetector(
       onPressStart: () => _longPressHandled = false,
@@ -527,25 +566,34 @@ class _WordPronounceIconButtonState
         _longPressHandled = true;
         unawaited(showPronunciationSettingsSheet(context, widget.word));
       },
-      child: IconButton(
-        tooltip: locale.readLoudly,
-        icon: isPlaying
-            ? AudioWaveformIcon(
-                key: const ValueKey("playing"),
-                color: colorScheme.primary,
-                size: 20,
-              )
-            : const Icon(Icons.volume_up, key: ValueKey("idle")),
-        onPressed: () {
-          // A long press has already opened the settings, so the tap that
-          // comes with the release must not also play the word.
-          if (_longPressHandled) {
-            _longPressHandled = false;
-            return;
-          }
-          unawaited(playWordPronunciation(context, widget.word));
-        },
-      ),
+      child: widget.floating
+          ? FloatingActionButton.small(
+              heroTag: null,
+              tooltip: locale.readLoudly,
+              foregroundColor: colorScheme.primary,
+              backgroundColor: colorScheme.primaryContainer,
+              onPressed: () {
+                if (_longPressHandled) {
+                  _longPressHandled = false;
+                  return;
+                }
+                unawaited(playWordPronunciation(context, widget.word));
+              },
+              child: icon,
+            )
+          : IconButton(
+              tooltip: locale.readLoudly,
+              icon: icon,
+              onPressed: () {
+                // A long press has already opened the settings, so the tap that
+                // comes with the release must not also play the word.
+                if (_longPressHandled) {
+                  _longPressHandled = false;
+                  return;
+                }
+                unawaited(playWordPronunciation(context, widget.word));
+              },
+            ),
     );
   }
 }

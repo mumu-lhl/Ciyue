@@ -3,6 +3,7 @@ import "dart:async";
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/repositories/settings.dart";
+import "package:ciyue/services/toast.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/search_bar.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
@@ -426,7 +427,16 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
               break;
             case "toggle_star":
               final current = _isStared;
-              if (current != null) {
+              if (current == null) {
+                unawaited(
+                  ToastService.show(
+                    locale.bookmarkRefreshFailed,
+                    context,
+                    type: ToastType.error,
+                  ),
+                );
+                unawaited(_loadStar());
+              } else {
                 unawaited(
                   toggleStarWord(
                     context,

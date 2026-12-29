@@ -290,6 +290,7 @@ void main() {
     await tester.pump();
 
     expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.volume_up), findsOneWidget);
     expect(find.byIcon(Icons.star_outline), findsNothing);
   });
 
@@ -324,5 +325,6 @@ void main() {
 
     expect(find.byIcon(Icons.refresh), findsOneWidget);
     expect(find.byIcon(Icons.edit), findsOneWidget);
+    expect(find.byIcon(Icons.volume_up), findsOneWidget);
   });
 }

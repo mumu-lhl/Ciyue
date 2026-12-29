@@ -22,6 +22,10 @@ const String entryFloatingAiRefreshPositionKey =
     "entryFloatingAiRefreshPosition";
 const String entryFloatingAiEditPositionKey = "entryFloatingAiEditPosition";
 
+/// Preference key for the pronunciation fallback on hosts without a bar.
+const String entryFloatingPronouncePositionKey =
+    "entryFloatingPronouncePosition";
+
 const double _actionExtent = 48.0;
 const double _actionGap = 8.0;
 
@@ -30,6 +34,7 @@ class EntryFloatingActionSpec {
   const EntryFloatingActionSpec({
     required this.positionKey,
     required this.builder,
+    this.draggable = true,
   });
 
   /// Preference key storing this action's normalized `x,y` top-left position.
@@ -37,6 +42,10 @@ class EntryFloatingActionSpec {
 
   /// Builds the button itself.
   final WidgetBuilder builder;
+
+  /// Whether a long press moves this action. Non-draggable actions keep their
+  /// stacked slot and retain their own long-press gesture (pronunciation).
+  final bool draggable;
 }
 
 /// Lays [actions] over [child] and lets each one be moved by a long press.
@@ -119,6 +128,12 @@ class EntryFloatingActionsLayer extends StatelessWidget {
           valueListenable: entryAIActionsVisible,
           builder: (context, aiVisible, _) {
             final actions = <EntryFloatingActionSpec>[];
+            EntryFloatingActionSpec pronounceSpec() => EntryFloatingActionSpec(
+              positionKey: entryFloatingPronouncePositionKey,
+              draggable: false,
+              builder: (_) =>
+                  WordPronounceIconButton(word: word, floating: true),
+            );
             if (placement == EntrySecondaryActionsPlacement.overflow) {
               // With a bottom bar the overflow menu lives in the bar; only
               // bar-less hosts need a floating overflow button.
@@ -134,6 +149,7 @@ class EntryFloatingActionsLayer extends StatelessWidget {
                     ),
                   ),
                 );
+                actions.add(pronounceSpec());
               }
             } else {
               actions.add(
@@ -142,6 +158,10 @@ class EntryFloatingActionsLayer extends StatelessWidget {
                   builder: (_) => WordStarFloatingButton(word: word),
                 ),
               );
+              // A bar-less host has no bottom bar pronunciation button.
+              if (barLess) {
+                actions.add(pronounceSpec());
+              }
               if (controller != null) {
                 actions.add(
                   EntryFloatingActionSpec(
@@ -357,13 +377,31 @@ class _EntryFloatingActionsOverlayState
     double maxTop,
     bool isRtl,
   ) {
-    final dragging = _dragPositions[action.positionKey];
-    final stored = _positions[action.positionKey];
-    final position =
+    final dragging = action.draggable
+        ? _dragPositions[action.positionKey]
+        : null;
+    final stored = action.draggable ? _positions[action.positionKey] : null;
+    final raw =
         dragging ??
         (stored != null
             ? Offset(stored.dx * maxLeft, stored.dy * maxTop)
             : _defaultPosition(index, maxLeft, maxTop, isRtl));
+    final position = Offset(
+      raw.dx.clamp(0.0, maxLeft),
+      raw.dy.clamp(0.0, maxTop),
+    );
+    if (!action.draggable) {
+      return Positioned(
+        left: position.dx,
+        top: position.dy,
+        child: SizedBox(
+          key: ValueKey("entryFloatingAction_${action.positionKey}"),
+          width: _actionExtent,
+          height: _actionExtent,
+          child: Center(child: action.builder(context)),
+        ),
+      );
+    }
     return Positioned(
       left: position.dx,
       top: position.dy,

@@ -602,6 +602,8 @@
   "@addToWordbook": {},
   "removeFromWordbook": "Remove from wordbook",
   "@removeFromWordbook": {},
+  "bookmarkRefreshFailed": "Could not refresh wordbook status. Please try again.",
+  "@bookmarkRefreshFailed": {},
   "showSearchBarInWordDisplayPage": "Show Search Bar in Word Display",
   "@showSearchBarInWordDisplayPage": {},
   "showSearchPane": "Show Search Pane",

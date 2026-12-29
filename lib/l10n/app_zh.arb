@@ -348,6 +348,8 @@
   "@addToWordbook": {},
   "removeFromWordbook": "从词本移除",
   "@removeFromWordbook": {},
+  "bookmarkRefreshFailed": "刷新词书状态失败，请重试。",
+  "@bookmarkRefreshFailed": {},
   "showSearchBarInWordDisplayPage": "在单词显示中显示搜索栏",
   "@showSearchBarInWordDisplayPage": {},
   "showSearchPane": "显示搜索面板",
