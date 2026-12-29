@@ -98,9 +98,6 @@ Future<List<String>> translateLocally(
           );
           response.write(tiny == null ? bergamotScript : tinyScript);
         } else if (assets.containsKey(key)) {
-          if (tiny != null && key.endsWith(".gz")) {
-            response.headers.set(HttpHeaders.contentEncodingHeader, "gzip");
-          }
           response.headers.contentType = ContentType(
             "application",
             key.endsWith(".js")
@@ -109,7 +106,11 @@ Future<List<String>> translateLocally(
                 ? "wasm"
                 : "octet-stream",
           );
-          await response.addStream(assets[key]!.openRead());
+          await serveLocalAsset(
+            response,
+            assets[key]!,
+            gzip: tiny != null && key.endsWith(".gz"),
+          );
         } else {
           response.statusCode = 404;
         }
@@ -154,5 +155,33 @@ Future<List<String>> translateLocally(
   } finally {
     await server.close(force: true);
     await view.dispose();
+  }
+}
+
+Future<void> serveLocalAsset(
+  HttpResponse response,
+  File file, {
+  required bool gzip,
+}) async {
+  final RandomAccessFile handle;
+  try {
+    handle = await file.open();
+  } on FileSystemException {
+    response.statusCode = HttpStatus.notFound;
+    return;
+  }
+  try {
+    if (gzip) response.headers.set(HttpHeaders.contentEncodingHeader, "gzip");
+    await response.addStream(_readAsset(handle));
+  } finally {
+    await handle.close();
+  }
+}
+
+Stream<List<int>> _readAsset(RandomAccessFile handle) async* {
+  while (true) {
+    final chunk = await handle.read(64 * 1024);
+    if (chunk.isEmpty) return;
+    yield chunk;
   }
 }

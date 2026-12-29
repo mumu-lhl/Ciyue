@@ -145,7 +145,7 @@ class _TinyTranslatePageState extends State<TinyTranslatePage> {
             title: Text(l.tinyPrefer),
             subtitle: Text(l.tinyHelp),
             value: active,
-            onChanged: busy || installed.length < 2
+            onChanged: busy || !TinyStore.canToggle(active, installed)
                 ? null
                 : (value) => change((_) => store!.activate(value)),
           ),

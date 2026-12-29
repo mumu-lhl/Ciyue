@@ -1,10 +1,48 @@
 import "dart:io";
 
+import "package:ciyue/services/bergamot/local_engine.dart";
 import "package:ciyue/services/tinytranslate/catalogue.dart";
 import "package:ciyue/services/tinytranslate/packs.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("an incomplete active pair can still be disabled", () async {
+    final root = await Directory.systemTemp.createTemp();
+    addTearDown(() => root.delete(recursive: true));
+    final store = TinyStore(root);
+    for (final name in {...tinyPack("en"), ...tinyPack("fa")}) {
+      await store.file(name).create();
+    }
+    await store.activate(true);
+    await store.file("fa_in.ttpack.gz").delete();
+    final codes = await store.installed();
+    expect(codes, {"en"});
+    expect(TinyStore.canToggle(await store.enabled.exists(), codes), isTrue);
+    await store.activate(false);
+    expect(TinyStore.canToggle(await store.enabled.exists(), codes), isFalse);
+    await expectLater(store.activate(true), throwsStateError);
+  });
+
+  test("a removed model returns 404 without gzip encoding", () async {
+    final root = await Directory.systemTemp.createTemp();
+    addTearDown(() => root.delete(recursive: true));
+    final file = await TinyStore(root).file(tinyCore).create();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      await file.delete();
+      await serveLocalAsset(request.response, file, gzip: true);
+      await request.response.close();
+    });
+    final client = HttpClient()..autoUncompress = false;
+    addTearDown(() => client.close(force: true));
+    final request = await client.get("127.0.0.1", server.port, "/$tinyCore");
+    final response = await request.close();
+    expect(response.statusCode, HttpStatus.notFound);
+    expect(response.headers.value(HttpHeaders.contentEncodingHeader), isNull);
+    await response.drain<void>();
+  });
+
   test("all languages share the core and provide both directions", () {
     expect(tinyLanguages, hasLength(82));
     final files = tinyLanguages.keys.expand(tinyPack).toSet();

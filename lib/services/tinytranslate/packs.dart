@@ -69,6 +69,9 @@ class TinyStore {
     };
   }
 
+  static bool canToggle(bool active, Set<String> installed) =>
+      active || installed.length >= 2;
+
   Future<void> activate(bool value) async {
     if (value) {
       if ((await installed()).length < 2) {
