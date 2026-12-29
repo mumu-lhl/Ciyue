@@ -188,7 +188,7 @@ void main() {
       failed: () => fail("preview stopped lecture"),
     );
     final next = send("final");
-    await Future<void>.value();
+    await Future<void>.delayed(Duration.zero);
     expect(events, isEmpty);
     gate.complete("late");
     await next;

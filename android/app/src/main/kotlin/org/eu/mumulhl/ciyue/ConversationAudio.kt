@@ -13,6 +13,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.Locale
 
 class ConversationAudio(private val activity: Activity, messenger: BinaryMessenger) {
@@ -21,24 +22,59 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     internal val lecture = ConversationLecture(activity, messenger)
     companion object { const val PICK_IMPORT = 4721 }
     private var picker: MethodChannel.Result? = null
+    private var pickingK8 = false
     private var selected: android.net.Uri? = null
 
     fun picked(code: Int, data: Intent?) {
         val request = picker ?: return
         picker = null
         selected = data?.data?.takeIf { code == Activity.RESULT_OK && it.scheme == "content" }
-        request.success(selected != null)
+        if (!pickingK8) return request.success(selected != null)
+        val uri = selected ?: return request.success(null)
+        selected = null
+        kotlin.concurrent.thread {
+            val archive = runCatching {
+                val file = File.createTempFile("k8-", ".zip", activity.cacheDir)
+                try {
+                    checkNotNull(activity.contentResolver.openInputStream(uri)).use { input ->
+                        file.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var remaining = 32 * 1024 * 1024
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                require(count <= remaining)
+                                output.write(buffer, 0, count)
+                                remaining -= count
+                            }
+                        }
+                    }
+                    file
+                } catch (error: Throwable) {
+                    file.delete()
+                    throw error
+                }
+            }.getOrNull()
+            activity.runOnUiThread {
+                if (activity.isDestroyed) archive?.delete()
+                else if (archive == null) request.error("archive", null, null)
+                else request.success(archive.absolutePath)
+            }
+        }
     }
 
-    private fun pick(model: Boolean, result: MethodChannel.Result) {
+    private fun pick(model: Boolean, result: MethodChannel.Result, k8: Boolean = false) {
         if (picker != null) return result.error("busy", null, null)
         selected = null
+        pickingK8 = k8
         picker = result
         try {
             activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
-                if (!model) putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*"))
+                if (k8) {
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/octet-stream"))
+                } else if (!model) putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*"))
             }, PICK_IMPORT)
         } catch (_: RuntimeException) {
             picker = null
@@ -60,6 +96,8 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
         channel.setMethodCallHandler { call, result ->
             if (call.method.startsWith("peer")) {
                 peer.handle(call, result)
+            } else if (call.method == "pickK8") {
+                pick(false, result, k8 = true)
             } else if (call.method == "pickImport") {
                 pick(call.argument<Boolean>("model") == true, result)
             } else if (call.method == "tinyInstall" || call.method == "mediaPcm") {
@@ -276,7 +314,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     }
 
     fun dispose() {
-        picker?.success(false)
+        picker?.success(if (pickingK8) null else false)
         picker = null
         selected = null
         decodeCancellation.cancelSearch()

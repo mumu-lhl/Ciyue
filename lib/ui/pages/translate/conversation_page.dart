@@ -275,20 +275,37 @@ class _ConversationPageState extends State<ConversationPage>
           onTap: busy
               ? null
               : () async {
+                  if (busy) return;
+                  final initial = generation;
+                  int? id;
                   try {
-                    final picked = await channel.invokeMethod<bool>(
-                      "pickImport",
-                      {"model": true},
+                    final picked = await pickForImport(
+                      () => channel.invokeMethod<bool>("pickImport", {
+                        "model": true,
+                      }),
                     );
-                    if (picked != true || !mounted || busy) return;
+                    if (picked != true ||
+                        !mounted ||
+                        busy ||
+                        generation != initial) {
+                      return;
+                    }
+                    id = nextGeneration();
+                    setState(() => checking = true);
                     final ok = await channel.invokeMethod<bool>("tinyInstall");
-                    if (mounted) {
+                    if (mounted && generation == id) {
                       report(
                         ok == true ? l.conversationSaved : l.conversationFailed,
                       );
                     }
                   } catch (_) {
-                    if (mounted) report(l.conversationFailed);
+                    if (mounted && generation == (id ?? initial)) {
+                      report(l.conversationFailed);
+                    }
+                  } finally {
+                    if (mounted && generation == id) {
+                      setState(() => checking = false);
+                    }
                   }
                 },
         ),
@@ -851,13 +868,25 @@ class _ConversationPageState extends State<ConversationPage>
     );
   }
 
-  bool get active => lecture != null || session.busy || playing || checking;
+  bool get active =>
+      lecture != null || session.busy || playing || checking || pickingImport;
 
   // Native lecture events may still be in transit when this page is recreated.
   static int _lastGeneration = 0;
   int generation = ++_lastGeneration;
   int nextGeneration() => generation = ++_lastGeneration;
+  bool pickingImport = false;
   bool get busy => active || looping;
+
+  Future<T> pickForImport<T>(Future<T> Function() pick) async {
+    setState(() => pickingImport = true);
+    try {
+      return await pick();
+    } finally {
+      if (mounted) setState(() => pickingImport = false);
+    }
+  }
+
   final translation = ConversationTranslation();
   final books = <String, ({int id, String name})>{};
   ConversationTone tone = ConversationTone.natural;
@@ -1094,7 +1123,12 @@ class _ConversationPageState extends State<ConversationPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      if (busy && !(lecture != null && (floating || playback))) stop();
+      // An external picker pauses the activity while it owns the selection.
+      if (!pickingImport &&
+          busy &&
+          !(lecture != null && (floating || playback))) {
+        stop();
+      }
       _releaseSpeech();
     }
     if (state == AppLifecycleState.resumed &&
@@ -1621,9 +1655,13 @@ class _ConversationPageState extends State<ConversationPage>
     LectureDecoder? worker;
     int? id;
     try {
-      final path = image ? await pickImageForOcr(context) : null;
+      final path = image
+          ? await pickForImport(() => pickImageForOcr(context))
+          : null;
       if (image && path == null) return;
-      if (!image && await channel.invokeMethod<bool>("pickImport") != true) {
+      if (!image &&
+          await pickForImport(() => channel.invokeMethod<bool>("pickImport")) !=
+              true) {
         return;
       }
       if (!mounted || initial != generation || busy || !local) return;

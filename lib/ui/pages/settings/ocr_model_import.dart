@@ -12,6 +12,7 @@ import "package:ciyue/services/toast.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/loading_dialog.dart";
 import "package:file_selector/file_selector.dart";
+import "package:flutter/services.dart" show MethodChannel;
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart" as p;
 import "package:path_provider/path_provider.dart";
@@ -441,25 +442,21 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
 
   Future<void> _khatkhan(bool offline) async {
     final l = AppLocalizations.of(context)!;
+    File? source;
     Directory? staging;
     var loading = false;
     try {
-      final file = offline
-          ? await openFile(
-              acceptedTypeGroups: const [
-                XTypeGroup(
-                  label: "K8",
-                  extensions: ["zip"],
-                  mimeTypes: ["application/zip", "application/octet-stream"],
-                ),
-              ],
-            )
-          : null;
-      if (!mounted || (offline && file == null)) return;
+      if (offline) {
+        const channel = MethodChannel("ciyue/conversation");
+        final path = await channel.invokeMethod<String>("pickK8");
+        if (path == null) return;
+        source = File(path);
+      }
+      if (!mounted) return;
       showLoadingDialog(context, text: l.storeOcrImporting);
       loading = true;
       staging = await (await getTemporaryDirectory()).createTemp("k8-");
-      await stageKhatkhan(staging, file == null ? null : File(file.path));
+      await stageKhatkhan(staging, source);
       if (!mounted) return;
       const details = _OcrImportDetails(
         name: "Khatkhan K8",
@@ -476,6 +473,13 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
       if (mounted) await _showError(error);
     } finally {
       if (mounted && loading) closeLoadingDialog(context);
+      if (source != null) {
+        try {
+          await source.delete();
+        } on FileSystemException {
+          // The cache file may have already been evicted.
+        }
+      }
       if (staging != null && await staging.exists()) {
         try {
           await staging.delete(recursive: true);

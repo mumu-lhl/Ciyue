@@ -257,6 +257,7 @@ class _WordSearchBarWithSuggestionsState
 
   bool _hasTiny = false, _recognizing = false;
   Completer<String>? _lookupCancellation;
+  static _WordSearchBarWithSuggestionsState? _lookupOwner;
   int _lookupId = 0, _probeId = 0;
 
   Future<void> _refreshTiny() async {
@@ -267,13 +268,19 @@ class _WordSearchBarWithSuggestionsState
     }
   }
 
+  void _releaseLookup({bool cancel = false}) {
+    if (!identical(_lookupOwner, this)) return;
+    _lookupOwner = null;
+    if (cancel && _lookupCancellation != null) unawaited(cancelTinySearch());
+  }
+
   void _cancelLookup() {
     if (!_recognizing) return;
     _lookupId++;
+    _releaseLookup(cancel: true);
     _lookupCancellation?.complete("");
     _lookupCancellation = null;
     setState(() => _recognizing = false);
-    unawaited(cancelTinySearch());
   }
 
   @override
@@ -290,6 +297,8 @@ class _WordSearchBarWithSuggestionsState
       _cancelLookup();
       return;
     }
+    _lookupOwner?._cancelLookup();
+    _lookupOwner = this;
     final id = ++_lookupId;
     final l = AppLocalizations.of(context)!;
     final route = ModalRoute.of(context);
@@ -304,7 +313,9 @@ class _WordSearchBarWithSuggestionsState
       }
       final cancellation = _lookupCancellation = Completer<String>();
       final word = await Future.any([
-        tinySearchWord(cancelled: () => id != _lookupId),
+        tinySearchWord(
+          cancelled: () => id != _lookupId || !identical(_lookupOwner, this),
+        ),
         cancellation.future,
       ]);
       if (id != _lookupId ||
@@ -322,6 +333,7 @@ class _WordSearchBarWithSuggestionsState
       }
     } finally {
       if (mounted && id == _lookupId) {
+        _releaseLookup();
         _lookupCancellation = null;
         setState(() => _recognizing = false);
       }
@@ -359,8 +371,8 @@ class _WordSearchBarWithSuggestionsState
   void dispose() {
     if (Platform.isAndroid) WidgetsBinding.instance.removeObserver(this);
     _lookupId++;
+    _releaseLookup(cancel: true);
     _lookupCancellation?.complete("");
-    if (_recognizing) unawaited(cancelTinySearch());
     widget.focusNode?.removeListener(_onFocusChanged);
     // The globals must not outlive the box they point at: a page that is
     // gone would leave Esc handing the focus to a node that is already
