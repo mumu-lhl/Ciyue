@@ -379,4 +379,140 @@ void main() {
 
     expect(audio.playedWord, "apple");
   });
+
+  testWidgets("dropping a draggable action on pronunciation is rejected", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    final audio = _FakeAudioModel();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [audioModelProvider.overrideWith((ref) => audio)],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: EntryFloatingActionsOverlay(
+              actions: [
+                EntryFloatingActionSpec(
+                  positionKey: entryFloatingStarPositionKey,
+                  builder: (_) => const SizedBox(width: 40, height: 40),
+                ),
+                EntryFloatingActionSpec(
+                  positionKey: entryFloatingPronouncePositionKey,
+                  draggable: false,
+                  builder: (_) => const WordPronounceIconButton(
+                    word: "apple",
+                    floating: true,
+                  ),
+                ),
+              ],
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final starFinder = find.byKey(actionKey);
+    final pronFinder = find.byKey(
+      const ValueKey("entryFloatingAction_$entryFloatingPronouncePositionKey"),
+    );
+    final before = tester.getRect(starFinder);
+    final pron = tester.getRect(pronFinder);
+    final gesture = await tester.startGesture(tester.getCenter(starFinder));
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveBy(Offset(0, pron.top - before.top));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    final after = tester.getRect(starFinder);
+    expect(after.left, closeTo(before.left, 0.5));
+    expect(after.top, closeTo(before.top, 0.5));
+    expect(prefs.getString(entryFloatingStarPositionKey), isNull);
+
+    await tester.tap(find.byIcon(Icons.volume_up));
+    await tester.pump();
+    expect(audio.playedWord, "apple");
+  });
+
+  testWidgets(
+    "shrinking the layout during a drag keeps the displayed position",
+    (tester) async {
+      usePhoneSurface(tester);
+      await tester.pumpWidget(buildOverlay());
+      await tester.pump();
+
+      final finder = find.byKey(actionKey);
+      final gesture = await tester.startGesture(tester.getCenter(finder));
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.moveBy(const Offset(-100, -100));
+      await tester.pump();
+      tester.view.physicalSize = const Size(390, 600);
+      await tester.pump();
+
+      final displayed = tester.getRect(finder);
+      expect(displayed.top, closeTo(600 - 48, 0.5));
+      await gesture.up();
+      await tester.pump();
+
+      final released = tester.getRect(finder);
+      expect(released.left, closeTo(displayed.left, 0.5));
+      expect(released.top, closeTo(displayed.top, 0.5));
+      expect(prefs.getString(entryFloatingStarPositionKey), isNotNull);
+
+      await tester.pumpWidget(
+        buildOverlay(overlayKey: const ValueKey("fresh")),
+      );
+      await tester.pump();
+      final restored = tester.getRect(find.byKey(actionKey));
+      expect(restored.left, closeTo(released.left, 0.5));
+      expect(restored.top, closeTo(released.top, 0.5));
+    },
+  );
+
+  testWidgets("a restored position overlapping pronunciation falls back", (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 300);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await prefs.setString(entryFloatingStarPositionKey, "0.9532,0.75");
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryFloatingActionsOverlay(
+            actions: [
+              EntryFloatingActionSpec(
+                positionKey: entryFloatingStarPositionKey,
+                builder: (_) => const SizedBox(width: 40, height: 40),
+              ),
+              EntryFloatingActionSpec(
+                positionKey: entryFloatingPronouncePositionKey,
+                draggable: false,
+                builder: (_) => const SizedBox(width: 40, height: 40),
+              ),
+            ],
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final star = tester.getRect(find.byKey(actionKey));
+    final pron = tester.getRect(
+      find.byKey(
+        const ValueKey(
+          "entryFloatingAction_$entryFloatingPronouncePositionKey",
+        ),
+      ),
+    );
+    expect(star.overlaps(pron), isFalse);
+    expect(star.top, closeTo(300 - 48 - 16, 0.5));
+  });
 }

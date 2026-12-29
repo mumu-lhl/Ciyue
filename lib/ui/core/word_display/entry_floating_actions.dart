@@ -324,11 +324,20 @@ class _EntryFloatingActionsOverlayState
         );
         _positions[key] = fraction;
         unawaited(
-          prefs.setString(
-            key,
-            "${fraction.dx.toStringAsFixed(4)},"
-            "${fraction.dy.toStringAsFixed(4)}",
-          ),
+          prefs
+              .setString(
+                key,
+                "${fraction.dx.toStringAsFixed(4)},"
+                "${fraction.dy.toStringAsFixed(4)}",
+              )
+              .then<void>(
+                (_) {},
+                onError: (Object error, StackTrace stack) {
+                  talker.warning(
+                    "Failed to save floating action position for $key: $error",
+                  );
+                },
+              ),
         );
       }
     }
@@ -403,11 +412,20 @@ class _EntryFloatingActionsOverlayState
         ? _dragPositions[action.positionKey]
         : null;
     final stored = action.draggable ? _positions[action.positionKey] : null;
-    final raw =
-        dragging ??
-        (stored != null
-            ? Offset(stored.dx * maxLeft, stored.dy * maxTop)
-            : _defaultPosition(index, maxLeft, maxTop, isRtl));
+    Offset raw;
+    if (dragging != null) {
+      // Active dragging may temporarily pass over other actions; release
+      // rejects an overlap with a fixed action.
+      raw = dragging;
+    } else if (stored != null &&
+        !_overlapsFixedAction(
+          action.positionKey,
+          Offset(stored.dx * maxLeft, stored.dy * maxTop),
+        )) {
+      raw = Offset(stored.dx * maxLeft, stored.dy * maxTop);
+    } else {
+      raw = _defaultPosition(index, maxLeft, maxTop, isRtl);
+    }
     final position = Offset(
       raw.dx.clamp(0.0, maxLeft),
       raw.dy.clamp(0.0, maxTop),
