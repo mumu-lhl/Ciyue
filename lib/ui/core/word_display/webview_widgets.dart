@@ -737,18 +737,16 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
       if (previous == next) return;
       _applyContentScale(_webViewController, next);
     });
-    // Switching either the e-ink mode or the paging preset changes whether the
-    // page reports its scroll bounds; tell the open page without rebuilding it.
-    ref.listen(
-      settingsProvider.select(
-        (s) => (eInk: s.eInkMode, preset: s.mobileToolbarPreset),
-      ),
-      (previous, next) {
-        if (previous == next) return;
-        final pager = _entryPager;
-        if (pager != null) unawaited(pager.syncPagingSetting());
-      },
-    );
+    // Switching screen paging changes whether the page reports its scroll
+    // bounds; tell the open page without rebuilding it.
+    ref.listen(settingsProvider.select((s) => s.screenPaging), (
+      previous,
+      next,
+    ) {
+      if (previous == next) return;
+      final pager = _entryPager;
+      if (pager != null) unawaited(pager.syncPagingSetting());
+    });
     final dictManager = ref.watch(dictManagerProvider);
     final height =
         ref.watch(
@@ -1368,18 +1366,16 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
       if (previous == next) return;
       _applyContentScale(_desktopController, next);
     });
-    // Switching either the e-ink mode or the paging preset changes whether the
-    // page reports its scroll bounds; tell the open page without rebuilding it.
-    ref.listen(
-      settingsProvider.select(
-        (s) => (eInk: s.eInkMode, preset: s.mobileToolbarPreset),
-      ),
-      (previous, next) {
-        if (previous == next) return;
-        final pager = _entryPager;
-        if (pager != null) unawaited(pager.syncPagingSetting());
-      },
-    );
+    // Switching screen paging changes whether the page reports its scroll
+    // bounds; tell the open page without rebuilding it.
+    ref.listen(settingsProvider.select((s) => s.screenPaging), (
+      previous,
+      next,
+    ) {
+      if (previous == next) return;
+      final pager = _entryPager;
+      if (pager != null) unawaited(pager.syncPagingSetting());
+    });
     final darkReaderSetting = ref.watch(dictionaryDarkReaderProvider);
     // A group edit removes dictionaries before the old WebView is torn down,
     // so the id can be gone for a frame. Fall back to the loading state

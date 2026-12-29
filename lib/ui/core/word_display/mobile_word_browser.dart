@@ -270,23 +270,15 @@ class MobileWordBottomBar extends ConsumerWidget {
     final eInkMode = ref.watch(
       settingsProvider.select((settings) => settings.eInkMode),
     );
+    final screenPaging = ref.watch(
+      settingsProvider.select((settings) => settings.screenPaging),
+    );
     final preset = ref.watch(
       settingsProvider.select((settings) => settings.mobileToolbarPreset),
     );
 
-    // The entry actions move into the bar only when the user picked a bottom
-    // bar preset; the floating preset keeps them as bottom action buttons.
-    final showEntryActions =
-        word.isNotEmpty && preset != MobileToolbarPreset.floating;
-    // Paging is shown whenever e-ink mode is on (its original home) or when the
-    // paging preset asks for it. One condition keeps the two sources from
-    // adding the same buttons twice.
-    final showPaging = eInkMode || preset == MobileToolbarPreset.eInkPaging;
-    // E-ink readers usually have no speaker, so the paging preset trades the
-    // pronunciation button for the two paging buttons.
-    final showPronunciation =
-        showEntryActions && preset != MobileToolbarPreset.eInkPaging;
-
+    final showEntryActions = word.isNotEmpty;
+    final showPaging = screenPaging;
     final twoRows =
         preset == MobileToolbarPreset.bottomDouble && showEntryActions;
 
@@ -423,7 +415,7 @@ class MobileWordBottomBar extends ConsumerWidget {
 
     final entryActions = <Widget>[
       if (showEntryActions) WordStarIconButton(word: word),
-      if (showPronunciation) WordPronounceIconButton(word: word),
+      if (showEntryActions) WordPronounceIconButton(word: word),
     ];
 
     final paging = <Widget>[
@@ -433,21 +425,12 @@ class MobileWordBottomBar extends ConsumerWidget {
       ],
     ];
 
-    // With the floating preset the bar keeps its original shape: navigation
-    // first and the paging buttons at the far right.
-    final singleRow = <Widget>[
-      ...navigation,
-      if (!showEntryActions) ...paging,
-      ...entryActions,
-      if (showEntryActions) ...paging,
-    ];
+    final singleRow = <Widget>[...navigation, ...entryActions, ...paging];
 
     // The entry actions make the row longer than a narrow phone fits at the
     // default size, so the bottom bar presets use the compact metrics.
     final compact =
-        eInkMode ||
-        preset == MobileToolbarPreset.bottomSingle ||
-        preset == MobileToolbarPreset.eInkPaging;
+        eInkMode || preset == MobileToolbarPreset.bottomSingle || screenPaging;
 
     return Container(
       decoration: BoxDecoration(

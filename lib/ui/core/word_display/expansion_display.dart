@@ -11,7 +11,6 @@ import "package:ciyue/ui/core/word_display/audio_waveform.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_appbar_actions.dart";
-import "package:ciyue/ui/core/word_display/entry_safe_area.dart";
 import "package:ciyue/ui/core/word_display/entry_pager.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
 import "package:ciyue/ui/core/word_display/paging_buttons.dart";
@@ -252,8 +251,6 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
     final isAIExplainTabSelected =
         showAIExplain && _isExpanded.isNotEmpty && _isExpanded[0];
     publishEntryAIActions(isAIExplainTabSelected && !widget.inLookupPopup);
-    final floatingEntryActions =
-        settings.mobileToolbarPreset == MobileToolbarPreset.floating;
 
     final searchBar = _buildSearchBar(settings);
     final isDesktopScreen = app_utils.isLargeScreen(context);
@@ -393,7 +390,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           // Far right of the bar, matching the tab layout's entry page.
           // Reading mode needs these too: its jump bar pages entries, not the
           // WebView screen.
-          if (settings.eInkMode && isDesktopScreen) ...[
+          if (settings.screenPaging && isDesktopScreen) ...[
             const PagingButton(screens: -1),
             const PagingButton(screens: 1),
           ],
@@ -414,18 +411,8 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           ((!settings.searchBarInAppBar && searchBar != null)
               ? BottomAppBar(child: searchBar)
               : null),
-      floatingActionButton: isDesktopScreen
-          ? null
-          : Button(
-              word: widget.word,
-              showAIButtons:
-                  isAIExplainTabSelected &&
-                  !widget.inLookupPopup &&
-                  floatingEntryActions,
-              showWordButtons: floatingEntryActions,
-            ),
-      body: EntrySafeArea(
-        hasFloatingActions: !isDesktopScreen && floatingEntryActions,
+      body: SafeArea(
+        top: false,
         child: Stack(
           children: [
             SingleChildScrollView(

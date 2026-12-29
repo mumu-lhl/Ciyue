@@ -76,8 +76,8 @@ void main() {
     expect(settings.contentScale, 1.2);
   });
 
-  test("defaults the mobile toolbar preset to floating", () {
-    expect(Settings().mobileToolbarPreset, MobileToolbarPreset.floating);
+  test("defaults the mobile toolbar preset to bottom single", () {
+    expect(Settings().mobileToolbarPreset, MobileToolbarPreset.bottomSingle);
   });
 
   test("persists the mobile toolbar preset", () async {
@@ -87,6 +87,50 @@ void main() {
     expect(settings.mobileToolbarPreset, MobileToolbarPreset.bottomDouble);
     expect(Settings().mobileToolbarPreset, MobileToolbarPreset.bottomDouble);
   });
+
+  test("migrates the removed floating preset to bottom single", () async {
+    await otherIsolate().setString("mobileToolbarPreset", "floating");
+    await prefs.reloadCache();
+
+    final settings = Settings();
+    expect(settings.mobileToolbarPreset, MobileToolbarPreset.bottomSingle);
+    expect(settings.screenPaging, isFalse);
+  });
+
+  test("migrates eInkPaging to bottom single with screen paging on", () async {
+    await otherIsolate().setString("mobileToolbarPreset", "eInkPaging");
+    await prefs.reloadCache();
+
+    final settings = Settings();
+    expect(settings.mobileToolbarPreset, MobileToolbarPreset.bottomSingle);
+    expect(settings.screenPaging, isTrue);
+    expect(settings.eInkMode, isFalse);
+  });
+
+  test(
+    "migrates eInkMode to screen paging when the new key is absent",
+    () async {
+      await otherIsolate().setBool("eInkMode", true);
+      await prefs.reloadCache();
+
+      final settings = Settings();
+      expect(settings.eInkMode, isTrue);
+      expect(settings.screenPaging, isTrue);
+    },
+  );
+
+  test(
+    "an explicit screenPaging value wins over the e-ink migration",
+    () async {
+      await otherIsolate().setBool("eInkMode", true);
+      await otherIsolate().setBool("screenPaging", false);
+      await prefs.reloadCache();
+
+      final settings = Settings();
+      expect(settings.eInkMode, isTrue);
+      expect(settings.screenPaging, isFalse);
+    },
+  );
 
   test("action button labels default to on and persist", () async {
     final settings = Settings();

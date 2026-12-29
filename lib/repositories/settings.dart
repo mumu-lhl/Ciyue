@@ -22,11 +22,8 @@ enum PanelHeaderStyle { plain, primaryText, tintedBackground }
 /// Which side the dictionary name in an expansion panel sits on.
 enum PanelHeaderAlignment { left, right }
 
-/// Where the bookmark and pronunciation buttons sit on a phone-sized entry
-/// page. A narrow bottom bar cannot hold every action, so the layout is chosen
-/// as a whole instead of per button. E-ink readers often have no speaker, so
-/// [eInkPaging] trades the pronunciation button for screen paging.
-enum MobileToolbarPreset { floating, bottomSingle, bottomDouble, eInkPaging }
+/// How many rows the phone-sized entry bottom bar uses for its actions.
+enum MobileToolbarPreset { bottomSingle, bottomDouble }
 
 /// What a mouse gesture in the entry does. The dictionary tabs only exist in
 /// the tab layout, so that action falls back to word tabs in the expansion
@@ -74,9 +71,13 @@ class Settings extends ChangeNotifier {
   late bool enableDynamicColor;
   late bool pureBlackDarkMode;
 
-  /// Whether the app runs in e-ink mode: no motion anywhere, and the entry
-  /// pages are paged by a screen at a time instead of being scrolled.
+  /// Whether the app runs in e-ink mode: no motion and static indicators.
+  /// Screen paging is controlled separately by [screenPaging].
   late bool eInkMode;
+
+  /// Whether entry pages are paged a screen at a time, including the on-screen
+  /// paging buttons and the hardware volume/page keys.
+  late bool screenPaging;
   late Color themeSeedColor;
   late String dictionaryCustomCss;
   late Color? dictionaryBackgroundColor;
@@ -297,7 +298,13 @@ class Settings extends ChangeNotifier {
     language = prefs.getString("language") ?? "system";
     enableDynamicColor = prefs.getBool("enableDynamicColor") ?? true;
     pureBlackDarkMode = prefs.getBool("pureBlackDarkMode") ?? false;
+    final legacyMobileToolbarPreset = prefs.getString("mobileToolbarPreset");
     eInkMode = prefs.getBool("eInkMode") ?? false;
+    // Paging used to be implied by the e-ink mode or the removed eInkPaging
+    // preset; keep it on for upgraded users until they choose otherwise.
+    screenPaging =
+        prefs.getBool("screenPaging") ??
+        (eInkMode || legacyMobileToolbarPreset == "eInkPaging");
     final int? themeSeedColorValue = prefs.getInt("themeSeedColor");
     themeSeedColor = Color(themeSeedColorValue ?? Colors.blue.toARGB32());
     dictionaryCustomCss = prefs.getString("dictionaryCustomCss") ?? "";
@@ -341,8 +348,8 @@ class Settings extends ChangeNotifier {
     );
 
     mobileToolbarPreset = MobileToolbarPreset.values.firstWhere(
-      (preset) => preset.name == prefs.getString("mobileToolbarPreset"),
-      orElse: () => MobileToolbarPreset.floating,
+      (preset) => preset.name == legacyMobileToolbarPreset,
+      orElse: () => MobileToolbarPreset.bottomSingle,
     );
 
     rockerGestureAction = MouseGestureAction.values.firstWhere(
@@ -619,6 +626,12 @@ class Settings extends ChangeNotifier {
   Future<void> setEInkMode(bool value) async {
     eInkMode = value;
     await prefs.setBool("eInkMode", value);
+    notifyListeners();
+  }
+
+  Future<void> setScreenPaging(bool value) async {
+    screenPaging = value;
+    await prefs.setBool("screenPaging", value);
     notifyListeners();
   }
 

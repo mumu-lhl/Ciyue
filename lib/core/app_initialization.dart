@@ -602,6 +602,7 @@ const preferencesAllowList = <String>{
   "enableDynamicColor",
   "pureBlackDarkMode",
   "eInkMode",
+  "screenPaging",
   "themeSeedColor",
   "dictionaryCustomCss",
   "dictionaryBackgroundColor",

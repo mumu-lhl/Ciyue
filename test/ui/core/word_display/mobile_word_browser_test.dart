@@ -72,7 +72,9 @@ void main() {
     }
     settings.dictionarySwitchStyle = DictionarySwitchStyle.tag;
     settings.aiExplainWord = false;
-    settings.mobileToolbarPreset = MobileToolbarPreset.floating;
+    settings.eInkMode = false;
+    settings.screenPaging = false;
+    settings.mobileToolbarPreset = MobileToolbarPreset.bottomSingle;
     entryAIActionsVisible.value = false;
   });
 
@@ -80,6 +82,8 @@ void main() {
     for (final id in dictIds) {
       dictManager.dicts.remove(id);
     }
+    settings.eInkMode = false;
+    settings.screenPaging = false;
   });
 
   Widget buildTestWidget({
@@ -160,15 +164,11 @@ void main() {
     },
   );
 
-  testWidgets("e-ink mode adds the two paging buttons without overflowing", (
+  testWidgets("screen paging adds the two paging buttons without overflowing", (
     tester,
   ) async {
     usePhoneSurface(tester);
-    settings.eInkMode = true;
-    addTearDown(() {
-      settings.eInkMode = false;
-      settings.refresh();
-    });
+    settings.screenPaging = true;
 
     final homeModel = HomeModel();
     await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
@@ -176,15 +176,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.byType(PagingButton), findsNWidgets(2));
-    // A 390dp phone has to hold seven buttons; a RenderFlex overflow would
-    // surface here instead of on the device.
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("the paging buttons stay out of the way when the mode is off", (
-    tester,
-  ) async {
+  testWidgets("e-ink mode alone keeps the paging buttons out", (tester) async {
     usePhoneSurface(tester);
+    settings.eInkMode = true;
     final homeModel = HomeModel();
     await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
     await tester.pump();
@@ -384,7 +381,7 @@ void main() {
     },
   );
 
-  testWidgets("floating preset keeps the entry actions out of the bar", (
+  testWidgets("entry actions sit in the bottom bar without a floating column", (
     tester,
   ) async {
     usePhoneSurface(tester);
@@ -393,14 +390,20 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    // Bookmark and pronunciation still float.
-    expect(find.byType(FloatingActionButton), findsNWidgets(2));
+    expect(find.byType(FloatingActionButton), findsNothing);
     expect(
       find.descendant(
         of: find.byType(MobileWordBottomBar),
         matching: find.byIcon(Icons.star_outline),
       ),
-      findsNothing,
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MobileWordBottomBar),
+        matching: find.byIcon(Icons.volume_up),
+      ),
+      findsOneWidget,
     );
     expect(tester.takeException(), isNull);
   });
@@ -467,29 +470,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("e-ink paging preset trades pronunciation for paging", (
-    tester,
-  ) async {
-    usePhoneSurface(tester);
-    settings.mobileToolbarPreset = MobileToolbarPreset.eInkPaging;
+  testWidgets(
+    "screen paging keeps pronunciation alongside the paging buttons",
+    (tester) async {
+      usePhoneSurface(tester);
+      settings.screenPaging = true;
 
-    final homeModel = HomeModel();
-    await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+      final homeModel = HomeModel();
+      await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.byType(FloatingActionButton), findsNothing);
-    expect(find.byType(PagingButton), findsNWidgets(2));
-    expect(find.byIcon(Icons.volume_up), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byType(MobileWordBottomBar),
-        matching: find.byIcon(Icons.star_outline),
-      ),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.byType(PagingButton), findsNWidgets(2));
+      expect(find.byIcon(Icons.volume_up), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(MobileWordBottomBar),
+          matching: find.byIcon(Icons.star_outline),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets("the bar overflow offers AI actions while the AI tab is active", (
     tester,

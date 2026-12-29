@@ -15,7 +15,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 /// would swallow them in any case, so `MainActivity.dispatchKeyEvent` keeps
 /// them and calls back here.
 ///
-/// The app only asks for the keys while the e-ink mode is on **and** an entry
+/// The app only asks for the keys while screen paging is on **and** an entry
 /// is on screen; the rest of the time they are handed back to the system, so
 /// the volume keys keep changing the volume.
 class HardwareKeyPaging {
@@ -74,7 +74,7 @@ class HardwareKeyPaging {
     final container = _container;
     if (container == null) return;
     final enabled =
-        container.read(settingsProvider).eInkMode &&
+        container.read(settingsProvider).screenPaging &&
         activeEntryPager.value != null &&
         _entryRouteOnTop();
     unawaited(

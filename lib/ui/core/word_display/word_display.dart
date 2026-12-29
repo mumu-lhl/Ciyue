@@ -14,7 +14,6 @@ import "package:ciyue/ui/core/word_display/audio_waveform.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_appbar_actions.dart";
-import "package:ciyue/ui/core/word_display/entry_safe_area.dart";
 import "package:ciyue/ui/core/word_display/expansion_display.dart";
 import "package:ciyue/ui/core/word_display/missing_word_suggestions.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
@@ -323,10 +322,6 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
     _word = selected != null && selected.isNotEmpty ? selected : widget.word;
     final settings = ref.watch(settingsProvider);
     final showAIExplain = isAiExplainWordEnabled(settings);
-    // The floating preset is the only one that keeps the action buttons off the
-    // bottom bar, so it also keeps the AI actions floating.
-    final floatingEntryActions =
-        settings.mobileToolbarPreset == MobileToolbarPreset.floating;
     // The theme reaches an entry through a user script that only runs when the
     // WebView is created. The tab key below carries this flag, so a flip
     // rebuilds the views exactly like a dictionary-group switch does.
@@ -404,21 +399,15 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
               _entryDictId = null;
               final searchBar = _buildSearchBar(settings);
               publishEntryAIActions(false);
-              final showButtons =
-                  floatingEntryActions &&
-                  !widget.customEntryActions &&
-                  !app_utils.isLargeScreen(context) &&
-                  _word.trim().isNotEmpty;
               return Scaffold(
                 appBar: buildAppBar(context, false, title: searchBar),
-                floatingActionButton: showButtons ? Button(word: _word) : null,
                 bottomNavigationBar:
                     widget.bottomNavigationBar ??
                     ((!settings.searchBarInAppBar && searchBar != null)
                         ? BottomAppBar(child: searchBar)
                         : null),
-                body: EntrySafeArea(
-                  hasFloatingActions: showButtons,
+                body: SafeArea(
+                  top: false,
                   child: Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(24),
@@ -450,7 +439,6 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
             final showTab = dictsLength > 1;
 
             final dictManager = ref.watch(dictManagerProvider);
-            final isDesktopScreen = app_utils.isLargeScreen(context);
 
             // Keep a single dictionary entry in the same tab/expansion layout it
             // will use if the next word matches more dictionaries.
@@ -473,18 +461,8 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                     ((!settings.searchBarInAppBar && searchBar != null)
                         ? BottomAppBar(child: searchBar)
                         : null),
-                floatingActionButton: isDesktopScreen
-                    ? null
-                    : Button(
-                        word: _word,
-                        showAIButtons:
-                            showAIExplain &&
-                            !widget.inLookupPopup &&
-                            floatingEntryActions,
-                        showWordButtons: floatingEntryActions,
-                      ),
-                body: EntrySafeArea(
-                  hasFloatingActions: !isDesktopScreen && floatingEntryActions,
+                body: SafeArea(
+                  top: false,
                   child: Stack(
                     children: [
                       showAIExplain
@@ -570,19 +548,8 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                             validDictIds: validDictIds,
                           ),
                           bottomNavigationBar: widget.bottomNavigationBar,
-                          floatingActionButton: isDesktopScreen
-                              ? null
-                              : Button(
-                                  word: _word,
-                                  showAIButtons:
-                                      isAIExplainTabSelected &&
-                                      !widget.inLookupPopup &&
-                                      floatingEntryActions,
-                                  showWordButtons: floatingEntryActions,
-                                ),
-                          body: EntrySafeArea(
-                            hasFloatingActions:
-                                !isDesktopScreen && floatingEntryActions,
+                          body: SafeArea(
+                            top: false,
                             child: Stack(
                               children: [
                                 Column(
@@ -912,11 +879,10 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
             icon: const Icon(Icons.copy),
             onPressed: () => app_utils.addToClipboard(context, _word),
           ),
-        // E-ink readers page the entry with the same keys. The buttons live at
-        // the far right of the bar so they keep one position across words.
-        // Reading mode needs these too: its jump bar pages entries, not the
-        // WebView screen.
-        if (settings.eInkMode && isDesktopScreen) ...[
+        // Screen paging uses the same scroll keys; keep the buttons at the far
+        // right so they stay in one place across words. Reading mode needs
+        // these too: its jump bar pages entries, not the WebView screen.
+        if (settings.screenPaging && isDesktopScreen) ...[
           const PagingButton(screens: -1),
           const PagingButton(screens: 1),
         ],
