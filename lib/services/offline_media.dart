@@ -33,3 +33,22 @@ Iterable<({int start, int end, Uint8List data})> speechWindows(
     start = end;
   }
 }
+
+/// Reflow wrapped Persian prose for translation only. Keep the OCR transcript
+/// untouched and retain short headings, paragraph breaks and numbered lines.
+String bookTranslationInput(String text, String language) {
+  if (language != "fa") return text;
+  final lines = text.replaceAll("ي", "ی").replaceAll("ك", "ک").split("\n");
+  final result = StringBuffer();
+  final letter = RegExp(r"[آ-غف-ویگچپژک]");
+  final startsWord = RegExp(r"^[آ-غف-ویگچپژک]");
+  final endsWord = RegExp(r"[آ-غف-ویگچپژک،]$");
+  var wrap = false;
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i].trim();
+    if (i > 0) result.write(wrap && startsWord.hasMatch(line) ? " " : "\n");
+    result.write(line);
+    wrap = endsWord.hasMatch(line) && letter.allMatches(line).length >= 24;
+  }
+  return result.toString();
+}

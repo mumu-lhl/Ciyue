@@ -1678,7 +1678,8 @@ class _ConversationPageState extends State<ConversationPage>
         original.add(text);
         String output = "";
         try {
-          output = (await translateLocal(text, from, target)).trim();
+          final input = image ? bookTranslationInput(text, from) : text;
+          output = (await translateLocal(input, from, target)).trim();
         } catch (_) {
           // Preserve the transcript even when the language pair is missing.
         }

@@ -6,6 +6,16 @@ import "package:ciyue/services/offline_media.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("Persian OCR reflows prose without merging headings or lists", () {
+    const line = "این نوشته برای بررسی ترجمه متن فارسی است";
+    const input = "عنوان\n$line\nكه چاپ شد.\n$line\n۲. دوم\n\nپایان";
+    expect(
+      bookTranslationInput(input, "fa"),
+      "عنوان\n$line که چاپ شد.\n$line\n۲. دوم\n\nپایان",
+    );
+    expect(bookTranslationInput(input, "en"), input);
+  });
+
   test("media windows split on pauses without losing samples", () {
     final data = Uint8List(32000 * 25)..fillRange(0, 32000 * 25, 10);
     data.fillRange(320000 - 640, 320000, 0);
