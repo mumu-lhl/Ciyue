@@ -1,6 +1,7 @@
 /// Only model assets travel over loopback. Text and results stay inside
 /// the JS bridge and the model worker.
 const bergamotScript = r"""
+class DecodeError extends Error {}
 let worker, sequence = 0, pair;
 function invoke(name, ...args) {
   return new Promise((resolve, reject) => {
@@ -8,8 +9,9 @@ function invoke(name, ...args) {
     worker.onerror = event => reject(Error(event.message));
     worker.onmessage = ({data}) => {
       if (data.id !== id) return;
-      if (data.error) reject(Error(data.error.message));
-      else resolve(data.result);
+      if (!data.error) return resolve(data.result);
+      const Failure = data.error.name === 'BergamotDecodeError' ? DecodeError : Error;
+      reject(new Failure(data.error.message));
     };
     worker.postMessage({id, name, args});
   });
@@ -38,13 +40,38 @@ async function run(from, to, texts, files, fullVocabulary) {
   }).catch(error => {
     // Older Android WebViews can reject a valid sentence during decoding.
     // Retry once in a clean worker without the lexical shortlist.
-    if (fullVocabulary) throw error;
+    if (fullVocabulary || !(error instanceof DecodeError)) throw error;
     pair = null;
-    return run(from, to, texts, files, true);
+    return run(from, to, texts, files, true).catch(() => {
+      pair = null;
+      throw error;
+    });
   });
 }
 window.runModel = async function(from, to, texts, files) {
   const result = await run(from, to, texts, files, false);
   return result.map(item => item.target.text);
 };
+""";
+
+/// The pinned 0.4.9 worker serializes only name, message and stack. Mark
+/// exceptions at the native translation boundary before cloneError runs.
+const bergamotWorkerHook = r"""
+{
+  const initialize = worker.initialize.bind(worker);
+  worker.initialize = async function(options) {
+    await initialize(options);
+    const service = this.service;
+    const translate = service.translate.bind(service);
+    service.translate = function(...args) {
+      try {
+        return translate(...args);
+      } catch (cause) {
+        const error = new Error(cause?.message ?? String(cause));
+        error.name = 'BergamotDecodeError';
+        throw error;
+      }
+    };
+  };
+}
 """;

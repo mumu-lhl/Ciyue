@@ -100,6 +100,9 @@ Future<List<String>> translateLocally(
                 : "octet-stream",
           );
           await response.addStream(assets[key]!.openRead());
+          if (key == "translator-worker.js") {
+            response.add(utf8.encode(bergamotWorkerHook));
+          }
         } else {
           response.statusCode = 404;
         }
