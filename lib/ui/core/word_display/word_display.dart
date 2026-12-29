@@ -9,6 +9,7 @@ import "package:ciyue/services/ai.dart";
 import "package:ciyue/services/floating_window.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/e_ink.dart";
+import "package:ciyue/ui/core/search_bar.dart" show wordSearchBarHeight;
 import "package:ciyue/ui/core/word_display/ai_widgets.dart";
 import "package:ciyue/ui/core/word_display/audio_waveform.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
@@ -630,11 +631,15 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                                 ],
                               ),
                               bottomInset:
-                                  settings.tabBarPosition ==
-                                          TabBarPosition.bottom &&
-                                      showTab
-                                  ? 48
-                                  : 0,
+                                  (settings.tabBarPosition ==
+                                              TabBarPosition.bottom &&
+                                          showTab
+                                      ? 48.0
+                                      : 0.0) +
+                                  (!settings.searchBarInAppBar &&
+                                          searchBar != null
+                                      ? wordSearchBarHeight
+                                      : 0.0),
                             ),
                           ),
                         );

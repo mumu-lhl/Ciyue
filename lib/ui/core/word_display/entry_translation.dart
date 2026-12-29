@@ -90,6 +90,44 @@ void _onTranslationTargetsChanged() {
   _recomputeActiveEntryTranslationController();
 }
 
+/// Recomputes which registered WebView belongs to the current route. Needed
+/// when the top route changes (for example a menu covering the entry closes),
+/// because the registered `isCurrent` callbacks change without a target
+/// registration or dictionary change.
+void refreshEntryTranslationTargets() => _onTranslationTargetsChanged();
+
+/// Keeps the entry-translation controller fresh when routes are pushed, popped
+/// or replaced.
+class EntryTranslationRouteObserver extends NavigatorObserver {
+  void _refresh() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      refreshEntryTranslationTargets();
+    });
+  }
+
+  @override
+  void didChangeTop(
+    Route<dynamic> topRoute,
+    Route<dynamic>? previousTopRoute,
+  ) => _refresh();
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _refresh();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _refresh();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _refresh();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _refresh();
+}
+
 void registerEntryTranslationTarget(
   Object owner, {
   required int Function() dictId,

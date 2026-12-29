@@ -348,7 +348,13 @@ class WordEntryOverflowFloatingButton extends ConsumerWidget {
     Future<void> openMenu() async {
       final box = context.findRenderObject() as RenderBox?;
       if (box == null) return;
-      final isStared = await wordbookDao.wordExist(word);
+      bool? isStared;
+      try {
+        isStared = await wordbookDao.wordExist(word);
+      } catch (_) {
+        // Keep bookmark membership unknown; the other actions must still work.
+        isStared = null;
+      }
       if (!context.mounted) return;
       final rect = RelativeRect.fromRect(
         box.localToGlobal(Offset.zero) & box.size,
@@ -358,12 +364,15 @@ class WordEntryOverflowFloatingButton extends ConsumerWidget {
         context: context,
         position: rect,
         items: [
-          PopupMenuItem(
-            value: "toggle_star",
-            child: Text(
-              isStared ? locale.removeFromWordbook : locale.addToWordbook,
+          if (isStared == null)
+            PopupMenuItem(value: "retry_star", child: Text(locale.retry))
+          else
+            PopupMenuItem(
+              value: "toggle_star",
+              child: Text(
+                isStared ? locale.removeFromWordbook : locale.addToWordbook,
+              ),
             ),
-          ),
           if (showTranslate)
             PopupMenuItem(
               value: "translate_entry",
@@ -380,13 +389,17 @@ class WordEntryOverflowFloatingButton extends ConsumerWidget {
       );
       if (choice == null || !context.mounted) return;
       switch (choice) {
+        case "retry_star":
+          await openMenu();
         case "toggle_star":
-          await toggleStarWord(
-            context,
-            word,
-            currentStared: isStared,
-            onUpdated: () {},
-          );
+          if (isStared != null) {
+            await toggleStarWord(
+              context,
+              word,
+              currentStared: isStared,
+              onUpdated: () {},
+            );
+          }
         case "translate_entry":
           final controller =
               translationController ?? activeEntryTranslationController.value;

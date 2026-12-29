@@ -1033,23 +1033,57 @@ class WebviewDisplayDescription extends ConsumerStatefulWidget {
 
 class _WebviewDisplayDescriptionState
     extends ConsumerState<WebviewDisplayDescription> {
-  InAppWebViewController? _controller;
+  final ValueNotifier<InAppWebViewController?> _controller =
+      ValueNotifier<InAppWebViewController?>(null);
+  LoadedDictionary? _loadingDict;
+  Future<void>? _loadingFuture;
+  Future<String>? _inactiveHtmlFuture;
+
+  @override
+  void didUpdateWidget(covariant WebviewDisplayDescription oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dictId != widget.dictId) {
+      _loadingDict = null;
+      _loadingFuture = null;
+      _inactiveHtmlFuture = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   void _onControllerChanged(InAppWebViewController? controller) {
     if (!mounted) return;
-    setState(() => _controller = controller);
+    _controller.value = controller;
+  }
+
+  Future<void> _waitForLoading(LoadedDictionary dict) {
+    if (!identical(_loadingDict, dict)) {
+      _loadingDict = dict;
+      _loadingFuture = dict.waitForLoading();
+    }
+    return _loadingFuture!;
   }
 
   Widget _buildScaffold(String html) {
     return Scaffold(
       appBar: AppBar(
         actions: [
-          if (Platform.isAndroid && _controller != null)
-            IconButton(
-              tooltip: AppLocalizations.of(context)!.translateEntry,
-              icon: const Icon(Icons.translate),
-              onPressed: () =>
-                  unawaited(showEntryTranslation(context, _controller!)),
+          if (Platform.isAndroid)
+            ValueListenableBuilder<InAppWebViewController?>(
+              valueListenable: _controller,
+              builder: (context, controller, _) {
+                if (controller == null) return const SizedBox.shrink();
+                return IconButton(
+                  tooltip: AppLocalizations.of(context)!.translateEntry,
+                  icon: const Icon(Icons.translate),
+                  onPressed: () =>
+                      unawaited(showEntryTranslation(context, controller)),
+                );
+              },
             ),
         ],
       ),
@@ -1064,7 +1098,7 @@ class _WebviewDisplayDescriptionState
     final dict = dictManager.dicts[dictId];
     if (dict != null) {
       return FutureBuilder<void>(
-        future: dict.waitForLoading(),
+        future: _waitForLoading(dict),
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: EInkAwareSpinner());
@@ -1082,7 +1116,7 @@ class _WebviewDisplayDescriptionState
       );
     }
 
-    final html = getDescriptionFromInactiveDict();
+    final html = _inactiveHtmlFuture ??= getDescriptionFromInactiveDict();
     return FutureBuilder(
       future: html,
       builder: (context, snapshot) {

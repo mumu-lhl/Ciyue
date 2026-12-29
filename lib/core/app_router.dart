@@ -9,6 +9,8 @@ import "package:ciyue/ui/pages/writing_check/writing_check.dart";
 import "package:ciyue/ui/pages/writing_check/writing_check_history.dart";
 import "package:ciyue/ui/pages/writing_check/writing_check_settings.dart";
 import "package:ciyue/ui/core/word_display.dart";
+import "package:ciyue/ui/core/word_display/entry_translation.dart"
+    show EntryTranslationRouteObserver;
 import "package:ciyue/utils.dart";
 import "package:ciyue/ui/pages/main/main.dart";
 import "package:ciyue/ui/pages/settings/about.dart";
@@ -58,7 +60,11 @@ int? _tryParseRouteId(String? raw) => int.tryParse(raw ?? "");
 
 final router = GoRouter(
   navigatorKey: navigatorKey,
-  observers: [TalkerRouteObserver(talker), FlutterSmartDialog.observer],
+  observers: [
+    TalkerRouteObserver(talker),
+    FlutterSmartDialog.observer,
+    EntryTranslationRouteObserver(),
+  ],
   errorBuilder: (context, state) => Scaffold(
     appBar: AppBar(title: Text(AppLocalizations.of(context)!.notFound)),
     body: Center(

@@ -305,8 +305,13 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
     if (word.isEmpty) {
       _starFuture = null;
       _isStared = null;
+      _starReadFailed = false;
       return true;
     }
+    // Invalidate the previous word's membership before awaiting the read so a
+    // menu opened in the meantime cannot act on stale state.
+    _isStared = null;
+    _starReadFailed = false;
     final future = wordbookDao.wordExist(word);
     _starFuture = future;
     try {

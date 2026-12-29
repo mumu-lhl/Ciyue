@@ -253,6 +253,18 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
         showAIExplain && _isExpanded.isNotEmpty && _isExpanded[0];
     publishEntryAIActions(isAIExplainTabSelected && !widget.inLookupPopup);
 
+    // Collapsed dictionary panels dispose their WebViews, so translation must
+    // follow an expanded dict panel rather than always the first dictionary.
+    final aiPanelOffset = showAIExplain ? 1 : 0;
+    int? expandedDictId;
+    for (var i = 0; i < widget.validDictIds.length; i++) {
+      final panel = aiPanelOffset + i;
+      if (panel < _isExpanded.length && _isExpanded[panel]) {
+        expandedDictId = widget.validDictIds[i];
+        break;
+      }
+    }
+
     final searchBar = _buildSearchBar(settings);
     final isDesktopScreen = app_utils.isLargeScreen(context);
     final customActions = widget.customEntryActions;
@@ -421,9 +433,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
               !customActions &&
               widget.word.trim().isNotEmpty,
           word: widget.word,
-          dictId: widget.validDictIds.isNotEmpty
-              ? widget.validDictIds.first
-              : null,
+          dictId: expandedDictId,
           hasBottomBar: widget.bottomNavigationBar != null,
           child: Stack(
             children: [
