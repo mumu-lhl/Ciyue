@@ -24,6 +24,12 @@ void main() {
     expect(speechWindows(Uint8List(0)), isEmpty);
   });
 
+  test("Shenava keeps short Persian utterances intact", () {
+    final samples = Uint8List(32000 * 17);
+    expect(speechWindows(samples, shenava: true).single.end, 17000);
+    expect(speechWindows(samples).length, 2);
+  });
+
   test("unknown K8 packages fail before extraction", () {
     final dir = Directory.systemTemp.createTempSync();
     addTearDown(() => dir.deleteSync(recursive: true));

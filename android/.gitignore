@@ -13,3 +13,6 @@ app/.cxx/
 key.properties
 **/*.keystore
 **/*.jks
+
+# Downloaded device test fixtures
+/app/src/androidTest/assets/offline/

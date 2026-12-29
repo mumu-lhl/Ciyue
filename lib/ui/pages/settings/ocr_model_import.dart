@@ -479,7 +479,9 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
       if (staging != null && await staging.exists()) {
         try {
           await staging.delete(recursive: true);
-        } on FileSystemException {}
+        } on FileSystemException {
+          // The OS can evict temporary downloads before cleanup.
+        }
       }
     }
   }

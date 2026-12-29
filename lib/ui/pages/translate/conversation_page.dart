@@ -1659,7 +1659,10 @@ class _ConversationPageState extends State<ConversationPage>
           final model = from == "fa" && persian ? persianModel : whisper!;
           worker = LectureDecoder(modelDir(model), from, model.isPersian);
         }
-        for (final window in speechWindows(pcm)) {
+        for (final window in speechWindows(
+          pcm,
+          shenava: worker?.persian ?? false,
+        )) {
           if (!mounted || generation != id) return;
           final text = worker == null
               ? (await tinyDecode(window.data, from)).text
