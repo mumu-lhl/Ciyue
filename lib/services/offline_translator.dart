@@ -55,8 +55,9 @@ class OfflineLanguage extends StatelessWidget {
             if (Platform.isAndroid) {
               try {
                 final store = TinyStore(await tinyRoot());
-                if (await store.enabled.exists())
+                if (await store.enabled.exists()) {
                   extra.addAll(await store.installed());
+                }
               } on FileSystemException {
                 // Keep the regular picker usable if local storage is unavailable.
               }
