@@ -100,13 +100,7 @@ class OcrEngine(
                         model.open(RECOGNITION_FILE),
                         options,
                     )
-                    val characters = if (model.assets != null) {
-                        val json = model.open("alphabet.json").bufferedReader().use { it.readText() }
-                        val alphabet = org.json.JSONArray(json)
-                        List(alphabet.length()) { alphabet.getString(it) }
-                    } else {
-                        readCharacters(File(model.directory, KEYS_FILE))
-                    }
+                    val characters = readCharacters(File(model.directory, KEYS_FILE))
                     loaded += Recognizer(
                         session = rec,
                         inputName = rec.inputNames.first(),

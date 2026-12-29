@@ -2,10 +2,10 @@ PaddleOCR
 Copyright (c) 2020-2026 PaddlePaddle Authors
 Licensed under the Apache License, Version 2.0 (see LICENSE in this directory).
 
-Bundled Persian recognition (Apache-2.0, see LICENSE in this directory):
-  ketab/rec.onnx and alphabet: Ketab OCR v10 by iw4p
+Optional Persian recognition from the Resource Store (Apache-2.0, see LICENSE in this directory):
+  rec.onnx and alphabet: Ketab OCR v10 by iw4p
   https://huggingface.co/iw4p/ketab-ocr
-  ketab/det.onnx: PP-OCRv6_tiny_det by PaddlePaddle
+  det.onnx: PP-OCRv6_tiny_det by PaddlePaddle
   https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx
 
 Optional PP-OCR ONNX models from the Resource Store (Apache-2.0):
