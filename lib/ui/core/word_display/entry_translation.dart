@@ -28,9 +28,9 @@ const collectEntryText = r"""
     if (range && !range.intersectsNode(n)) continue;
     const value = n.data.slice(range && range.startContainer === n ? range.startOffset : 0,
       range && range.endContainer === n ? range.endOffset : undefined).trim();
-    if (!value || /^[\s\d.,!?;:–—-]+$/.test(value) || /^\/[^/]+\/$/.test(value)) continue;
+    if (!value || /^[\p{P}\p{S}\s\d]+$/u.test(value) || /^\/[^/]+\/$/.test(value)) continue;
     total += value.length;
-    if (nodes.length >= 200 || total > 32000) return null;
+    if (nodes.length >= 200 || total + value.length > 32000) break;
     nodes.push({n, value, original:n.data});
   }
   const documentEntry = document.body;
@@ -39,6 +39,7 @@ const collectEntryText = r"""
     if (nodes.length !== values.length || nodes.some(x => !x.n.isConnected || x.n.data !== x.original)) return false;
     document.querySelectorAll('bdi[data-ciyue-translation="1"]').forEach(s => s.remove());
     nodes.forEach(({n},i) => {
+      if (!values[i]) return;
       const s = document.createElement('bdi');
       s.dataset.ciyueTranslation = '1';
       s.dir = 'auto';
@@ -222,7 +223,13 @@ class _EntryTranslationState extends State<EntryTranslation> {
           if (!mounted) return;
           if (remaining < 0) throw StateError("Entry too long");
           if (external) {
-            values.add(await entryTranslations.translate(text, target));
+            try {
+              values.add(await entryTranslations.translate(text, target));
+            } catch (_) {
+              // Empty value means "no translation" to __ciyueApplyTranslations:
+              // one refused snippet must not discard the whole entry.
+              values.add("");
+            }
           }
         }
         if (!external) {
