@@ -1,0 +1,192 @@
+import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/core/app_initialization.dart";
+import "package:ciyue/ui/core/word_display/entry_floating_actions.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
+import "package:shared_preferences/shared_preferences.dart";
+import "package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart";
+import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    await initPrefs();
+  });
+
+  setUp(() async {
+    await SharedPreferencesAsync().clear();
+    await prefs.reloadCache();
+  });
+
+  const actionKey = ValueKey(
+    "entryFloatingAction_$entryFloatingStarPositionKey",
+  );
+
+  Widget buildOverlay({
+    Key? overlayKey,
+    TextDirection direction = TextDirection.ltr,
+    VoidCallback? onTap,
+  }) {
+    return MaterialApp(
+      home: Directionality(
+        textDirection: direction,
+        child: Scaffold(
+          body: EntryFloatingActionsOverlay(
+            key: overlayKey,
+            actions: [
+              EntryFloatingActionSpec(
+                positionKey: entryFloatingStarPositionKey,
+                builder: (_) => FloatingActionButton.small(
+                  heroTag: null,
+                  onPressed: onTap,
+                  child: const Icon(Icons.star_outline),
+                ),
+              ),
+            ],
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void usePhoneSurface(WidgetTester tester) {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  testWidgets("defaults to the bottom trailing corner and keeps taps working", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    var taps = 0;
+    await tester.pumpWidget(buildOverlay(onTap: () => taps++));
+    await tester.pump();
+
+    final rect = tester.getRect(find.byKey(actionKey));
+    expect(rect.left, closeTo(326, 0.1));
+    expect(rect.top, closeTo(780, 0.1));
+
+    await tester.tap(find.byIcon(Icons.star_outline));
+    await tester.pump();
+    expect(taps, 1);
+  });
+
+  testWidgets("defaults to the bottom leading corner in RTL", (tester) async {
+    usePhoneSurface(tester);
+    await tester.pumpWidget(buildOverlay(direction: TextDirection.rtl));
+    await tester.pump();
+
+    final rect = tester.getRect(find.byKey(actionKey));
+    expect(rect.left, closeTo(16, 0.1));
+    expect(rect.top, closeTo(780, 0.1));
+  });
+
+  testWidgets("restores a stored normalized position", (tester) async {
+    usePhoneSurface(tester);
+    await prefs.setString(entryFloatingStarPositionKey, "0.5,0.25");
+    await tester.pumpWidget(buildOverlay());
+    await tester.pump();
+
+    final rect = tester.getRect(find.byKey(actionKey));
+    expect(rect.left, closeTo(0.5 * (390 - 48), 0.1));
+    expect(rect.top, closeTo(0.25 * (844 - 48), 0.1));
+  });
+
+  testWidgets("a long press drags the button and remembers the position", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    var taps = 0;
+    await tester.pumpWidget(buildOverlay(onTap: () => taps++));
+    await tester.pump();
+
+    final finder = find.byKey(actionKey);
+    final gesture = await tester.startGesture(tester.getCenter(finder));
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveBy(const Offset(-150, -200));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    expect(taps, 0);
+    final dragged = tester.getRect(finder);
+    expect(dragged.left, closeTo(326 - 150, 0.5));
+    expect(dragged.top, closeTo(780 - 200, 0.5));
+    expect(prefs.getString(entryFloatingStarPositionKey), isNotNull);
+
+    // A fresh overlay reads the stored fraction back.
+    await tester.pumpWidget(buildOverlay(overlayKey: const ValueKey("fresh")));
+    await tester.pump();
+    final restored = tester.getRect(find.byKey(actionKey));
+    expect(restored.left, closeTo(dragged.left, 0.5));
+    expect(restored.top, closeTo(dragged.top, 0.5));
+  });
+
+  testWidgets("dragging past the body edge clamps to the body bounds", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    await tester.pumpWidget(buildOverlay());
+    await tester.pump();
+
+    final finder = find.byKey(actionKey);
+    final gesture = await tester.startGesture(tester.getCenter(finder));
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveBy(const Offset(-1000, -1000));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    final rect = tester.getRect(finder);
+    expect(rect.left, closeTo(0, 0.1));
+    expect(rect.top, closeTo(0, 0.1));
+    expect(prefs.getString(entryFloatingStarPositionKey), "0.0000,0.0000");
+  });
+
+  testWidgets("a second floating action stacks above the first", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryFloatingActionsOverlay(
+            actions: [
+              EntryFloatingActionSpec(
+                positionKey: entryFloatingStarPositionKey,
+                builder: (_) => const SizedBox(width: 40, height: 40),
+              ),
+              EntryFloatingActionSpec(
+                positionKey: entryFloatingTranslatePositionKey,
+                builder: (_) => const SizedBox(width: 40, height: 40),
+              ),
+            ],
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final star = tester.getRect(
+      find.byKey(
+        const ValueKey("entryFloatingAction_$entryFloatingStarPositionKey"),
+      ),
+    );
+    final translate = tester.getRect(
+      find.byKey(
+        const ValueKey(
+          "entryFloatingAction_$entryFloatingTranslatePositionKey",
+        ),
+      ),
+    );
+    expect(translate.bottom, lessThan(star.top));
+    expect(translate.left, closeTo(star.left, 0.1));
+  });
+}

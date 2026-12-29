@@ -7,10 +7,9 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/backup.dart";
 import "package:ciyue/services/toast.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
-import "package:ciyue/ui/core/e_ink.dart";
 import "package:ciyue/ui/core/tags_list.dart";
-import "package:ciyue/ui/core/word_display/ai_widgets.dart";
 import "package:ciyue/ui/core/word_display/audio_waveform.dart";
+import "package:ciyue/ui/core/word_display/entry_translation.dart";
 import "package:ciyue/ui/core/word_display/long_press_detector.dart";
 import "package:ciyue/ui/core/word_display/pronunciation_sheet.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -141,31 +140,18 @@ Future<void> playWordPronunciation(BuildContext context, String word) async {
   }
 }
 
-class Button extends ConsumerStatefulWidget {
+/// Floating bookmark button used by the draggable entry action overlay.
+class WordStarFloatingButton extends StatefulWidget {
   final String word;
-  final bool showAIButtons;
 
-  /// Whether the bookmark and pronunciation buttons still float. A bottom bar
-  /// preset moves them into the bar, so only the AI actions may be left here.
-  final bool showWordButtons;
-
-  const Button({
-    super.key,
-    required this.word,
-    this.showAIButtons = false,
-    this.showWordButtons = true,
-  });
+  const WordStarFloatingButton({super.key, required this.word});
 
   @override
-  ConsumerState<Button> createState() => _ButtonState();
+  State<WordStarFloatingButton> createState() => _WordStarFloatingButtonState();
 }
 
-class _ButtonState extends ConsumerState<Button> {
+class _WordStarFloatingButtonState extends State<WordStarFloatingButton> {
   Future<bool>? stared;
-
-  /// Set while a long press is being handled, so the tap that follows it does
-  /// not also play the word.
-  bool _longPressHandled = false;
 
   @override
   void initState() {
@@ -174,7 +160,7 @@ class _ButtonState extends ConsumerState<Button> {
   }
 
   @override
-  void didUpdateWidget(covariant Button oldWidget) {
+  void didUpdateWidget(covariant WordStarFloatingButton oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.word != oldWidget.word) {
       checkStared();
@@ -189,121 +175,72 @@ class _ButtonState extends ConsumerState<Button> {
 
   @override
   Widget build(BuildContext context) {
-    // In a bottom bar preset both word buttons live in the bar; only the AI
-    // actions may still need the floating column.
-    if (!widget.showWordButtons && !widget.showAIButtons) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        if (widget.showAIButtons) RefreshAIExplainButton(word: widget.word),
-        if (widget.showAIButtons)
-          Padding(
-            padding: const EdgeInsets.only(top: 8.0),
-            child: EditAIExplainButton(
-              word: widget.word,
-              initialExplanation:
-                  ref
-                      .watch(
-                        aiExplanationModelProvider((
-                          word: widget.word,
-                          sourceLanguage: ref.watch(
-                            aiExplanationSourceLanguageProvider(widget.word),
-                          ),
-                        )),
-                      )
-                      .explanation ??
-                  "",
-            ),
-          ),
-        if (widget.showWordButtons)
-          Padding(
-            padding: const EdgeInsets.only(top: 8.0),
-            child: buildReadLoudlyButton(context, widget.word),
-          ),
-        if (widget.showWordButtons)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: buildStarButton(context),
-          ),
-      ],
-    );
-  }
-
-  Widget buildReadLoudlyButton(BuildContext context, String word) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final audioModel = ref.watch(audioModelProvider);
-    final isPlaying = audioModel.isWordPlaying(word);
-
-    return LongPressDetector(
-      onPressStart: () => _longPressHandled = false,
-      onLongPress: () {
-        _longPressHandled = true;
-        unawaited(showPronunciationSettingsSheet(context, word));
-      },
-      child: PulsingFab(
-        isPulsing: isPlaying,
-        ringColor: colorScheme.primary,
-        child: FloatingActionButton.small(
-          heroTag: "readLoudly_$word",
-          tooltip: AppLocalizations.of(context)!.readLoudly,
-          foregroundColor: colorScheme.primary,
-          backgroundColor: colorScheme.primaryContainer,
-          child: AnimatedSwitcher(
-            duration: motionDuration(const Duration(milliseconds: 200)),
-            child: isPlaying
-                ? AudioWaveformIcon(
-                    key: const ValueKey("playing"),
-                    color: colorScheme.primary,
-                    size: 20,
-                  )
-                : const Icon(Icons.volume_up, key: ValueKey("idle")),
-          ),
-          onPressed: () {
-            // A long press has already opened the settings, so the tap that
-            // comes with the release must not also play the word.
-            if (_longPressHandled) {
-              _longPressHandled = false;
-              return;
-            }
-            unawaited(playWordPronunciation(context, word));
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget buildStarButton(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final locale = AppLocalizations.of(context)!;
 
-    return FutureBuilder(
+    return FutureBuilder<bool>(
       future: stared,
       builder: (BuildContext context, AsyncSnapshot<bool> snapshot) {
-        if (!snapshot.hasData) {
-          return FloatingActionButton.small(
-            heroTag: "star_${widget.word}",
-            tooltip: locale.wordBook,
-            foregroundColor: colorScheme.primary,
-            backgroundColor: colorScheme.surface,
-            child: const Icon(Icons.star_outline),
-            onPressed: () {},
-          );
-        }
-
+        final isStared = snapshot.data ?? false;
+        final hasData = snapshot.hasData;
         return FloatingActionButton.small(
-          heroTag: "star_${widget.word}",
+          // A route can show more than one word display; skipping the hero
+          // transition keeps the action independent of Hero tag uniqueness.
+          heroTag: null,
           tooltip: locale.wordBook,
           foregroundColor: colorScheme.primary,
-          backgroundColor: colorScheme.primaryContainer,
-          child: Icon(snapshot.data! ? Icons.star : Icons.star_outline),
-          onPressed: () => toggleStarWord(
-            context,
-            widget.word,
-            currentStared: snapshot.data!,
-            onUpdated: checkStared,
-          ),
+          backgroundColor: hasData
+              ? colorScheme.primaryContainer
+              : colorScheme.surface,
+          onPressed: hasData
+              ? () => toggleStarWord(
+                  context,
+                  widget.word,
+                  currentStared: isStared,
+                  onUpdated: checkStared,
+                )
+              : () {},
+          child: Icon(isStared ? Icons.star : Icons.star_outline),
+        );
+      },
+    );
+  }
+}
+
+/// Floating entry-translation button, matching the floating bookmark button.
+class WordTranslateFloatingButton extends StatelessWidget {
+  const WordTranslateFloatingButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final locale = AppLocalizations.of(context)!;
+    return FloatingActionButton.small(
+      heroTag: null,
+      tooltip: locale.translateEntry,
+      foregroundColor: colorScheme.primary,
+      backgroundColor: colorScheme.primaryContainer,
+      onPressed: () => unawaited(showActiveEntryTranslation(context)),
+      child: const Icon(Icons.translate),
+    );
+  }
+}
+
+/// App bar entry-translation button. Hidden when no WebView entry is on
+/// screen so native StarDict and non-Android platforms do not get a dead icon.
+class WordTranslateIconButton extends StatelessWidget {
+  const WordTranslateIconButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: activeEntryTranslationController,
+      builder: (context, controller, _) {
+        if (controller == null) return const SizedBox.shrink();
+        return IconButton(
+          tooltip: AppLocalizations.of(context)!.translateEntry,
+          icon: const Icon(Icons.translate),
+          onPressed: () => unawaited(showActiveEntryTranslation(context)),
         );
       },
     );

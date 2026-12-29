@@ -1,11 +1,13 @@
 import "dart:async";
 
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/search_bar.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
+import "package:ciyue/ui/core/word_display/entry_translation.dart";
 import "package:ciyue/ui/core/word_display/paging_buttons.dart";
 import "package:ciyue/ui/core/word_display/word_display.dart";
 import "package:ciyue/viewModels/home.dart";
@@ -249,7 +251,7 @@ class MobileNewTabPage extends ConsumerWidget {
 }
 
 /// Chrome-style bottom bar on mobile screen.
-class MobileWordBottomBar extends ConsumerWidget {
+class MobileWordBottomBar extends ConsumerStatefulWidget {
   final HomeModel homeModel;
 
   /// The word on screen. Empty on the new-tab page, where the entry actions
@@ -263,7 +265,64 @@ class MobileWordBottomBar extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MobileWordBottomBar> createState() =>
+      _MobileWordBottomBarState();
+}
+
+class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
+  bool? _isStared;
+  Future<bool>? _starFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStar();
+  }
+
+  @override
+  void didUpdateWidget(covariant MobileWordBottomBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.word != widget.word) {
+      _loadStar();
+    }
+  }
+
+  void _loadStar() {
+    final word = widget.word;
+    if (word.isEmpty) {
+      _starFuture = null;
+      _isStared = null;
+      return;
+    }
+    _isStared = null;
+    final future = wordbookDao.wordExist(word);
+    _starFuture = future;
+    unawaited(
+      future.then<void>(
+        (value) {
+          if (!mounted ||
+              !identical(_starFuture, future) ||
+              widget.word != word) {
+            return;
+          }
+          setState(() => _isStared = value);
+        },
+        onError: (Object _, StackTrace _) {
+          if (!mounted ||
+              !identical(_starFuture, future) ||
+              widget.word != word) {
+            return;
+          }
+          setState(() => _isStared = false);
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final word = widget.word;
+    final homeModel = widget.homeModel;
     final locale = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -276,8 +335,16 @@ class MobileWordBottomBar extends ConsumerWidget {
     final preset = ref.watch(
       settingsProvider.select((settings) => settings.mobileToolbarPreset),
     );
+    final secondaryPlacement = ref.watch(
+      settingsProvider.select(
+        (settings) => settings.entrySecondaryActionsPlacement,
+      ),
+    );
 
     final showEntryActions = word.isNotEmpty;
+    final showStarInMenu =
+        showEntryActions &&
+        secondaryPlacement == EntrySecondaryActionsPlacement.overflow;
     final showPaging = screenPaging;
     final twoRows =
         preset == MobileToolbarPreset.bottomDouble && showEntryActions;
@@ -330,6 +397,22 @@ class MobileWordBottomBar extends ConsumerWidget {
         icon: const Icon(Icons.more_vert_rounded),
         onSelected: (value) {
           switch (value) {
+            case "toggle_star":
+              final current = _isStared;
+              if (current != null) {
+                unawaited(
+                  toggleStarWord(
+                    context,
+                    word,
+                    currentStared: current,
+                    onUpdated: _loadStar,
+                  ),
+                );
+              }
+              break;
+            case "translate_entry":
+              unawaited(showActiveEntryTranslation(context));
+              break;
             case "refresh_ai":
               refreshAIExplanation(ref, word);
               break;
@@ -353,68 +436,103 @@ class MobileWordBottomBar extends ConsumerWidget {
               break;
           }
         },
-        itemBuilder: (context) => [
-          // The AI actions would make one row too crowded, so the bar offers
-          // them here instead of as extra buttons.
-          if (showEntryActions && entryAIActionsVisible.value) ...[
+        itemBuilder: (context) {
+          final canTranslate =
+              showStarInMenu && activeEntryTranslationController.value != null;
+          return [
+            if (showStarInMenu) ...[
+              PopupMenuItem(
+                value: "toggle_star",
+                enabled: _isStared != null,
+                child: Row(
+                  children: [
+                    Icon(
+                      _isStared == true ? Icons.star : Icons.star_outline,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _isStared == true
+                          ? locale.removeFromWordbook
+                          : locale.addToWordbook,
+                    ),
+                  ],
+                ),
+              ),
+              if (canTranslate)
+                PopupMenuItem(
+                  value: "translate_entry",
+                  child: Row(
+                    children: [
+                      const Icon(Icons.translate, size: 18),
+                      const SizedBox(width: 8),
+                      Text(locale.translateEntry),
+                    ],
+                  ),
+                ),
+              const PopupMenuDivider(height: 8),
+            ],
+            // The AI actions would make one row too crowded, so the bar offers
+            // them here instead of as extra buttons.
+            if (showEntryActions && entryAIActionsVisible.value) ...[
+              PopupMenuItem(
+                value: "refresh_ai",
+                child: Row(
+                  children: [
+                    const Icon(Icons.refresh, size: 18),
+                    const SizedBox(width: 8),
+                    Text(locale.update),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: "edit_ai",
+                child: Row(
+                  children: [
+                    const Icon(Icons.edit, size: 18),
+                    const SizedBox(width: 8),
+                    Text(locale.editAIExplanation),
+                  ],
+                ),
+              ),
+            ],
             PopupMenuItem(
-              value: "refresh_ai",
+              value: "close_tab",
               child: Row(
                 children: [
-                  const Icon(Icons.refresh, size: 18),
+                  const Icon(Icons.close_rounded, size: 18),
                   const SizedBox(width: 8),
-                  Text(locale.update),
+                  Text(locale.closeTab),
                 ],
               ),
             ),
+            if (homeModel.tabs.length > 1)
+              PopupMenuItem(
+                value: "close_other_tabs",
+                child: Row(
+                  children: [
+                    const Icon(Icons.tab_unselected_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(locale.closeOtherTabs),
+                  ],
+                ),
+              ),
             PopupMenuItem(
-              value: "edit_ai",
+              value: "close_all_tabs",
               child: Row(
                 children: [
-                  const Icon(Icons.edit, size: 18),
+                  const Icon(Icons.clear_all_rounded, size: 18),
                   const SizedBox(width: 8),
-                  Text(locale.editAIExplanation),
+                  Text(locale.closeAllTabs),
                 ],
               ),
             ),
-          ],
-          PopupMenuItem(
-            value: "close_tab",
-            child: Row(
-              children: [
-                const Icon(Icons.close_rounded, size: 18),
-                const SizedBox(width: 8),
-                Text(locale.closeTab),
-              ],
-            ),
-          ),
-          if (homeModel.tabs.length > 1)
-            PopupMenuItem(
-              value: "close_other_tabs",
-              child: Row(
-                children: [
-                  const Icon(Icons.tab_unselected_rounded, size: 18),
-                  const SizedBox(width: 8),
-                  Text(locale.closeOtherTabs),
-                ],
-              ),
-            ),
-          PopupMenuItem(
-            value: "close_all_tabs",
-            child: Row(
-              children: [
-                const Icon(Icons.clear_all_rounded, size: 18),
-                const SizedBox(width: 8),
-                Text(locale.closeAllTabs),
-              ],
-            ),
-          ),
-        ],
+          ];
+        },
       ),
     ];
 
     final entryActions = <Widget>[
-      if (showEntryActions) WordStarIconButton(word: word),
       if (showEntryActions) WordPronounceIconButton(word: word),
     ];
 

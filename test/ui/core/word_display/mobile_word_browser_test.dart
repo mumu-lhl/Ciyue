@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/repositories/dictionary.dart";
@@ -8,6 +9,7 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/dictionary_lookup.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
+import "package:ciyue/ui/core/word_display/entry_floating_actions.dart";
 import "package:ciyue/ui/core/word_display/mobile_word_browser.dart";
 import "package:ciyue/ui/core/word_display/paging_buttons.dart";
 import "package:ciyue/viewModels/home.dart";
@@ -63,7 +65,7 @@ void main() {
 
   const dictIds = [10];
 
-  setUp(() {
+  setUp(() async {
     for (final id in dictIds) {
       dictManager.dicts[id] = Mdict(path: "unused_$id")
         ..id = id
@@ -75,6 +77,9 @@ void main() {
     settings.eInkMode = false;
     settings.screenPaging = false;
     settings.mobileToolbarPreset = MobileToolbarPreset.bottomSingle;
+    settings.entrySecondaryActionsPlacement =
+        EntrySecondaryActionsPlacement.floating;
+    await prefs.remove(entryFloatingStarPositionKey);
     entryAIActionsVisible.value = false;
   });
 
@@ -84,6 +89,8 @@ void main() {
     }
     settings.eInkMode = false;
     settings.screenPaging = false;
+    settings.entrySecondaryActionsPlacement =
+        EntrySecondaryActionsPlacement.floating;
   });
 
   Widget buildTestWidget({
@@ -381,7 +388,7 @@ void main() {
     },
   );
 
-  testWidgets("entry actions sit in the bottom bar without a floating column", (
+  testWidgets("bookmark floats while pronunciation stays in the bottom bar", (
     tester,
   ) async {
     usePhoneSurface(tester);
@@ -390,13 +397,21 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byType(EntryFloatingActionsOverlay), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(FloatingActionButton),
+        matching: find.byIcon(Icons.star_outline),
+      ),
+      findsOneWidget,
+    );
     expect(
       find.descendant(
         of: find.byType(MobileWordBottomBar),
         matching: find.byIcon(Icons.star_outline),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.descendant(
@@ -408,25 +423,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("bottom single preset moves the entry actions into the bar", (
+  testWidgets("more menu placement puts the bookmark in the bottom bar menu", (
     tester,
   ) async {
     usePhoneSurface(tester);
-    settings.mobileToolbarPreset = MobileToolbarPreset.bottomSingle;
+    settings.entrySecondaryActionsPlacement =
+        EntrySecondaryActionsPlacement.overflow;
 
     final homeModel = HomeModel();
     await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
+    expect(find.byType(EntryFloatingActionsOverlay), findsNothing);
     expect(find.byType(FloatingActionButton), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byType(MobileWordBottomBar),
-        matching: find.byIcon(Icons.star_outline),
-      ),
-      findsOneWidget,
-    );
     expect(
       find.descendant(
         of: find.byType(MobileWordBottomBar),
@@ -434,6 +444,20 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(
+      find.descendant(
+        of: find.byType(MobileWordBottomBar),
+        matching: find.byIcon(Icons.star_outline),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(find.byIcon(Icons.more_vert_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text("Add to wordbook"), findsOneWidget);
+    expect(find.byIcon(Icons.star_outline), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -448,7 +472,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byType(FloatingActionButton), findsOneWidget);
     expect(
       tester.getSize(find.byType(MobileWordBottomBar)).height,
       greaterThanOrEqualTo(96),
@@ -458,7 +482,7 @@ void main() {
         of: find.byType(MobileWordBottomBar),
         matching: find.byIcon(Icons.star_outline),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.descendant(
@@ -481,7 +505,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
       expect(find.byType(PagingButton), findsNWidgets(2));
       expect(find.byIcon(Icons.volume_up), findsOneWidget);
       expect(
@@ -489,7 +513,7 @@ void main() {
           of: find.byType(MobileWordBottomBar),
           matching: find.byIcon(Icons.star_outline),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(tester.takeException(), isNull);
     },

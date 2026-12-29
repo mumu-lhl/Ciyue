@@ -132,6 +132,27 @@ void main() {
     },
   );
 
+  test("defaults bookmark placement to floating and persists", () async {
+    final settings = Settings();
+    expect(
+      settings.entrySecondaryActionsPlacement,
+      EntrySecondaryActionsPlacement.floating,
+    );
+
+    await settings.setEntrySecondaryActionsPlacement(
+      EntrySecondaryActionsPlacement.overflow,
+    );
+
+    expect(
+      settings.entrySecondaryActionsPlacement,
+      EntrySecondaryActionsPlacement.overflow,
+    );
+    expect(
+      Settings().entrySecondaryActionsPlacement,
+      EntrySecondaryActionsPlacement.overflow,
+    );
+  });
+
   test("action button labels default to on and persist", () async {
     final settings = Settings();
     expect(settings.showActionButtonLabels, isTrue);

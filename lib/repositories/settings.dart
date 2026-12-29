@@ -25,6 +25,11 @@ enum PanelHeaderAlignment { left, right }
 /// How many rows the phone-sized entry bottom bar uses for its actions.
 enum MobileToolbarPreset { bottomSingle, bottomDouble }
 
+/// Where the bookmark and entry-translation buttons sit on a phone-sized entry
+/// page: draggable floating buttons over the entry, or items in the bottom
+/// bar's overflow menu.
+enum EntrySecondaryActionsPlacement { floating, overflow }
+
 /// What a mouse gesture in the entry does. The dictionary tabs only exist in
 /// the tab layout, so that action falls back to word tabs in the expansion
 /// layout.
@@ -110,6 +115,7 @@ class Settings extends ChangeNotifier {
   late PanelHeaderStyle panelHeaderStyle;
   late PanelHeaderAlignment panelHeaderAlignment;
   late MobileToolbarPreset mobileToolbarPreset;
+  late EntrySecondaryActionsPlacement entrySecondaryActionsPlacement;
   late MouseGestureAction rockerGestureAction;
   late MouseGestureAction wheelGestureAction;
 
@@ -351,6 +357,14 @@ class Settings extends ChangeNotifier {
       (preset) => preset.name == legacyMobileToolbarPreset,
       orElse: () => MobileToolbarPreset.bottomSingle,
     );
+
+    entrySecondaryActionsPlacement = EntrySecondaryActionsPlacement.values
+        .firstWhere(
+          (placement) =>
+              placement.name ==
+              prefs.getString("entrySecondaryActionsPlacement"),
+          orElse: () => EntrySecondaryActionsPlacement.floating,
+        );
 
     rockerGestureAction = MouseGestureAction.values.firstWhere(
       (action) => action.name == prefs.getString("rockerGestureAction"),
@@ -722,6 +736,14 @@ class Settings extends ChangeNotifier {
   Future<void> setMobileToolbarPreset(MobileToolbarPreset preset) async {
     mobileToolbarPreset = preset;
     await prefs.setString("mobileToolbarPreset", preset.name);
+    notifyListeners();
+  }
+
+  Future<void> setEntrySecondaryActionsPlacement(
+    EntrySecondaryActionsPlacement placement,
+  ) async {
+    entrySecondaryActionsPlacement = placement;
+    await prefs.setString("entrySecondaryActionsPlacement", placement.name);
     notifyListeners();
   }
 

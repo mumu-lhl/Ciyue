@@ -14,6 +14,7 @@ import "package:ciyue/ui/core/word_display/audio_waveform.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_appbar_actions.dart";
+import "package:ciyue/ui/core/word_display/entry_floating_actions.dart";
 import "package:ciyue/ui/core/word_display/expansion_display.dart";
 import "package:ciyue/ui/core/word_display/missing_word_suggestions.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
@@ -303,6 +304,24 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
     super.dispose();
   }
 
+  Widget _withFloatingStar(
+    BuildContext context,
+    Settings settings,
+    Widget child,
+  ) {
+    final enabled =
+        !app_utils.isLargeScreen(context) &&
+        !widget.customEntryActions &&
+        settings.entrySecondaryActionsPlacement ==
+            EntrySecondaryActionsPlacement.floating &&
+        _word.trim().isNotEmpty;
+    return EntryFloatingActionsLayer(
+      enabled: enabled,
+      word: _word,
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // A pushed entry page owns its title search box. The pane inside the home
@@ -408,24 +427,28 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                         : null),
                 body: SafeArea(
                   top: false,
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            AppLocalizations.of(context)!.notFound,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _word,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyLarge,
-                          ),
-                          _buildMissingWordSuggestions(context),
-                        ],
+                  child: _withFloatingStar(
+                    context,
+                    settings,
+                    Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              AppLocalizations.of(context)!.notFound,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _word,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyLarge,
+                            ),
+                            _buildMissingWordSuggestions(context),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -463,18 +486,22 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                         : null),
                 body: SafeArea(
                   top: false,
-                  child: Stack(
-                    children: [
-                      showAIExplain
-                          ? AIExplainView(word: _word)
-                          : _buildWebView(validDictIds[0]),
-                      const Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: 16,
-                        child: FloatingAudioIndicator(),
-                      ),
-                    ],
+                  child: _withFloatingStar(
+                    context,
+                    settings,
+                    Stack(
+                      children: [
+                        showAIExplain
+                            ? AIExplainView(word: _word)
+                            : _buildWebView(validDictIds[0]),
+                        const Positioned(
+                          left: 16,
+                          right: 16,
+                          bottom: 16,
+                          child: FloatingAudioIndicator(),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -550,52 +577,56 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                           bottomNavigationBar: widget.bottomNavigationBar,
                           body: SafeArea(
                             top: false,
-                            child: Stack(
-                              children: [
-                                Column(
-                                  children: [
-                                    // A single matched dictionary hides the
-                                    // tab bar, which would also hide its name.
-                                    // Show the name on its own, without the
-                                    // expand arrow of the expansion layout.
-                                    if (!showTab && validDictIds.isNotEmpty)
-                                      ExpansionPanelHeader(
-                                        title:
-                                            dictManager
-                                                .dicts[validDictIds.first]
-                                                ?.title ??
-                                            "",
-                                        style: settings.panelHeaderStyle,
-                                        alignment:
-                                            settings.panelHeaderAlignment,
+                            child: _withFloatingStar(
+                              context,
+                              settings,
+                              Stack(
+                                children: [
+                                  Column(
+                                    children: [
+                                      // A single matched dictionary hides the
+                                      // tab bar, which would also hide its name.
+                                      // Show the name on its own, without the
+                                      // expand arrow of the expansion layout.
+                                      if (!showTab && validDictIds.isNotEmpty)
+                                        ExpansionPanelHeader(
+                                          title:
+                                              dictManager
+                                                  .dicts[validDictIds.first]
+                                                  ?.title ??
+                                              "",
+                                          style: settings.panelHeaderStyle,
+                                          alignment:
+                                              settings.panelHeaderAlignment,
+                                        ),
+                                      Expanded(
+                                        child: buildTabView(
+                                          context,
+                                          validDictIds: validDictIds,
+                                        ),
                                       ),
-                                    Expanded(
-                                      child: buildTabView(
-                                        context,
-                                        validDictIds: validDictIds,
-                                      ),
-                                    ),
-                                    if (settings.tabBarPosition ==
-                                            TabBarPosition.bottom &&
-                                        showTab)
-                                      buildTabBar(context, validDictIds),
-                                    if (!settings.searchBarInAppBar &&
-                                        searchBar != null)
-                                      searchBar,
-                                  ],
-                                ),
-                                Positioned(
-                                  left: 16,
-                                  right: 16,
-                                  bottom:
-                                      (settings.tabBarPosition ==
+                                      if (settings.tabBarPosition ==
                                               TabBarPosition.bottom &&
                                           showTab)
-                                      ? 64
-                                      : 16,
-                                  child: const FloatingAudioIndicator(),
-                                ),
-                              ],
+                                        buildTabBar(context, validDictIds),
+                                      if (!settings.searchBarInAppBar &&
+                                          searchBar != null)
+                                        searchBar,
+                                    ],
+                                  ),
+                                  Positioned(
+                                    left: 16,
+                                    right: 16,
+                                    bottom:
+                                        (settings.tabBarPosition ==
+                                                TabBarPosition.bottom &&
+                                            showTab)
+                                        ? 64
+                                        : 16,
+                                    child: const FloatingAudioIndicator(),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         );
@@ -855,6 +886,7 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
         if (!customActions && isDesktopScreen) ...[
           WordPronounceIconButton(word: _word),
           WordStarIconButton(word: _word),
+          const WordTranslateIconButton(),
           // The AI edit button pushes a route, which the popup has none
           // of, so no AI buttons are shown there at all.
           if (showAIButtons && !widget.inLookupPopup) ...[

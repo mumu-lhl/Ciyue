@@ -1,14 +1,15 @@
-import "package:ciyue/viewModels/translate_view_model.dart"
-    show resolveTranslateTargetDefault;
-import "package:ciyue/services/translation_sources.dart";
-import "package:ciyue/services/bergamot/pack_panel.dart";
-
+import "dart:async";
 import "dart:convert";
 
+import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/services/entry_translation_cache.dart";
-
 import "package:ciyue/services/offline_translator.dart";
+import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/ui/core/word_display/entry_pager.dart";
+import "package:ciyue/viewModels/translate_view_model.dart"
+    show resolveTranslateTargetDefault;
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -57,6 +58,79 @@ const restoreEntryText = r"""
   document.querySelectorAll('bdi[data-ciyue-translation="1"]').forEach(s => s.remove());
 })()
 """;
+
+typedef _EntryTranslationTarget = ({
+  int Function() dictId,
+  bool Function() isCurrent,
+  InAppWebViewController? Function() controller,
+});
+
+final Map<Object, _EntryTranslationTarget> _entryTranslationTargets = {};
+
+/// The WebView controller of the entry currently on screen, or null when no
+/// WebView entry is available to translate (native StarDict, loading, AI tab).
+final ValueNotifier<InAppWebViewController?> activeEntryTranslationController =
+    ValueNotifier<InAppWebViewController?>(null);
+
+bool _activeEntryDictListenerAttached = false;
+
+void _ensureActiveEntryDictListener() {
+  if (_activeEntryDictListenerAttached) return;
+  _activeEntryDictListenerAttached = true;
+  activeEntryDictNotifier.addListener(
+    _recomputeActiveEntryTranslationController,
+  );
+}
+
+void registerEntryTranslationTarget(
+  Object owner, {
+  required int Function() dictId,
+  required bool Function() isCurrent,
+  required InAppWebViewController? Function() controller,
+}) {
+  _ensureActiveEntryDictListener();
+  _entryTranslationTargets[owner] = (
+    dictId: dictId,
+    isCurrent: isCurrent,
+    controller: controller,
+  );
+  _recomputeActiveEntryTranslationController();
+}
+
+void unregisterEntryTranslationTarget(Object owner) {
+  if (_entryTranslationTargets.remove(owner) != null) {
+    _recomputeActiveEntryTranslationController();
+  }
+}
+
+InAppWebViewController? _findActiveEntryTranslationController(int? dictId) {
+  if (dictId == null) return null;
+  final targets = _entryTranslationTargets.values;
+  final current = targets.where((target) => target.isCurrent()).toList();
+  final onDict = current.where((target) => target.dictId() == dictId).toList();
+  if (onDict.isNotEmpty) return onDict.last.controller();
+  if (current.isNotEmpty) return current.last.controller();
+  final fallback = targets
+      .where((target) => target.dictId() == dictId)
+      .toList();
+  return fallback.isNotEmpty ? fallback.last.controller() : null;
+}
+
+void _recomputeActiveEntryTranslationController() {
+  final controller = _findActiveEntryTranslationController(activeEntryDictId);
+  if (!identical(activeEntryTranslationController.value, controller)) {
+    activeEntryTranslationController.value = controller;
+  }
+}
+
+Future<void> showActiveEntryTranslation(BuildContext context) async {
+  final controller = activeEntryTranslationController.value;
+  if (controller == null) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    builder: (_) => EntryTranslation(controller),
+  );
+}
 
 class EntryTranslation extends StatefulWidget {
   const EntryTranslation(this.controller, {super.key});

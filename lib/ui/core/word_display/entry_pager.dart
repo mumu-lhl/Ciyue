@@ -58,6 +58,9 @@ EntryPager? _expansionPager;
 
 int? _activeDictId;
 
+/// Mirrors [activeEntryDict] changes for registries other than the pager.
+final ValueNotifier<int?> activeEntryDictNotifier = ValueNotifier<int?>(null);
+
 /// The pager the keys and the buttons should talk to. Null when no entry is
 /// on screen, which is what hides the buttons.
 final ValueNotifier<EntryPager?> activeEntryPager = ValueNotifier<EntryPager?>(
@@ -95,6 +98,7 @@ void clearExpansionEntryPager(EntryPager pager) {
 void setActiveEntryDict(int? dictId) {
   if (_activeDictId == dictId) return;
   _activeDictId = dictId;
+  activeEntryDictNotifier.value = dictId;
   _recomputeActivePager();
 }
 

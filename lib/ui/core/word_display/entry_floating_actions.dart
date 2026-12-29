@@ -1,0 +1,294 @@
+import "dart:async";
+import "dart:math" as math;
+
+import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/ui/core/word_display/buttons.dart";
+import "package:ciyue/ui/core/word_display/entry_translation.dart";
+import "package:material_ui/material_ui.dart";
+
+/// Preference key for the bookmark button's normalized floating position.
+const String entryFloatingStarPositionKey = "entryFloatingStarPosition";
+
+/// Preference key for the entry-translation button's floating position.
+const String entryFloatingTranslatePositionKey =
+    "entryFloatingTranslatePosition";
+
+const double _actionExtent = 48.0;
+const double _actionGap = 8.0;
+
+/// One action rendered by [EntryFloatingActionsOverlay].
+class EntryFloatingActionSpec {
+  const EntryFloatingActionSpec({
+    required this.positionKey,
+    required this.builder,
+  });
+
+  /// Preference key storing this action's normalized `x,y` top-left position.
+  final String positionKey;
+
+  /// Builds the button itself.
+  final WidgetBuilder builder;
+}
+
+/// Lays [actions] over [child] and lets each one be moved by a long press.
+///
+/// Positions are stored as fractions of the movable range so they survive
+/// rotation and window resizing; a missing or invalid value falls back to the
+/// bottom trailing corner. Movement is immediate (no animation), which keeps
+/// dragging workable in e-ink mode.
+class EntryFloatingActionsOverlay extends StatefulWidget {
+  const EntryFloatingActionsOverlay({
+    super.key,
+    required this.child,
+    required this.actions,
+  });
+
+  final Widget child;
+  final List<EntryFloatingActionSpec> actions;
+
+  @override
+  State<EntryFloatingActionsOverlay> createState() =>
+      _EntryFloatingActionsOverlayState();
+}
+
+/// Adds the draggable entry action buttons over [child] when [enabled] is
+/// true. The translation button only appears while an active WebView entry
+/// translation target exists.
+class EntryFloatingActionsLayer extends StatelessWidget {
+  const EntryFloatingActionsLayer({
+    super.key,
+    required this.enabled,
+    required this.word,
+    required this.child,
+  });
+
+  final bool enabled;
+  final String word;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    return ValueListenableBuilder(
+      valueListenable: activeEntryTranslationController,
+      builder: (context, controller, _) {
+        return EntryFloatingActionsOverlay(
+          actions: [
+            EntryFloatingActionSpec(
+              positionKey: entryFloatingStarPositionKey,
+              builder: (_) => WordStarFloatingButton(word: word),
+            ),
+            if (controller != null)
+              EntryFloatingActionSpec(
+                positionKey: entryFloatingTranslatePositionKey,
+                builder: (_) => const WordTranslateFloatingButton(),
+              ),
+          ],
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+class _EntryFloatingActionsOverlayState
+    extends State<EntryFloatingActionsOverlay> {
+  final Map<String, Offset> _positions = {};
+  final Map<String, Offset> _dragPositions = {};
+  String? _dragKey;
+  Offset? _dragStartGlobal;
+  Offset? _dragStartPosition;
+  Offset? _dragBounds;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPositions();
+  }
+
+  @override
+  void didUpdateWidget(covariant EntryFloatingActionsOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _loadPositions();
+  }
+
+  void _loadPositions() {
+    for (final action in widget.actions) {
+      if (_positions.containsKey(action.positionKey)) continue;
+      final parsed = _parsePosition(prefs.getString(action.positionKey));
+      if (parsed != null) _positions[action.positionKey] = parsed;
+    }
+  }
+
+  static Offset? _parsePosition(String? raw) {
+    if (raw == null) return null;
+    final parts = raw.split(",");
+    if (parts.length != 2) return null;
+    final x = double.tryParse(parts[0]);
+    final y = double.tryParse(parts[1]);
+    if (x == null || y == null || !x.isFinite || !y.isFinite) return null;
+    return Offset(x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+  }
+
+  Offset _defaultPosition(
+    int index,
+    double maxLeft,
+    double maxTop,
+    bool isRtl,
+  ) {
+    final margin = kFloatingActionButtonMargin;
+    final left = isRtl
+        ? margin.clamp(0.0, maxLeft)
+        : (maxLeft - margin).clamp(0.0, maxLeft);
+    final top = (maxTop - margin - index * (_actionExtent + _actionGap)).clamp(
+      0.0,
+      maxTop,
+    );
+    return Offset(left, top);
+  }
+
+  void _startDrag(
+    String key,
+    LongPressStartDetails details,
+    Offset current,
+    double maxLeft,
+    double maxTop,
+  ) {
+    setState(() {
+      _dragKey = key;
+      _dragStartGlobal = details.globalPosition;
+      _dragStartPosition = current;
+      _dragBounds = Offset(maxLeft, maxTop);
+      _dragPositions[key] = current;
+    });
+  }
+
+  void _moveDrag(LongPressMoveUpdateDetails details) {
+    final key = _dragKey;
+    final startGlobal = _dragStartGlobal;
+    final startPosition = _dragStartPosition;
+    final bounds = _dragBounds;
+    if (key == null ||
+        startGlobal == null ||
+        startPosition == null ||
+        bounds == null) {
+      return;
+    }
+    final delta = details.globalPosition - startGlobal;
+    final next = Offset(
+      (startPosition.dx + delta.dx).clamp(0.0, bounds.dx),
+      (startPosition.dy + delta.dy).clamp(0.0, bounds.dy),
+    );
+    setState(() => _dragPositions[key] = next);
+  }
+
+  void _endDrag() {
+    final key = _dragKey;
+    final bounds = _dragBounds;
+    if (key == null) return;
+    final position = _dragPositions[key];
+    if (position != null && bounds != null) {
+      final fraction = Offset(
+        bounds.dx <= 0 ? 0 : (position.dx / bounds.dx).clamp(0.0, 1.0),
+        bounds.dy <= 0 ? 0 : (position.dy / bounds.dy).clamp(0.0, 1.0),
+      );
+      _positions[key] = fraction;
+      unawaited(
+        prefs.setString(
+          key,
+          "${fraction.dx.toStringAsFixed(4)},"
+          "${fraction.dy.toStringAsFixed(4)}",
+        ),
+      );
+    }
+    setState(() {
+      _dragKey = null;
+      _dragStartGlobal = null;
+      _dragStartPosition = null;
+      _dragBounds = null;
+      _dragPositions.remove(key);
+    });
+  }
+
+  void _cancelDrag() {
+    final key = _dragKey;
+    if (key == null) return;
+    setState(() {
+      _dragKey = null;
+      _dragStartGlobal = null;
+      _dragStartPosition = null;
+      _dragBounds = null;
+      _dragPositions.remove(key);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.actions.isEmpty) return widget.child;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        if (!size.width.isFinite || !size.height.isFinite) {
+          return widget.child;
+        }
+        final maxLeft = math.max(0.0, size.width - _actionExtent);
+        final maxTop = math.max(0.0, size.height - _actionExtent);
+        return SizedBox(
+          width: size.width,
+          height: size.height,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              widget.child,
+              for (var i = 0; i < widget.actions.length; i++)
+                _buildAction(
+                  context,
+                  widget.actions[i],
+                  i,
+                  maxLeft,
+                  maxTop,
+                  isRtl,
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildAction(
+    BuildContext context,
+    EntryFloatingActionSpec action,
+    int index,
+    double maxLeft,
+    double maxTop,
+    bool isRtl,
+  ) {
+    final dragging = _dragPositions[action.positionKey];
+    final stored = _positions[action.positionKey];
+    final position =
+        dragging ??
+        (stored != null
+            ? Offset(stored.dx * maxLeft, stored.dy * maxTop)
+            : _defaultPosition(index, maxLeft, maxTop, isRtl));
+    return Positioned(
+      left: position.dx,
+      top: position.dy,
+      child: GestureDetector(
+        key: ValueKey("entryFloatingAction_${action.positionKey}"),
+        behavior: HitTestBehavior.opaque,
+        onLongPressStart: (details) =>
+            _startDrag(action.positionKey, details, position, maxLeft, maxTop),
+        onLongPressMoveUpdate: _moveDrag,
+        onLongPressEnd: (_) => _endDrag(),
+        onLongPressCancel: _cancelDrag,
+        child: SizedBox(
+          width: _actionExtent,
+          height: _actionExtent,
+          child: Center(child: action.builder(context)),
+        ),
+      ),
+    );
+  }
+}

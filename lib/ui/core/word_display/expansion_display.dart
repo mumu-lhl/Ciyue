@@ -11,6 +11,7 @@ import "package:ciyue/ui/core/word_display/audio_waveform.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_appbar_actions.dart";
+import "package:ciyue/ui/core/word_display/entry_floating_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_pager.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
 import "package:ciyue/ui/core/word_display/paging_buttons.dart";
@@ -364,6 +365,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           if (!customActions && isDesktopScreen) ...[
             WordPronounceIconButton(word: widget.word),
             WordStarIconButton(word: widget.word),
+            const WordTranslateIconButton(),
             // The AI edit button pushes a route, which the popup has none
             // of, so no AI buttons are shown there at all.
             if (isAIExplainTabSelected && !widget.inLookupPopup) ...[
@@ -413,30 +415,39 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
               : null),
       body: SafeArea(
         top: false,
-        child: Stack(
-          children: [
-            SingleChildScrollView(
-              controller: _scrollController,
-              child: tintedHeader
-                  ? Theme(
-                      data: Theme.of(context).copyWith(
-                        iconButtonTheme: IconButtonThemeData(
-                          style: IconButton.styleFrom(
-                            backgroundColor: scheme.secondaryContainer,
+        child: EntryFloatingActionsLayer(
+          enabled:
+              !isDesktopScreen &&
+              !customActions &&
+              settings.entrySecondaryActionsPlacement ==
+                  EntrySecondaryActionsPlacement.floating &&
+              widget.word.trim().isNotEmpty,
+          word: widget.word,
+          child: Stack(
+            children: [
+              SingleChildScrollView(
+                controller: _scrollController,
+                child: tintedHeader
+                    ? Theme(
+                        data: Theme.of(context).copyWith(
+                          iconButtonTheme: IconButtonThemeData(
+                            style: IconButton.styleFrom(
+                              backgroundColor: scheme.secondaryContainer,
+                            ),
                           ),
                         ),
-                      ),
-                      child: panelList,
-                    )
-                  : panelList,
-            ),
-            const Positioned(
-              left: 16,
-              right: 16,
-              bottom: 16,
-              child: FloatingAudioIndicator(),
-            ),
-          ],
+                        child: panelList,
+                      )
+                    : panelList,
+              ),
+              const Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: FloatingAudioIndicator(),
+              ),
+            ],
+          ),
         ),
       ),
     );

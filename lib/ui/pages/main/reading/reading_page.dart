@@ -1195,6 +1195,7 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
     final showEntryActions = word.isNotEmpty;
     final entryActions = <Widget>[
       if (showEntryActions) WordStarIconButton(word: word),
+      if (showEntryActions) const WordTranslateIconButton(),
       if (showEntryActions) WordPronounceIconButton(word: word),
       // A narrow two-row bar has an empty upper row otherwise; the chat and
       // copy actions belong there rather than in a needless overflow menu.

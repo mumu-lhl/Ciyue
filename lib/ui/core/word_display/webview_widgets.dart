@@ -614,6 +614,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
   @override
   void dispose() {
     unregisterEntryPager(this);
+    unregisterEntryTranslationTarget(this);
     _entryPager?.dispose();
     entryFocusTargets.remove(this);
     super.dispose();
@@ -950,6 +951,12 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
           isCurrent: () => ModalRoute.of(context)?.isCurrent ?? false,
           focus: () => unawaited(controller.requestFocus()),
         );
+        registerEntryTranslationTarget(
+          this,
+          dictId: () => widget.dictId,
+          isCurrent: () => ModalRoute.of(context)?.isCurrent ?? false,
+          controller: () => _webViewController,
+        );
         if (!widget.isExpansion) {
           final pager = WebViewEntryPager(() => _webViewController);
           _entryPager = pager;
@@ -992,32 +999,9 @@ document.body.style.fontFamily = 'Custom Font';
       },
     );
 
-    final result = widget.isExpansion
+    return widget.isExpansion
         ? SizedBox(height: height, child: webview)
         : webview;
-    if (!Platform.isAndroid) return result;
-    return Column(
-      mainAxisSize: widget.isExpansion ? MainAxisSize.min : MainAxisSize.max,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        if (widget.isExpansion) result else Expanded(child: result),
-        Padding(
-          padding: const EdgeInsetsDirectional.only(end: 4, bottom: 4),
-          child: IconButton.filledTonal(
-            tooltip: AppLocalizations.of(context)!.translateEntry,
-            icon: const Icon(Icons.translate),
-            onPressed: () {
-              final current = _webViewController;
-              if (current == null) return;
-              showModalBottomSheet<void>(
-                context: context,
-                builder: (_) => EntryTranslation(current),
-              );
-            },
-          ),
-        ),
-      ],
-    );
   }
 }
 
