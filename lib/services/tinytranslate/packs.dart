@@ -46,7 +46,78 @@ Future<bool> _matches(File file, String name, (int, String) entry) async {
 
 enum TinyFailure { oversized }
 
+class DamagedTinyPack extends StateError {
+  final String component;
+  DamagedTinyPack(this.component)
+    : super("Invalid TinyTranslate pack: $component");
+}
+
+class _StoreState {
+  int readers = 0;
+  bool writing = false;
+  final verified = <String, (int, String, DateTime, DateTime)>{};
+}
+
 class TinyStore {
+  static final _stores = <String, _StoreState>{};
+  _StoreState get _state => _stores.putIfAbsent(
+    root.absolute.uri.normalizePath().toString(),
+    _StoreState.new,
+  );
+
+  Future<T> withAssets<T>(
+    String from,
+    String to,
+    Future<T> Function(Map<String, File>) run,
+    Future<T> Function() fallback,
+  ) async {
+    final state = _state;
+    if (state.writing) throw StateError("TinyTranslate store is updating");
+    state.readers++;
+    try {
+      final selected = await assets(from, to);
+      if (selected != null) return await run(selected);
+    } finally {
+      state.readers--;
+    }
+    return fallback();
+  }
+
+  Future<void> _mutate(Future<void> Function() action) async {
+    final state = _state;
+    if (state.writing || state.readers != 0)
+      throw StateError("TinyTranslate store in use");
+    state.writing = true;
+    state.verified.clear();
+    try {
+      await action();
+    } finally {
+      state.verified.clear();
+      state.writing = false;
+    }
+  }
+
+  Future<bool> _verified(String name) async {
+    final target = file(name);
+    final entry = manifest[name]!;
+    final cache = _state.verified;
+    final stat = await target.stat();
+    final stamp = (stat.size, entry.$2, stat.modified, stat.changed);
+    if (stat.type != FileSystemEntityType.file || stat.size != entry.$1) {
+      cache.remove(name);
+      return false;
+    }
+    if (cache[name] == stamp) return true;
+    cache.remove(name);
+    if (!await _matches(target, name, entry)) return false;
+    final after = await target.stat();
+    if (after.type != FileSystemEntityType.file ||
+        (after.size, entry.$2, after.modified, after.changed) != stamp)
+      return false;
+    cache[name] = stamp;
+    return true;
+  }
+
   TinyStore(this.root, {this.client, this.manifest = tinyFiles});
   final Dio? client;
   final Map<String, (int, String)> manifest;
@@ -122,15 +193,19 @@ class TinyStore {
         progress(done / total);
       }
       if (token.isCancelled) throw token.cancelError!;
-      for (final entry in verified.entries) {
-        await entry.value.rename(file(entry.key).path);
+      if (verified.isNotEmpty) {
+        await _mutate(() async {
+          for (final entry in verified.entries) {
+            await entry.value.rename(file(entry.key).path);
+          }
+        });
       }
     } finally {
       await staging.delete(recursive: true);
     }
   }
 
-  Future<void> remove(String code) async {
+  Future<void> remove(String code) => _mutate(() async {
     for (final name in tinyPack(code).difference({tinyCore, tinyRuntime})) {
       if (await file(name).exists()) await file(name).delete();
     }
@@ -139,7 +214,7 @@ class TinyStore {
     if (remaining.isEmpty && await root.exists()) {
       await root.delete(recursive: true);
     }
-  }
+  });
 
   Future<Map<String, File>?> assets(String from, String to) async {
     if (!tinyLanguages.containsKey(from) ||
@@ -158,8 +233,8 @@ class TinyStore {
       "$to.ttpack.gz",
       "${to}_out.ttpack.gz",
     ]) {
-      if (!await _matches(file(name), name, manifest[name]!)) {
-        throw StateError("Invalid TinyTranslate pack: $name");
+      if (!await _verified(name)) {
+        throw DamagedTinyPack(name);
       }
       result[name] = file(name);
     }

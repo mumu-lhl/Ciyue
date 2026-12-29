@@ -1251,6 +1251,7 @@
   "imageOcrTranslateReplace": "جایگزینی",
   "ocrSectionTitle": "تشخیص متن",
   "imageOcrRotate": "چرخش {degrees} درجه",
+  "tinyDamaged": "فایل {file} در TinyTranslate خراب است. در فروشگاه منابع، بستهٔ زبان مربوط را با گزینهٔ تازه‌سازی تعمیر کنید. برای فایل مشترک، یکی از دو زبان را تازه‌سازی کنید.",
   "tinyName": "TinyTranslate",
   "tinyTitle": "{section} · TinyTranslate",
   "tinyAttribution": "dkaraush/tinytranslate · مجوز Apache 2.0",

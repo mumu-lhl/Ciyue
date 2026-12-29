@@ -48,10 +48,22 @@ Future<List<String>> translateLocally(
   final src = tinyCode(normalizeLanguage(from));
   final dst = tinyCode(normalizeLanguage(target));
   if (src == dst) return texts;
-  final tiny = Platform.isAndroid
-      ? await TinyStore(await tinyRoot()).assets(src, dst)
-      : null;
-  final route = tiny == null ? translationRoute(from, target) : ["$src-$dst"];
+  Future<List<String>> fallback() =>
+      _runLocal(texts, translationRoute(from, target), null);
+  if (!Platform.isAndroid) return fallback();
+  return TinyStore(await tinyRoot()).withAssets(
+    src,
+    dst,
+    (files) => _runLocal(texts, ["$src-$dst"], files),
+    fallback,
+  );
+}
+
+Future<List<String>> _runLocal(
+  List<String> texts,
+  List<String> route,
+  Map<String, File>? tiny,
+) async {
   final assets = tiny ?? await localAssets(route);
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final random = Random.secure();

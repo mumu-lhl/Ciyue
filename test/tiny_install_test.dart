@@ -6,6 +6,36 @@ import "package:dio/dio.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("shared readers prevent removal and stale verification", () async {
+    final root = await Directory.systemTemp.createTemp();
+    addTearDown(() => root.delete(recursive: true));
+    final manifest = <String, (int, String)>{};
+    final store = TinyStore(root, manifest: manifest);
+    final other = TinyStore(root, manifest: manifest);
+    for (final name in {...tinyPack("en"), ...tinyPack("fa")}) {
+      final size = name.length;
+      final digest = name == tinyRuntime
+          ? sha256.convert(name.codeUnits)
+          : sha1.convert("blob $size\x00$name".codeUnits);
+      manifest[name] = (size, digest.toString());
+      await store.file(name).writeAsString(name);
+    }
+    await store.activate(true);
+    await store.withAssets<void>("en", "fa", (_) async {
+      await expectLater(other.remove("fa"), throwsStateError);
+      expect(await other.assets("en", "fa"), isNotNull);
+    }, () async => fail("unexpected fallback"));
+    final core = store.file(tinyCore);
+    await core.writeAsString("x" * tinyCore.length);
+    await core.setLastModified(DateTime.utc(2020));
+    await expectLater(
+      other.assets("en", "fa"),
+      throwsA(isA<DamagedTinyPack>()),
+    );
+    await other.remove("fa");
+    expect(await store.assets("en", "fa"), isNull);
+  });
+
   for (final mode in ["cancel", "corrupt", "oversize", "success"]) {
     test("install with $mode on the second file", () async {
       final root = await Directory.systemTemp.createTemp();

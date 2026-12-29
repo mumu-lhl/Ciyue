@@ -2110,6 +2110,14 @@
       }
     }
   },
+  "tinyDamaged": "Damaged TinyTranslate file: {file}. In Resource Store, refresh the affected language pack. For a shared file, refresh either language.",
+  "@tinyDamaged": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "tinyName": "TinyTranslate",
   "tinyTitle": "TinyTranslate · {section}",
   "tinyAttribution": "dkaraush/tinytranslate · Apache 2.0",

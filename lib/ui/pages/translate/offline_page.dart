@@ -1,3 +1,4 @@
+import "package:ciyue/services/tinytranslate/packs.dart";
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/ui/core/speech.dart";
@@ -41,6 +42,7 @@ class _OfflinePageState extends State<OfflinePage> {
   late String from = widget.source, to = widget.target;
   String input = "", output = "";
   bool external = false;
+  String? damaged;
   bool busy = false, pivot = false, failed = false;
 
   int revision = 0;
@@ -49,6 +51,7 @@ class _OfflinePageState extends State<OfflinePage> {
     revision++;
     update();
     failed = false;
+    damaged = null;
     output = "";
   });
 
@@ -76,6 +79,9 @@ class _OfflinePageState extends State<OfflinePage> {
             .join("\n");
       }
       if (mounted && revision == request) setState(() => output = result);
+    } on DamagedTinyPack catch (error) {
+      if (mounted && revision == request)
+        setState(() => damaged = error.component);
     } catch (_) {
       if (mounted && revision == request) setState(() => failed = true);
     } finally {
@@ -154,6 +160,7 @@ class _OfflinePageState extends State<OfflinePage> {
           const SizedBox(height: 16),
           if (busy) const LinearProgressIndicator(),
           if (failed) Text(l.translationFailed),
+          if (damaged != null) Text(l.tinyDamaged(damaged!)),
           if (output.isNotEmpty)
             IconButton(
               tooltip: l.readAloud,
