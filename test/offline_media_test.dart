@@ -10,7 +10,7 @@ void main() {
     for (final conjunction in ["و", "و "]) {
       final text =
           "بلکه بیشتر به یک جمعیت دوستانه شباهت دارند تا به "
-          "یک گروه دارای هدف ${conjunction}مشی معین.";
+          "یک گروه دارای هدف $conjunctionمشی معین.";
       expect(
         bookTranslationInput(text, "fa"),
         "اما آن‌ها بیشتر شبیه یک جمع دوستانه هستند تا "
