@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 import "dart:isolate";
 
@@ -62,9 +63,21 @@ enum LectureModel {
   ) async {
     final temp = await Directory(root).createTemp("vosk-");
     try {
-      final response = await (await client.getUrl(
-        Uri.https("alphacephei.com", "/vosk/models/$folder.zip"),
-      )).close();
+      Future<HttpClientResponse> download() async {
+        final request = await client.getUrl(
+          Uri.https("alphacephei.com", "/vosk/models/$folder.zip"),
+        );
+        return request.close();
+      }
+
+      const deadline = Duration(seconds: 45);
+      final response = await download().timeout(
+        deadline,
+        onTimeout: () {
+          client.close(force: true);
+          throw TimeoutException("Model response timed out", deadline);
+        },
+      );
       if (response.statusCode != 200) {
         throw HttpException("Model download failed");
       }

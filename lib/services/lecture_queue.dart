@@ -60,14 +60,24 @@ class LectureQueue {
       failed();
     }
 
-    final ready = _recognition = _recognition.then((_) async {
-      if (_closed) return;
-      try {
-        original = (await recognize().timeout(timeout)).trim();
-      } catch (_) {
-        if (!interim) fail();
-      }
+    // A timeout releases the caller, but only completion releases the decoder.
+    var expired = false;
+    final operation = _recognition.then((_) async {
+      if (_closed || expired) return "";
+      return (await recognize()).trim();
     });
+    _recognition = operation.then<void>((_) {}, onError: (Object _) {});
+    final ready = operation
+        .timeout(timeout)
+        .then<void>(
+          (text) {
+            original = text;
+          },
+          onError: (Object _) {
+            expired = true;
+            if (!interim) fail();
+          },
+        );
     if (interim) {
       return ready.then((_) {
         if (displayPreview != null) {

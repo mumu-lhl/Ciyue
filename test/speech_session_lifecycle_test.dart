@@ -5,7 +5,13 @@ import "package:flutter_test/flutter_test.dart";
 
 void main() {
   test("closing before a queued Persian turn cancels model startup", () async {
-    final session = SpeechSession();
+    var attempts = 0;
+    final session = SpeechSession(
+      loadLexicon: () async {
+        attempts++;
+        throw StateError("Unexpected preload");
+      },
+    );
     final preparation = session.preparePersian("uninstalled");
     final pending = session.decodeSpeech(
       "uninstalled",
@@ -17,9 +23,11 @@ void main() {
     await expectLater(pending, throwsStateError);
     await preparation;
     await stopped;
+    expect(attempts, 0);
 
     // A late microphone callback after disposal must not reopen either model.
     await session.preparePersian("uninstalled");
+    expect(attempts, 0);
     await expectLater(
       session.decodeSpeech("uninstalled", Int16List(320), "en"),
       throwsStateError,

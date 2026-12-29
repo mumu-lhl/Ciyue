@@ -1,4 +1,42 @@
 {
+  "tinyAsrName": "TinyASR",
+  "@tinyAsrName": {},
+  "tinyAsrPack": "{engine} · {fileName}",
+  "@tinyAsrPack": {
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      },
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "khatkhanTitle": "{model} · خط‌خوان",
+  "@khatkhanTitle": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "lectureModelInfo": "{engine} {version} · {size} MiB · {license}",
+  "@lectureModelInfo": {
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      },
+      "size": {
+        "type": "int"
+      },
+      "license": {
+        "type": "String"
+      }
+    }
+  },
   "dictionaryDnsOff": "DNS off · Local filter only",
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "DNS over HTTPS",

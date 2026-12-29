@@ -243,7 +243,7 @@ class _ConversationPageState extends State<ConversationPage>
   Widget models(AppLocalizations l) => ExpansionTile(
     title: Text(l.conversationModels),
     subtitle: tiny
-        ? const Text("TinyASR")
+        ? Text(l.tinyAsrName)
         : !persian && whisper == null
         ? null
         : Text(
@@ -270,7 +270,7 @@ class _ConversationPageState extends State<ConversationPage>
       if (hasTiny)
         ListTile(
           leading: const Icon(Icons.folder_zip),
-          title: const Text("TinyASR · en-fa.tzf.gz"),
+          title: Text(l.tinyAsrPack(l.tinyAsrName, "en-fa.tzf.gz")),
           subtitle: Text(l.tinyImportPack),
           onTap: busy
               ? null
@@ -799,7 +799,12 @@ class _ConversationPageState extends State<ConversationPage>
                 m == LectureModel.fa ? l.languageNameFa : l.languageNameEn,
               ),
               subtitle: Text(
-                "Vosk ${m.version} · ${m == LectureModel.fa ? 53 : 40} MiB · Apache 2.0",
+                l.lectureModelInfo(
+                  "Vosk",
+                  m.version,
+                  m == LectureModel.fa ? 53 : 40,
+                  "Apache 2.0",
+                ),
               ),
               trailing: m.installed(modelRoot!)
                   ? IconButton(

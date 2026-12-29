@@ -493,7 +493,7 @@ class _OcrModelImportTileState extends State<OcrModelImportTile> {
       children: [
         if (Platform.isAndroid)
           ListTile(
-            title: const Text("Khatkhan K8 · خط‌خوان"),
+            title: Text(l10n.khatkhanTitle("Khatkhan K8")),
             subtitle: Text(l10n.k8Help),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

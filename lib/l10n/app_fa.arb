@@ -1,4 +1,8 @@
 {
+  "tinyAsrName": "TinyASR",
+  "tinyAsrPack": "{engine} · {fileName}",
+  "khatkhanTitle": "خط‌خوان · {model}",
+  "lectureModelInfo": "{engine} {version} · {size} مبی‌بایت · {license}",
   "dictionaryDnsOff": "DNS خاموش · فقط فیلتر محلی",
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "DNS روی HTTPS",

@@ -176,6 +176,24 @@ void main() {
     },
   );
 
+  test("a timed out preview retains the decoder until it settles", () async {
+    queue = LectureQueue("fa", timeout: Duration.zero);
+    final gate = Completer<String>();
+    await queue.enqueue(
+      recognize: () => gate.future,
+      interim: true,
+      translate: (_, _, _) async => "unexpected",
+      publish: (_) => fail("preview published"),
+      failed: () => fail("preview stopped lecture"),
+    );
+    final next = send("final");
+    await Future<void>.value();
+    expect(events, isEmpty);
+    gate.complete("late");
+    await next;
+    expect(events, ["listen final", "fa en final", "output final"]);
+  });
+
   test("a stalled recognizer fails once and releases drain", () async {
     queue = LectureQueue("fa", timeout: Duration.zero);
     final stalled = Completer<void>();

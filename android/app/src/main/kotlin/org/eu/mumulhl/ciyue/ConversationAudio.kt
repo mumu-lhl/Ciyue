@@ -46,6 +46,8 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
         }
     }
 
+    private val decodeWriters = mutableSetOf<android.os.ParcelFileDescriptor>()
+    private val deadlines = android.os.Handler(android.os.Looper.getMainLooper())
     private var searchWriter: android.os.ParcelFileDescriptor? = null
 
     private fun stopSearchDecode() {
@@ -87,19 +89,25 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
             } else if (call.method == "tinyDecode") {
                 val pcm = call.argument<ByteArray>("pcm")!!
                 val lang = call.argument<String>("language")!!
-                val pipe = if (call.argument<Boolean>("search") == true) {
-                    stopSearchDecode()
-                    runCatching { android.os.ParcelFileDescriptor.createPipe() }.getOrNull()
-                        ?: return@setMethodCallHandler result.error("pipe", null, null)
-                } else null
-                val writer = pipe?.get(1)
-                if (writer != null) searchWriter = writer
+                val search = call.argument<Boolean>("search") == true
+                if (search) stopSearchDecode()
+                val pipe = runCatching { android.os.ParcelFileDescriptor.createPipe() }.getOrNull()
+                    ?: return@setMethodCallHandler result.error("pipe", null, null)
+                val writer = pipe[1]
+                if (search) searchWriter = writer else decodeWriters.add(writer)
+                val release = Runnable {
+                    if (searchWriter === writer) stopSearchDecode()
+                    else if (decodeWriters.remove(writer)) runCatching { writer.close() }
+                }
+                // Match tinyDecode's Dart deadline even if the provider is still busy.
+                deadlines.postDelayed(release, 30_000L)
                 kotlin.concurrent.thread {
                     val text = runCatching {
-                        pipe?.get(0).use { TinyClient.decode(activity, pcm, lang, it) }
+                        pipe[0].use { TinyClient.decode(activity, pcm, lang, it) }
                     }.getOrNull()
                     activity.runOnUiThread {
-                        if (writer != null && searchWriter === writer) stopSearchDecode()
+                        deadlines.removeCallbacks(release)
+                        release.run()
                         if (text == null) result.error("tiny", null, null) else result.success(text)
                     }
                 }
@@ -265,11 +273,17 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
 
     fun cancelSearch() {
         stopSearchDecode()
-        if (searchCapture && capture != null) cancel()
+        if (searchCapture && capture != null) cancelCapture()
     }
 
     private fun cancel() {
         mediaGeneration++
+        decodeWriters.forEach { runCatching { it.close() } }
+        decodeWriters.clear()
+        cancelCapture()
+    }
+
+    private fun cancelCapture() {
         capture?.cancelled = true
         capture = null
         pending?.let { finish(it, null) }
