@@ -590,6 +590,11 @@ class WebviewAndroid extends ConsumerStatefulWidget {
   /// Entry anchor to scroll to once the page has loaded, if any.
   final String? anchor;
 
+  /// Notified when the platform controller becomes available or is disposed.
+  /// Used by callers (such as dictionary-description pages) that host their own
+  /// translation control rather than the entry floating/overflow actions.
+  final ValueChanged<InAppWebViewController?>? onControllerChanged;
+
   const WebviewAndroid({
     super.key,
     this.word = "",
@@ -597,6 +602,7 @@ class WebviewAndroid extends ConsumerStatefulWidget {
     required this.dictId,
     required this.isExpansion,
     this.anchor,
+    this.onControllerChanged,
   });
 
   @override
@@ -611,8 +617,17 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
   /// The pager of this entry, when it is the tab layout's scrolling WebView.
   WebViewEntryPager? _entryPager;
 
+  void _notifyControllerChanged(InAppWebViewController? controller) {
+    final callback = widget.onControllerChanged;
+    if (callback == null) return;
+    // Report after the frame: the controller is created/disposed while the
+    // surrounding tree may still be building or unmounting.
+    WidgetsBinding.instance.addPostFrameCallback((_) => callback(controller));
+  }
+
   @override
   void dispose() {
+    _notifyControllerChanged(null);
     unregisterEntryPager(this);
     unregisterEntryTranslationTarget(this);
     _entryPager?.dispose();
@@ -908,6 +923,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
       },
       onWebViewCreated: (controller) async {
         _webViewController = controller;
+        _notifyControllerChanged(controller);
 
         controller.addJavaScriptHandler(
           handlerName: "openInNewTab",
@@ -1005,13 +1021,45 @@ document.body.style.fontFamily = 'Custom Font';
   }
 }
 
-class WebviewDisplayDescription extends ConsumerWidget {
+class WebviewDisplayDescription extends ConsumerStatefulWidget {
   final int dictId;
 
   const WebviewDisplayDescription({super.key, required this.dictId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WebviewDisplayDescription> createState() =>
+      _WebviewDisplayDescriptionState();
+}
+
+class _WebviewDisplayDescriptionState
+    extends ConsumerState<WebviewDisplayDescription> {
+  InAppWebViewController? _controller;
+
+  void _onControllerChanged(InAppWebViewController? controller) {
+    if (!mounted) return;
+    setState(() => _controller = controller);
+  }
+
+  Widget _buildScaffold(String html) {
+    return Scaffold(
+      appBar: AppBar(
+        actions: [
+          if (Platform.isAndroid && _controller != null)
+            IconButton(
+              tooltip: AppLocalizations.of(context)!.translateEntry,
+              icon: const Icon(Icons.translate),
+              onPressed: () =>
+                  unawaited(showEntryTranslation(context, _controller!)),
+            ),
+        ],
+      ),
+      body: _descriptionView(html),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dictId = widget.dictId;
     final dictManager = ref.watch(dictManagerProvider);
     final dict = dictManager.dicts[dictId];
     if (dict != null) {
@@ -1039,10 +1087,7 @@ class WebviewDisplayDescription extends ConsumerWidget {
       future: html,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          return Scaffold(
-            appBar: AppBar(),
-            body: _descriptionView(snapshot.data!),
-          );
+          return _buildScaffold(snapshot.data!);
         } else {
           return const Center(child: EInkAwareSpinner());
         }
@@ -1055,10 +1100,15 @@ class WebviewDisplayDescription extends ConsumerWidget {
   /// provides, so building it on desktop threw as soon as the page opened.
   Widget _descriptionView(String html) {
     if (Platform.isAndroid) {
-      return WebviewAndroid(content: html, dictId: dictId, isExpansion: false);
+      return WebviewAndroid(
+        content: html,
+        dictId: widget.dictId,
+        isExpansion: false,
+        onControllerChanged: _onControllerChanged,
+      );
     }
     if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
-      return WebviewWindows(content: html, dictId: dictId);
+      return WebviewWindows(content: html, dictId: widget.dictId);
     }
     return FakeWebViewByAI(html: html);
   }
@@ -1068,10 +1118,11 @@ class WebviewDisplayDescription extends ConsumerWidget {
     html = HtmlUnescape().convert(html);
     html = dict.wrapContentWithResources(html);
 
-    return Scaffold(appBar: AppBar(), body: _descriptionView(html));
+    return _buildScaffold(html);
   }
 
   Future<String> getDescriptionFromInactiveDict() async {
+    final dictId = widget.dictId;
     final path = await dictionaryListDao.getPath(dictId);
     if (path == null) {
       return "";

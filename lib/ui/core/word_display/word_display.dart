@@ -307,17 +307,19 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
   Widget _withFloatingStar(
     BuildContext context,
     Settings settings,
-    Widget child,
-  ) {
+    Widget child, {
+    double bottomInset = 0.0,
+  }) {
     final enabled =
         !app_utils.isLargeScreen(context) &&
         !widget.customEntryActions &&
-        settings.entrySecondaryActionsPlacement ==
-            EntrySecondaryActionsPlacement.floating &&
         _word.trim().isNotEmpty;
     return EntryFloatingActionsLayer(
       enabled: enabled,
       word: _word,
+      dictId: _entryDictId,
+      bottomInset: bottomInset,
+      hasBottomBar: widget.bottomNavigationBar != null,
       child: child,
     );
   }
@@ -627,6 +629,12 @@ class _WordDisplayState extends ConsumerState<WordDisplay> {
                                   ),
                                 ],
                               ),
+                              bottomInset:
+                                  settings.tabBarPosition ==
+                                          TabBarPosition.bottom &&
+                                      showTab
+                                  ? 48
+                                  : 0,
                             ),
                           ),
                         );

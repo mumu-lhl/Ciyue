@@ -2,7 +2,9 @@ import "dart:async";
 import "dart:math" as math;
 
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
+import "package:ciyue/ui/core/word_display/entry_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_translation.dart";
 import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
@@ -13,6 +15,11 @@ const String entryFloatingStarPositionKey = "entryFloatingStarPosition";
 /// Preference key for the entry-translation button's floating position.
 const String entryFloatingTranslatePositionKey =
     "entryFloatingTranslatePosition";
+
+/// Preference keys for the AI refresh/edit fallback on hosts without a bar.
+const String entryFloatingAiRefreshPositionKey =
+    "entryFloatingAiRefreshPosition";
+const String entryFloatingAiEditPositionKey = "entryFloatingAiEditPosition";
 
 const double _actionExtent = 48.0;
 const double _actionGap = 8.0;
@@ -42,10 +49,15 @@ class EntryFloatingActionsOverlay extends StatefulWidget {
     super.key,
     required this.child,
     required this.actions,
+    this.bottomInset = 0.0,
   });
 
   final Widget child;
   final List<EntryFloatingActionSpec> actions;
+
+  /// Space at the bottom reserved for a bottom dictionary tab bar, so
+  /// default and dragged positions never cover or intercept it.
+  final double bottomInset;
 
   @override
   State<EntryFloatingActionsOverlay> createState() =>
@@ -53,39 +65,106 @@ class EntryFloatingActionsOverlay extends StatefulWidget {
 }
 
 /// Adds the draggable entry action buttons over [child] when [enabled] is
-/// true. The translation button only appears while an active WebView entry
-/// translation target exists.
+/// true. The translation button only appears while [dictId] has a WebView
+/// entry translation target.
+///
+/// Hosts without a bottom action bar ([hasBottomBar] == false) get a floating
+/// overflow menu in [EntrySecondaryActionsPlacement.overflow] placement and
+/// floating AI refresh/edit actions while the AI panel is open, so those
+/// entries keep the actions a bottom bar would otherwise provide.
 class EntryFloatingActionsLayer extends StatelessWidget {
   const EntryFloatingActionsLayer({
     super.key,
     required this.enabled,
     required this.word,
     required this.child,
+    this.dictId,
+    this.bottomInset = 0.0,
+    this.hasBottomBar = true,
   });
 
   final bool enabled;
   final String word;
   final Widget child;
 
+  /// The dictionary of the entry on screen, used to scope translation to the
+  /// displayed entry rather than any active WebView on the route.
+  final int? dictId;
+
+  /// Reserved bottom space (e.g. bottom dictionary tabs).
+  final double bottomInset;
+
+  /// False when the host supplies no bottom action bar, such as the phone
+  /// word-list pager.
+  final bool hasBottomBar;
+
   @override
   Widget build(BuildContext context) {
     if (!enabled) return child;
     return ValueListenableBuilder(
-      valueListenable: activeEntryTranslationController,
-      builder: (context, controller, _) {
-        return EntryFloatingActionsOverlay(
-          actions: [
-            EntryFloatingActionSpec(
-              positionKey: entryFloatingStarPositionKey,
-              builder: (_) => WordStarFloatingButton(word: word),
-            ),
-            if (controller != null)
-              EntryFloatingActionSpec(
-                positionKey: entryFloatingTranslatePositionKey,
-                builder: (_) => const WordTranslateFloatingButton(),
-              ),
-          ],
-          child: child,
+      valueListenable: entryTranslationRevision,
+      builder: (context, _, _) {
+        final controller = entryTranslationControllerFor(dictId);
+        final placement = settings.entrySecondaryActionsPlacement;
+        final barLess = !hasBottomBar;
+        return ValueListenableBuilder(
+          valueListenable: entryAIActionsVisible,
+          builder: (context, aiVisible, _) {
+            final actions = <EntryFloatingActionSpec>[];
+            if (placement == EntrySecondaryActionsPlacement.overflow) {
+              // With a bottom bar the overflow menu lives in the bar; only
+              // bar-less hosts need a floating overflow button.
+              if (barLess) {
+                actions.add(
+                  EntryFloatingActionSpec(
+                    positionKey: entryFloatingStarPositionKey,
+                    builder: (_) => WordEntryOverflowFloatingButton(
+                      word: word,
+                      showTranslate: controller != null,
+                      showAIActions: aiVisible,
+                      translationController: controller,
+                    ),
+                  ),
+                );
+              }
+            } else {
+              actions.add(
+                EntryFloatingActionSpec(
+                  positionKey: entryFloatingStarPositionKey,
+                  builder: (_) => WordStarFloatingButton(word: word),
+                ),
+              );
+              if (controller != null) {
+                actions.add(
+                  EntryFloatingActionSpec(
+                    positionKey: entryFloatingTranslatePositionKey,
+                    builder: (_) =>
+                        WordTranslateFloatingButton(controller: controller),
+                  ),
+                );
+              }
+              if (barLess && aiVisible) {
+                actions.add(
+                  EntryFloatingActionSpec(
+                    positionKey: entryFloatingAiRefreshPositionKey,
+                    builder: (_) => WordAIRefreshFloatingButton(word: word),
+                  ),
+                );
+                actions.add(
+                  EntryFloatingActionSpec(
+                    positionKey: entryFloatingAiEditPositionKey,
+                    builder: (_) => WordAIEditFloatingButton(word: word),
+                  ),
+                );
+              }
+            }
+            if (actions.isEmpty) return child;
+            return EntryFloatingActionsOverlay(
+              actions: actions,
+              bottomInset: bottomInset,
+              child: child,
+            );
+          },
         );
       },
     );
@@ -235,7 +314,10 @@ class _EntryFloatingActionsOverlayState
           return widget.child;
         }
         final maxLeft = math.max(0.0, size.width - _actionExtent);
-        final maxTop = math.max(0.0, size.height - _actionExtent);
+        final maxTop = math.max(
+          0.0,
+          size.height - widget.bottomInset - _actionExtent,
+        );
         return SizedBox(
           width: size.width,
           height: size.height,

@@ -9,9 +9,11 @@ import "package:ciyue/services/toast.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/tags_list.dart";
 import "package:ciyue/ui/core/word_display/audio_waveform.dart";
+import "package:ciyue/ui/core/word_display/entry_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_translation.dart";
 import "package:ciyue/ui/core/word_display/long_press_detector.dart";
 import "package:ciyue/ui/core/word_display/pronunciation_sheet.dart";
+import "package:flutter_inappwebview/flutter_inappwebview.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:material_ui/material_ui.dart";
 import "package:go_router/go_router.dart";
@@ -43,6 +45,7 @@ Future<void> toggleStarWord(
     }
 
     await autoExportWordbook();
+    wordbookRevision.value++;
     onUpdated();
   }
 
@@ -76,6 +79,7 @@ Future<void> toggleStarWord(
                     Navigator.of(context).pop();
                     await wordbookModel.removeWordWithAllTags(word);
                     await autoExportWordbook();
+                    wordbookRevision.value++;
                     onUpdated();
                   },
                 ),
@@ -109,6 +113,7 @@ Future<void> toggleStarWord(
                 }
 
                 await autoExportWordbook();
+                wordbookRevision.value++;
                 onUpdated();
               },
             ),
@@ -157,7 +162,16 @@ class _WordStarFloatingButtonState extends State<WordStarFloatingButton> {
   void initState() {
     super.initState();
     stared = wordbookDao.wordExist(widget.word);
+    wordbookRevision.addListener(_onWordbookChanged);
   }
+
+  @override
+  void dispose() {
+    wordbookRevision.removeListener(_onWordbookChanged);
+    super.dispose();
+  }
+
+  void _onWordbookChanged() => checkStared();
 
   @override
   void didUpdateWidget(covariant WordStarFloatingButton oldWidget) {
@@ -211,8 +225,13 @@ class _WordStarFloatingButtonState extends State<WordStarFloatingButton> {
 }
 
 /// Floating entry-translation button, matching the floating bookmark button.
+///
+/// When [controller] is supplied the button translates that specific displayed
+/// entry; otherwise it falls back to the active entry's WebView.
 class WordTranslateFloatingButton extends StatelessWidget {
-  const WordTranslateFloatingButton({super.key});
+  const WordTranslateFloatingButton({super.key, this.controller});
+
+  final InAppWebViewController? controller;
 
   @override
   Widget build(BuildContext context) {
@@ -225,7 +244,11 @@ class WordTranslateFloatingButton extends StatelessWidget {
         heroTag: null,
         foregroundColor: colorScheme.primary,
         backgroundColor: colorScheme.primaryContainer,
-        onPressed: () => unawaited(showActiveEntryTranslation(context)),
+        onPressed: () async {
+          final target = controller ?? activeEntryTranslationController.value;
+          if (target == null) return;
+          await showEntryTranslation(context, target);
+        },
         child: const Icon(Icons.translate),
       ),
     );
@@ -253,6 +276,144 @@ class WordTranslateIconButton extends StatelessWidget {
   }
 }
 
+/// Floating AI refresh button for hosts without a bottom action bar.
+class WordAIRefreshFloatingButton extends ConsumerWidget {
+  const WordAIRefreshFloatingButton({super.key, required this.word});
+
+  final String word;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final locale = AppLocalizations.of(context)!;
+    return Semantics(
+      button: true,
+      label: locale.update,
+      child: FloatingActionButton.small(
+        heroTag: null,
+        foregroundColor: colorScheme.primary,
+        backgroundColor: colorScheme.primaryContainer,
+        onPressed: () => refreshAIExplanation(ref, word),
+        child: const Icon(Icons.refresh),
+      ),
+    );
+  }
+}
+
+/// Floating AI edit button for hosts without a bottom action bar.
+class WordAIEditFloatingButton extends ConsumerWidget {
+  const WordAIEditFloatingButton({super.key, required this.word});
+
+  final String word;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final locale = AppLocalizations.of(context)!;
+    return Semantics(
+      button: true,
+      label: locale.editAIExplanation,
+      child: FloatingActionButton.small(
+        heroTag: null,
+        foregroundColor: colorScheme.primary,
+        backgroundColor: colorScheme.primaryContainer,
+        onPressed: () => editAIExplanation(context, ref, word),
+        child: const Icon(Icons.edit),
+      ),
+    );
+  }
+}
+
+/// Overflow menu floating button for bar-less entry hosts in overflow
+/// placement. Membership is read fresh on each open so a bookmark added from
+/// another control is never shown as unsaved.
+class WordEntryOverflowFloatingButton extends ConsumerWidget {
+  const WordEntryOverflowFloatingButton({
+    super.key,
+    required this.word,
+    required this.showTranslate,
+    required this.showAIActions,
+    this.translationController,
+  });
+
+  final String word;
+  final bool showTranslate;
+  final bool showAIActions;
+  final InAppWebViewController? translationController;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final locale = AppLocalizations.of(context)!;
+    Future<void> openMenu() async {
+      final box = context.findRenderObject() as RenderBox?;
+      if (box == null) return;
+      final isStared = await wordbookDao.wordExist(word);
+      if (!context.mounted) return;
+      final rect = RelativeRect.fromRect(
+        box.localToGlobal(Offset.zero) & box.size,
+        Offset.zero & MediaQuery.sizeOf(context),
+      );
+      final choice = await showMenu<String>(
+        context: context,
+        position: rect,
+        items: [
+          PopupMenuItem(
+            value: "toggle_star",
+            child: Text(
+              isStared ? locale.removeFromWordbook : locale.addToWordbook,
+            ),
+          ),
+          if (showTranslate)
+            PopupMenuItem(
+              value: "translate_entry",
+              child: Text(locale.translateEntry),
+            ),
+          if (showAIActions) ...[
+            PopupMenuItem(value: "refresh_ai", child: Text(locale.update)),
+            PopupMenuItem(
+              value: "edit_ai",
+              child: Text(locale.editAIExplanation),
+            ),
+          ],
+        ],
+      );
+      if (choice == null || !context.mounted) return;
+      switch (choice) {
+        case "toggle_star":
+          await toggleStarWord(
+            context,
+            word,
+            currentStared: isStared,
+            onUpdated: () {},
+          );
+        case "translate_entry":
+          final controller =
+              translationController ?? activeEntryTranslationController.value;
+          if (controller != null) {
+            await showEntryTranslation(context, controller);
+          }
+        case "refresh_ai":
+          refreshAIExplanation(ref, word);
+        case "edit_ai":
+          editAIExplanation(context, ref, word);
+      }
+    }
+
+    return Semantics(
+      button: true,
+      label: locale.more,
+      child: FloatingActionButton.small(
+        heroTag: null,
+        foregroundColor: colorScheme.primary,
+        backgroundColor: colorScheme.primaryContainer,
+        onPressed: openMenu,
+        child: const Icon(Icons.more_vert_rounded),
+      ),
+    );
+  }
+}
+
 class WordStarIconButton extends StatefulWidget {
   final String word;
 
@@ -269,7 +430,16 @@ class _WordStarIconButtonState extends State<WordStarIconButton> {
   void initState() {
     super.initState();
     stared = wordbookDao.wordExist(widget.word);
+    wordbookRevision.addListener(_onWordbookChanged);
   }
+
+  @override
+  void dispose() {
+    wordbookRevision.removeListener(_onWordbookChanged);
+    super.dispose();
+  }
+
+  void _onWordbookChanged() => checkStared();
 
   @override
   void didUpdateWidget(covariant WordStarIconButton oldWidget) {

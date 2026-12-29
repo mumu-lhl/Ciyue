@@ -1,8 +1,11 @@
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/app_initialization.dart";
+import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
+import "package:ciyue/ui/core/word_display/entry_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_floating_actions.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -229,5 +232,97 @@ void main() {
     );
     expect(translate.bottom, lessThan(star.top));
     expect(translate.left, closeTo(star.left, 0.1));
+  });
+
+  testWidgets("bottomInset keeps the default action above the tab bar", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryFloatingActionsOverlay(
+            bottomInset: 48,
+            actions: [
+              EntryFloatingActionSpec(
+                positionKey: entryFloatingStarPositionKey,
+                builder: (_) => const SizedBox(width: 40, height: 40),
+              ),
+            ],
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final rect = tester.getRect(find.byKey(actionKey));
+    expect(rect.bottom, lessThanOrEqualTo(844 - 48));
+  });
+
+  testWidgets("bar-less hosts get an overflow button in overflow placement", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    settings.entrySecondaryActionsPlacement =
+        EntrySecondaryActionsPlacement.overflow;
+    addTearDown(() {
+      settings.entrySecondaryActionsPlacement =
+          EntrySecondaryActionsPlacement.floating;
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: EntryFloatingActionsLayer(
+              enabled: true,
+              word: "apple",
+              hasBottomBar: false,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.star_outline), findsNothing);
+  });
+
+  testWidgets("bar-less hosts show AI actions while the AI panel is open", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    settings.entrySecondaryActionsPlacement =
+        EntrySecondaryActionsPlacement.floating;
+    entryAIActionsVisible.value = true;
+    addTearDown(() {
+      entryAIActionsVisible.value = false;
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: EntryFloatingActionsLayer(
+              enabled: true,
+              word: "apple",
+              hasBottomBar: false,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byIcon(Icons.refresh), findsOneWidget);
+    expect(find.byIcon(Icons.edit), findsOneWidget);
   });
 }

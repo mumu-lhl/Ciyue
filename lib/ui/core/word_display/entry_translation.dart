@@ -72,14 +72,22 @@ final Map<Object, _EntryTranslationTarget> _entryTranslationTargets = {};
 final ValueNotifier<InAppWebViewController?> activeEntryTranslationController =
     ValueNotifier<InAppWebViewController?>(null);
 
+/// Incremented whenever the registered translation targets or the active
+/// dictionary change, so controls bound to a specific displayed entry can
+/// recompute their controller.
+final ValueNotifier<int> entryTranslationRevision = ValueNotifier<int>(0);
+
 bool _activeEntryDictListenerAttached = false;
 
 void _ensureActiveEntryDictListener() {
   if (_activeEntryDictListenerAttached) return;
   _activeEntryDictListenerAttached = true;
-  activeEntryDictNotifier.addListener(
-    _recomputeActiveEntryTranslationController,
-  );
+  activeEntryDictNotifier.addListener(_onTranslationTargetsChanged);
+}
+
+void _onTranslationTargetsChanged() {
+  entryTranslationRevision.value++;
+  _recomputeActiveEntryTranslationController();
 }
 
 void registerEntryTranslationTarget(
@@ -94,42 +102,49 @@ void registerEntryTranslationTarget(
     isCurrent: isCurrent,
     controller: controller,
   );
-  _recomputeActiveEntryTranslationController();
+  _onTranslationTargetsChanged();
 }
 
 void unregisterEntryTranslationTarget(Object owner) {
   if (_entryTranslationTargets.remove(owner) != null) {
-    _recomputeActiveEntryTranslationController();
+    _onTranslationTargetsChanged();
   }
 }
 
-InAppWebViewController? _findActiveEntryTranslationController(int? dictId) {
+/// Resolves the WebView controller for [dictId] on the current route, or null
+/// when that dictionary has no WebView entry to translate. A hidden sibling
+/// dictionary's retained WebView must never be translated in place of the
+/// selected dictionary.
+InAppWebViewController? entryTranslationControllerFor(int? dictId) {
   if (dictId == null) return null;
-  final targets = _entryTranslationTargets.values;
-  final current = targets.where((target) => target.isCurrent()).toList();
-  final onDict = current.where((target) => target.dictId() == dictId).toList();
-  if (onDict.isNotEmpty) return onDict.last.controller();
-  if (current.isNotEmpty) return current.last.controller();
-  final fallback = targets
-      .where((target) => target.dictId() == dictId)
-      .toList();
-  return fallback.isNotEmpty ? fallback.last.controller() : null;
+  final matches = _entryTranslationTargets.values.where(
+    (target) => target.dictId() == dictId && target.isCurrent(),
+  );
+  return matches.isNotEmpty ? matches.last.controller() : null;
 }
 
 void _recomputeActiveEntryTranslationController() {
-  final controller = _findActiveEntryTranslationController(activeEntryDictId);
+  final controller = entryTranslationControllerFor(activeEntryDictId);
   if (!identical(activeEntryTranslationController.value, controller)) {
     activeEntryTranslationController.value = controller;
   }
 }
 
-Future<void> showActiveEntryTranslation(BuildContext context) async {
-  final controller = activeEntryTranslationController.value;
-  if (controller == null) return;
+Future<void> showEntryTranslation(
+  BuildContext context,
+  InAppWebViewController controller,
+) async {
+  if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
     builder: (_) => EntryTranslation(controller),
   );
+}
+
+Future<void> showActiveEntryTranslation(BuildContext context) async {
+  final controller = activeEntryTranslationController.value;
+  if (controller == null) return;
+  await showEntryTranslation(context, controller);
 }
 
 class EntryTranslation extends StatefulWidget {

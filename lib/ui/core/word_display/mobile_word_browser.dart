@@ -272,51 +272,67 @@ class MobileWordBottomBar extends ConsumerStatefulWidget {
 class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
   bool? _isStared;
   Future<bool>? _starFuture;
+  bool _starReadFailed = false;
 
   @override
   void initState() {
     super.initState();
-    _loadStar();
+    unawaited(_loadStar());
+    wordbookRevision.addListener(_onWordbookChanged);
   }
+
+  @override
+  void dispose() {
+    wordbookRevision.removeListener(_onWordbookChanged);
+    super.dispose();
+  }
+
+  void _onWordbookChanged() => unawaited(_loadStar());
 
   @override
   void didUpdateWidget(covariant MobileWordBottomBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.word != widget.word) {
-      _loadStar();
+      unawaited(_loadStar());
     }
   }
 
-  void _loadStar() {
+  /// Reads membership and reports whether the read succeeded. A failed read
+  /// leaves [_isStared] unknown so the overflow toggle stays disabled and can
+  /// be retried, instead of treating a saved word as unsaved.
+  Future<bool> _loadStar() async {
     final word = widget.word;
     if (word.isEmpty) {
       _starFuture = null;
       _isStared = null;
-      return;
+      return true;
     }
-    _isStared = null;
     final future = wordbookDao.wordExist(word);
     _starFuture = future;
-    unawaited(
-      future.then<void>(
-        (value) {
-          if (!mounted ||
-              !identical(_starFuture, future) ||
-              widget.word != word) {
-            return;
-          }
-          setState(() => _isStared = value);
-        },
-        onError: (Object _, StackTrace _) {
-          if (!mounted ||
-              !identical(_starFuture, future) ||
-              widget.word != word) {
-            return;
-          }
-          setState(() => _isStared = false);
-        },
-      ),
-    );
+    try {
+      final value = await future;
+      if (!mounted ||
+          !identical(_starFuture, future) ||
+          widget.word != word) {
+        return true;
+      }
+      setState(() {
+        _isStared = value;
+        _starReadFailed = false;
+      });
+      return true;
+    } catch (_) {
+      if (!mounted ||
+          !identical(_starFuture, future) ||
+          widget.word != word) {
+        return false;
+      }
+      setState(() {
+        _isStared = null;
+        _starReadFailed = true;
+      });
+      return false;
+    }
   }
 
   @override
@@ -395,8 +411,15 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
       PopupMenuButton<String>(
         tooltip: locale.more,
         icon: const Icon(Icons.more_vert_rounded),
+        // Retry a failed membership read (and refresh any external change) when
+        // the menu opens; the shared wordbookRevision listener keeps toggles
+        // from the floating button in sync while this bar stays mounted.
+        onOpened: () => unawaited(_loadStar()),
         onSelected: (value) {
           switch (value) {
+            case "retry_star":
+              unawaited(_loadStar());
+              break;
             case "toggle_star":
               final current = _isStared;
               if (current != null) {
@@ -405,7 +428,7 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
                     context,
                     word,
                     currentStared: current,
-                    onUpdated: _loadStar,
+                    onUpdated: () => unawaited(_loadStar()),
                   ),
                 );
               }
@@ -441,24 +464,36 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
               showStarInMenu && activeEntryTranslationController.value != null;
           return [
             if (showStarInMenu) ...[
-              PopupMenuItem(
-                value: "toggle_star",
-                enabled: _isStared != null,
-                child: Row(
-                  children: [
-                    Icon(
-                      _isStared == true ? Icons.star : Icons.star_outline,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _isStared == true
-                          ? locale.removeFromWordbook
-                          : locale.addToWordbook,
-                    ),
-                  ],
+              if (_starReadFailed)
+                PopupMenuItem(
+                  value: "retry_star",
+                  child: Row(
+                    children: [
+                      const Icon(Icons.refresh, size: 18),
+                      const SizedBox(width: 8),
+                      Text(locale.retry),
+                    ],
+                  ),
+                )
+              else
+                PopupMenuItem(
+                  value: "toggle_star",
+                  enabled: _isStared != null,
+                  child: Row(
+                    children: [
+                      Icon(
+                        _isStared == true ? Icons.star : Icons.star_outline,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _isStared == true
+                            ? locale.removeFromWordbook
+                            : locale.addToWordbook,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               if (canTranslate)
                 PopupMenuItem(
                   value: "translate_entry",

@@ -132,6 +132,44 @@ void main() {
     },
   );
 
+  test(
+    "persists the migrated paging value so later e-ink changes keep it",
+    () async {
+      await otherIsolate().setBool("eInkMode", true);
+      await prefs.reloadCache();
+
+      final settings = Settings();
+      expect(settings.screenPaging, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(await otherIsolate().getBool("screenPaging"), isTrue);
+
+      await settings.setEInkMode(false);
+      await settings.reloadFromPrefs();
+
+      expect(settings.eInkMode, isFalse);
+      expect(settings.screenPaging, isTrue);
+    },
+  );
+
+  test(
+    "replacing a legacy eInkPaging preset keeps the migrated paging value",
+    () async {
+      await otherIsolate().setString("mobileToolbarPreset", "eInkPaging");
+      await prefs.reloadCache();
+
+      final settings = Settings();
+      expect(settings.screenPaging, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(await otherIsolate().getBool("screenPaging"), isTrue);
+
+      await settings.setMobileToolbarPreset(MobileToolbarPreset.bottomDouble);
+      await settings.reloadFromPrefs();
+
+      expect(settings.mobileToolbarPreset, MobileToolbarPreset.bottomDouble);
+      expect(settings.screenPaging, isTrue);
+    },
+  );
+
   test("defaults bookmark placement to floating and persists", () async {
     final settings = Settings();
     expect(

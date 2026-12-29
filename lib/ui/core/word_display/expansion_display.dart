@@ -419,10 +419,12 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           enabled:
               !isDesktopScreen &&
               !customActions &&
-              settings.entrySecondaryActionsPlacement ==
-                  EntrySecondaryActionsPlacement.floating &&
               widget.word.trim().isNotEmpty,
           word: widget.word,
+          dictId: widget.validDictIds.isNotEmpty
+              ? widget.validDictIds.first
+              : null,
+          hasBottomBar: widget.bottomNavigationBar != null,
           child: Stack(
             children: [
               SingleChildScrollView(

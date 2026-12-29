@@ -41,6 +41,7 @@ class _EntrySecondaryActionsPlacementSelectorState
           onSelectionChanged: (selected) async {
             if (selected.first != settings.entrySecondaryActionsPlacement) {
               await settings.setEntrySecondaryActionsPlacement(selected.first);
+              if (!mounted) return;
               setState(() {});
             }
           },

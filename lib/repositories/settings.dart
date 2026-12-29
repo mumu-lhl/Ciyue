@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 
 import "package:ciyue/core/app_globals.dart";
@@ -308,9 +309,15 @@ class Settings extends ChangeNotifier {
     eInkMode = prefs.getBool("eInkMode") ?? false;
     // Paging used to be implied by the e-ink mode or the removed eInkPaging
     // preset; keep it on for upgraded users until they choose otherwise.
-    screenPaging =
-        prefs.getBool("screenPaging") ??
-        (eInkMode || legacyMobileToolbarPreset == "eInkPaging");
+    // Persist the inferred value once so later changes to eInkMode or the
+    // toolbar preset cannot silently flip paging on the next reload.
+    final storedScreenPaging = prefs.getBool("screenPaging");
+    if (storedScreenPaging == null) {
+      screenPaging = eInkMode || legacyMobileToolbarPreset == "eInkPaging";
+      unawaited(prefs.setBool("screenPaging", screenPaging));
+    } else {
+      screenPaging = storedScreenPaging;
+    }
     final int? themeSeedColorValue = prefs.getInt("themeSeedColor");
     themeSeedColor = Color(themeSeedColorValue ?? Colors.blue.toARGB32());
     dictionaryCustomCss = prefs.getString("dictionaryCustomCss") ?? "";
