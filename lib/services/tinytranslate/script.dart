@@ -70,7 +70,10 @@ async function translateBatch({source, target, sentences}) {
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   function translate(text) {
     if (!text.trim()) return text;
-    const input = put(encoder.encode(text));
+    // The Thai vocabulary uses decomposed SARA AM. Restrict compatibility
+    // normalization to this vowel so unrelated symbols remain intact.
+    const normalized = source === 'th' ? text.replace(/\u0e33/g, '\u0e4d\u0e32') : text;
+    const input = put(encoder.encode(normalized));
     const stream = x.tinytranslate_stream_new(model, ...input, 1, 4, 0);
     if (!stream) throw Error('Cannot start translation');
     let result = '';
@@ -88,6 +91,8 @@ async function translateBatch({source, target, sentences}) {
       x.tinytranslate_dealloc(...input);
     }
     if (!result.trim()) throw Error('Empty translation');
+    if (target === 'th') return result.replace(/\u0e4d\u0e32/g, '\u0e33');
+    if (target === 'lo') return result.replace(/\u0ecd\u0eb2/g, '\u0eb3');
     return result;
   }
   return sentences.map(text => text.split(/(\r?\n)/).map(translate).join(''));
