@@ -133,32 +133,43 @@ String companionPlaybackLanguage(String? detected, String? baseline) {
   return baseline == null || baseline.isEmpty ? "en" : baseline;
 }
 
-Future<dynamic> speakWithVoice(
+enum VoicePlayback { started, cancelled, unavailable }
+
+Future<VoicePlayback> speakWithVoice(
   String text, {
   bool Function()? isCancelled,
 }) async {
   final generation = TtsHelper._generation;
   bool cancelled() =>
       generation != TtsHelper._generation || isCancelled?.call() == true;
-  if (cancelled()) return 0;
-  if (!Platform.isAndroid || !isCompanion(settings.ttsEngine)) {
-    return flutterTts.speak(playbackText(text));
+  if (cancelled()) return VoicePlayback.cancelled;
+  try {
+    String prepared;
+    if (Platform.isAndroid && isCompanion(settings.ttsEngine)) {
+      final language = companionPlaybackLanguage(
+        await _voiceLanguage(text),
+        settings.ttsLanguage,
+      );
+      if (cancelled()) return VoicePlayback.cancelled;
+      final selected = await flutterTts.setLanguage(language);
+      if (cancelled()) return VoicePlayback.cancelled;
+      if (selected != 1) return VoicePlayback.unavailable;
+      prepared = playbackTextFor(
+        isAndroid: true,
+        engine: settings.ttsEngine,
+        language: language,
+        text: text,
+      );
+    } else {
+      prepared = playbackText(text);
+    }
+    final result = await flutterTts.speak(prepared);
+    if (cancelled()) return VoicePlayback.cancelled;
+    return result == 0 ? VoicePlayback.unavailable : VoicePlayback.started;
+  } catch (_) {
+    if (cancelled()) return VoicePlayback.cancelled;
+    rethrow;
   }
-  final language = companionPlaybackLanguage(
-    await _voiceLanguage(text),
-    settings.ttsLanguage,
-  );
-  if (cancelled()) return 0;
-  if (await flutterTts.setLanguage(language) != 1) return 0;
-  if (cancelled()) return 0;
-  return flutterTts.speak(
-    playbackTextFor(
-      isAndroid: true,
-      engine: settings.ttsEngine,
-      language: language,
-      text: text,
-    ),
-  );
 }
 
 /// Applies the user's TTS settings (engine, language, speech rate, pitch)
@@ -353,7 +364,7 @@ class TtsHelper {
         clean,
         isCancelled: () => _generation != generation,
       );
-      if (result == 0 && _generation == generation) {
+      if (result == VoicePlayback.unavailable && _generation == generation) {
         _speaking = null;
         onUnavailable?.call();
       }
@@ -468,8 +479,13 @@ class TtsHelper {
     }
   }
 
-  static Future<void> stop() {
+  static void invalidatePendingSpeech() {
     _generation++;
+    _speaking = null;
+  }
+
+  static Future<void> stop() {
+    invalidatePendingSpeech();
     return _stopPlayback();
   }
 

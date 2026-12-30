@@ -11,7 +11,8 @@ import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/mdd_reader_pool.dart";
 import "package:ciyue/services/online_pronunciation.dart";
-import "package:ciyue/services/tts.dart" show speakWithVoice;
+import "package:ciyue/services/tts.dart"
+    show TtsHelper, VoicePlayback, speakWithVoice;
 import "package:ciyue/services/windows_pronunciation.dart";
 import "package:ciyue/services/zip_archive_reader.dart";
 import "package:lingvo_audio/lingvo_audio.dart";
@@ -357,7 +358,11 @@ class AudioModel extends ChangeNotifier {
         isCancelled: () => generation != _speechGeneration,
       );
       if (generation != _speechGeneration) return PronunciationResult.cancelled;
-      if (Platform.isAndroid && result == 0) {
+      if (result == VoicePlayback.cancelled) {
+        _onPlaybackComplete();
+        return PronunciationResult.cancelled;
+      }
+      if (Platform.isAndroid && result == VoicePlayback.unavailable) {
         _onPlaybackComplete();
         return PronunciationResult.unavailable;
       }
@@ -530,6 +535,7 @@ class AudioModel extends ChangeNotifier {
   }
 
   Future<void> _stopPlayback() async {
+    if (Platform.isAndroid) TtsHelper.invalidatePendingSpeech();
     _safetyTimer?.cancel();
     _safetyTimer = null;
 
