@@ -1,5 +1,23 @@
 import "dart:ui" show Locale;
 
+import "package:ciyue/src/generated/i18n/app_localizations.dart";
+
+/// Locales passed to `MaterialApp.supportedLocales`, with English first.
+///
+/// When the language setting is `"system"`, Flutter resolves the device's
+/// preferred locales with `basicLocaleListResolution`, which falls back to
+/// `supportedLocales.first` when none match. gen-l10n sorts locales
+/// alphabetically, so passing its list verbatim made any unsupported device
+/// language (e.g. `pt-BR`) open in Bengali (`bn`) instead of English (issue
+/// #998). English also matches the ARB template's fallback for untranslated
+/// strings.
+final List<Locale> appSupportedLocales = <Locale>[
+  const Locale("en"),
+  ...AppLocalizations.supportedLocales.where(
+    (locale) => locale.languageCode != "en",
+  ),
+];
+
 /// Parses a language setting such as `zh`, `zh_HK`, or `zh_Seal` into the
 /// [Locale] handed to `MaterialApp`.
 ///

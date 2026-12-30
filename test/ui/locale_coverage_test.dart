@@ -1,6 +1,7 @@
 import "package:ciyue/core/localization_delegates.dart";
 import "package:ciyue/core/locale_utils.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/ui/pages/settings/appearance/language_selector.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -58,5 +59,134 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(Text), findsOneWidget);
+  });
+
+  test("English is the first supported locale", () {
+    expect(appSupportedLocales.first, const Locale("en"));
+    expect(
+      appSupportedLocales.map((locale) => locale.toString()).toSet(),
+      AppLocalizations.supportedLocales
+          .map((locale) => locale.toString())
+          .toSet(),
+    );
+  });
+
+  test("unsupported device locales fall back to English", () {
+    for (final preferred in [
+      const [Locale("ja")],
+      const [Locale("ko", "KR")],
+      const [Locale("it")],
+      const [Locale("nl", "NL")],
+      const [Locale("ja"), Locale("en")],
+    ]) {
+      expect(
+        basicLocaleListResolution(preferred, appSupportedLocales),
+        const Locale("en"),
+        reason: "${preferred.first} has no UI translation",
+      );
+    }
+  });
+
+  test("supported device locales still resolve to their own language", () {
+    expect(
+      basicLocaleListResolution(const [
+        Locale("fr", "CA"),
+      ], appSupportedLocales),
+      const Locale("fr"),
+    );
+    expect(
+      basicLocaleListResolution(const [
+        Locale("bn", "BD"),
+      ], appSupportedLocales),
+      const Locale("bn"),
+    );
+    expect(
+      basicLocaleListResolution(const [
+        Locale("pt", "BR"),
+      ], appSupportedLocales),
+      const Locale("pt", "BR"),
+    );
+    expect(
+      basicLocaleListResolution(const [
+        Locale("zh", "TW"),
+      ], appSupportedLocales),
+      const Locale("zh", "TW"),
+    );
+    expect(
+      basicLocaleListResolution(const [
+        Locale("en", "US"),
+      ], appSupportedLocales),
+      const Locale("en"),
+    );
+  });
+
+  testWidgets("an unsupported device locale shows English UI", (tester) async {
+    final binding = TestWidgetsFlutterBinding.instance;
+    binding.platformDispatcher.localesTestValue = const [Locale("ja")];
+    addTearDown(binding.platformDispatcher.clearLocalesTestValue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: appSupportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        home: Builder(
+          builder: (context) => Text(AppLocalizations.of(context)!.settings),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      Localizations.localeOf(tester.element(find.byType(Text))),
+      const Locale("en"),
+    );
+    expect(find.text("Settings"), findsOneWidget);
+  });
+
+  testWidgets("a pt-BR device locale shows Portuguese UI", (tester) async {
+    final binding = TestWidgetsFlutterBinding.instance;
+    binding.platformDispatcher.localesTestValue = const [Locale("pt", "BR")];
+    addTearDown(binding.platformDispatcher.clearLocalesTestValue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: appSupportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        home: Builder(
+          builder: (context) => Text(AppLocalizations.of(context)!.settings),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      Localizations.localeOf(tester.element(find.byType(Text))),
+      const Locale("pt", "BR"),
+    );
+    expect(find.text("Configurações"), findsOneWidget);
+  });
+
+  test("the in-app language selector covers every shipped UI locale", () async {
+    final locale = await AppLocalizations.delegate.load(const Locale("en"));
+    final selectorCodes = supportedLanguageCodes.toSet();
+
+    expect(selectorCodes.remove("system"), isTrue);
+    expect(
+      selectorCodes,
+      appSupportedLocales.map((locale) => locale.toString()).toSet(),
+    );
+    for (final code in supportedLanguageCodes) {
+      expect(
+        nativeLanguageName(code, locale),
+        isNot(code),
+        reason: "$code is missing a native language name",
+      );
+    }
   });
 }
