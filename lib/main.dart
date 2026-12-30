@@ -462,7 +462,7 @@ class _CiyueState extends State<Ciyue> with WidgetsBindingObserver {
           const FallbackWidgetsLocalizationsDelegate(),
           const FallbackCupertinoLocalizationsDelegate(),
         ],
-        supportedLocales: AppLocalizations.supportedLocales,
+        supportedLocales: appSupportedLocales,
         routerConfig: router,
         debugShowCheckedModeBanner: false,
         // A theme flip is a full repaint on an e-ink panel; applying it

@@ -26,6 +26,7 @@ void main() {
       expect(deeplTargetLang("zh"), "ZH");
       expect(deeplTargetLang("zh_TW"), "ZH");
       expect(deeplTargetLang("en"), "EN-US");
+      expect(deeplTargetLang("pt"), "PT-BR");
       expect(deeplTargetLang("de"), "DE");
       expect(deeplSourceLang("auto"), "");
       expect(deeplSourceLang("en"), "EN");
@@ -51,6 +52,7 @@ void main() {
       expect(deeplOfficialTargetLang("zh_TW"), "ZH-HANT");
       expect(deeplOfficialTargetLang("zh_HK"), "ZH-HANT");
       expect(deeplOfficialTargetLang("en"), "EN-US");
+      expect(deeplOfficialTargetLang("pt"), "PT-BR");
       expect(deeplOfficialSourceLang("auto"), "");
       expect(deeplOfficialSourceLang("zh"), "ZH-HANS");
       expect(deeplOfficialSourceLang("zh_TW"), "ZH-HANT");
@@ -121,6 +123,7 @@ void main() {
           "ai:aimlapi",
           "ai:martllm",
           "ai:trustedrouter",
+          "ai:anubisrouter",
           "ai:gmicloud",
           "ai:ollama",
           "google",
@@ -151,8 +154,8 @@ void main() {
         "volcengine",
         "yandexFree",
       ]);
-      expect(order.sublist(7, 23).every((id) => id.startsWith("ai:")), isTrue);
-      expect(order.sublist(23), [
+      expect(order.sublist(7, 24).every((id) => id.startsWith("ai:")), isTrue);
+      expect(order.sublist(24), [
         "deeplx",
         "deepl",
         "googleCloud",
@@ -272,6 +275,7 @@ void main() {
         ...saved,
         "ai:martllm",
         "ai:trustedrouter",
+        "ai:anubisrouter",
         "ai:gmicloud",
         "proton",
       ]);
@@ -350,7 +354,7 @@ void main() {
 
     test("each AI provider is its own source", () {
       final aiSources = allTranslationSources.where((s) => s.isAi).toList();
-      expect(aiSources.length, 16);
+      expect(aiSources.length, 17);
       expect(aiSources.first.id, "ai:openai");
       expect(translationSourceById("ai:deepseek")!.name, contains("DeepSeek"));
       expect(translationSourceById("ai:agnes")!.name, contains("Agnes AI"));
@@ -359,6 +363,10 @@ void main() {
       expect(
         translationSourceById("ai:trustedrouter")!.name,
         contains("TrustedRouter"),
+      );
+      expect(
+        translationSourceById("ai:anubisrouter")!.name,
+        contains("Anubis Router"),
       );
       expect(translationSourceById("ai:gmicloud")!.name, contains("GMI Cloud"));
       for (final s in aiSources) {

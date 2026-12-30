@@ -119,7 +119,7 @@ class _LookupPopupHostState extends ConsumerState<LookupPopupHost> {
           const FallbackWidgetsLocalizationsDelegate(),
           const FallbackCupertinoLocalizationsDelegate(),
         ],
-        supportedLocales: AppLocalizations.supportedLocales,
+        supportedLocales: appSupportedLocales,
         debugShowCheckedModeBanner: false,
         home:
             widget.popupBuilder?.call(request, widget.service.hide) ??
