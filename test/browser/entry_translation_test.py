@@ -37,9 +37,11 @@ class EntryTranslationTest(unittest.TestCase):
             import shutil
             browser = playwright.chromium.launch(executable_path=shutil.which('chromium') if Path('/usr/lib/chromium/chromium').exists() else None)
             page = browser.new_page()
-            # Isolated symbols/digits must never be sent to the companion.
+            # Isolated symbols/digits/variation-selector and ZWJ emoji must
+            # never be sent to the companion.
             page.set_content('<b>|</b><span>+=</span><i>123</i><em>word</em>'
-                             '<span>/ phonetic /</span>')
+                             '<span>/ phonetic /</span><u>\u2764\ufe0f</u>'
+                             '<mark>\U0001f468\u200d\U0001f469\u200d\U0001f467</mark>')
             self.assertEqual(page.evaluate(collect, False), ['word'])
             page.evaluate(restore)
 
@@ -49,6 +51,13 @@ class EntryTranslationTest(unittest.TestCase):
             page.set_content(f'<b>{long_word}</b><i>tail</i>')
             collected = page.evaluate(collect, False)
             self.assertEqual(collected, [long_word, 'tail'])
+            page.evaluate(restore)
+
+            # An oversized first node must be clipped to the budget instead of
+            # producing an empty collection (which would fail translation).
+            oversized = 'a' * 33000
+            page.set_content(f'<b>{oversized}</b><i>tail</i>')
+            self.assertEqual(page.evaluate(collect, False), [oversized[:32000]])
             page.evaluate(restore)
 
             # More than 200 text nodes must be truncated, not rejected.

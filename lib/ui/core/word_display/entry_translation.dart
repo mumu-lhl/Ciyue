@@ -28,8 +28,17 @@ const collectEntryText = r"""
     if (range && !range.intersectsNode(n)) continue;
     const value = n.data.slice(range && range.startContainer === n ? range.startOffset : 0,
       range && range.endContainer === n ? range.endOffset : undefined).trim();
-    if (!value || /^[\p{P}\p{S}\s\d]+$/u.test(value) || /^\/[^/]+\/$/.test(value)) continue;
-    if (nodes.length >= 200 || total + value.length > 32000) break;
+    if (!value || /^[\p{P}\p{S}\p{M}\u200D\s\d]+$/u.test(value) || /^\/[^/]+\/$/.test(value)) continue;
+    if (nodes.length >= 200) break;
+    const budget = 32000 - total;
+    if (value.length > budget) {
+      if (budget > 0) {
+        const clipped = value.slice(0, budget);
+        nodes.push({n, value: clipped, original: n.data});
+        total += clipped.length;
+      }
+      break;
+    }
     total += value.length;
     nodes.push({n, value, original:n.data});
   }
@@ -218,6 +227,12 @@ class _EntryTranslationState extends State<EntryTranslation> {
         final target = language;
         final values = <String>[];
         var remaining = 32000;
+        // Native companion calls each have a 60s timeout and report every
+        // failure as "unavailable", so a hung companion would otherwise start a
+        // fresh 60s request for every remaining snippet. Bound the total failure
+        // window so refusal recovery stays, but an unresponsive companion fails
+        // fast instead of keeping the sheet busy for minutes.
+        final failureDeadline = DateTime.now().add(const Duration(seconds: 60));
         for (final text in texts.cast<String>()) {
           remaining -= text.length;
           if (!mounted) return;
@@ -226,6 +241,7 @@ class _EntryTranslationState extends State<EntryTranslation> {
             try {
               values.add(await entryTranslations.translate(text, target));
             } catch (_) {
+              if (DateTime.now().isAfter(failureDeadline)) rethrow;
               // Empty value means "no translation" to __ciyueApplyTranslations:
               // one refused snippet must not discard the whole entry.
               values.add("");
