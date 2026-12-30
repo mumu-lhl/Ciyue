@@ -88,7 +88,7 @@ Android 6.0 引入的 `ACTION_PROCESS_TEXT` 是系统级的「把选中文本交
 | 标准化程度 | Android 官方标准 | 无文档事实标准 |
 
 这也是为什么一个 2011 年的闭源 App 定义的约定，至今仍被[词悦](https://github.com/mumu-lhl/Ciyue)、[GoldenDict Mobile](http://goldendict.mobi/)、[DictTango](https://github.com/Jimex/DictTango-Android)、[欧路](https://www.eudic.net/)等现代辞典，
-以及[静读天下](https://www.moondownload.com/)、[FBReader](https://github.com/geometer/FBReaderJ)、[Legado](https://github.com/LegadoTeam/legado)等阅读器共同维护：`PROCESS_TEXT` 解决「把词送过去」，
+以及[静读天下](https://www.moondownload.com/)、[FBReader](https://github.com/geometer/FBReaderJ)、[Legado](https://github.com/LegadoTeam/legado)、[Legado with MD3](https://github.com/HapeLee/legado-with-MD3)等阅读器共同维护：`PROCESS_TEXT` 解决「把词送过去」，
 ColorDict 协议额外解决「结果别挡住正在读的那一行」。
 
 ## 生态现状速览
@@ -102,6 +102,7 @@ ColorDict 协议额外解决「结果别挡住正在读的那一行」。
 | [KOReader](https://github.com/koreader/koreader) | 大多走 `ACTION_SEND`；其 `colordictAction` 实际发 `aard2.lookup` | 否 |
 | [Readest](https://github.com/readest/readest) | `ACTION_PROCESS_TEXT` | 否（内置 StarDict/MDict 等解析） |
 | [Legado](https://github.com/LegadoTeam/legado)（LegadoTeam分支） | ColorDict 协议 | 是（按选区动态计算） |
+| [Legado with MD3](https://github.com/HapeLee/legado-with-MD3)（HapeLee分支） | ColorDict 协议 | 是（按选区动态计算） |
 
 注意「名字里有 ColorDict」不代表真的按这套协议通信：例如 [KOReader](https://github.com/koreader/koreader) 的辞典表里虽有 ColorDict 条目，
 实际发出的是 `ACTION_SEND`；而 [Readest](https://github.com/readest/readest) 的注释提到 ColorDict，指的是把它当作 `PROCESS_TEXT` 的接收方。
