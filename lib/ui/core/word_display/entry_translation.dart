@@ -200,6 +200,49 @@ Future<void> showActiveEntryTranslation(BuildContext context) async {
   await showEntryTranslation(context, controller);
 }
 
+/// Translate [texts] one by one through [translate], tolerating individual
+/// refusals while bounding the total failure window to [deadline]. Once the
+/// window expires, remaining positions are padded with empty strings so
+/// translations already collected still reach __ciyueApplyTranslations. If
+/// every snippet fails, throw so the caller shows a failure.
+Future<List<String>> translateEntrySnippets(
+  List<String> texts,
+  String target, {
+  Future<String> Function(String, String)? translate,
+  DateTime Function()? now,
+  Duration deadline = const Duration(seconds: 60),
+}) async {
+  final run = translate ?? entryTranslations.translate;
+  final clock = now ?? DateTime.now;
+  final values = <String>[];
+  // Native companion calls each have a 60s timeout and report every failure as
+  // "unavailable", so a hung companion would otherwise start a fresh 60s
+  // request for every remaining snippet. Bound the total failure window so
+  // refusal recovery stays, but an unresponsive companion fails fast.
+  final failureDeadline = clock().add(deadline);
+  var stopped = false;
+  for (final text in texts) {
+    if (stopped) {
+      values.add("");
+      continue;
+    }
+    try {
+      values.add(await run(text, target));
+    } catch (_) {
+      // Empty value means "no translation" to __ciyueApplyTranslations:
+      // one refused snippet must not discard the whole entry. Once the failure
+      // window expires, pad remaining positions with empty values so
+      // already-collected translations still get applied.
+      if (clock().isAfter(failureDeadline)) stopped = true;
+      values.add("");
+    }
+  }
+  if (values.every((value) => value.isEmpty)) {
+    throw StateError("Entry translation failed");
+  }
+  return values;
+}
+
 class EntryTranslation extends StatefulWidget {
   const EntryTranslation(this.controller, {super.key});
   final InAppWebViewController controller;
@@ -230,51 +273,23 @@ class _EntryTranslationState extends State<EntryTranslation> {
           throw StateError("No entry text");
         }
         final target = language;
-        final values = <String>[];
-        var remaining = 32000;
-        // Native companion calls each have a 60s timeout and report every
-        // failure as "unavailable", so a hung companion would otherwise start a
-        // fresh 60s request for every remaining snippet. Bound the total failure
-        // window so refusal recovery stays, but an unresponsive companion fails
-        // fast instead of keeping the sheet busy for minutes.
-        final failureDeadline = DateTime.now().add(const Duration(seconds: 60));
-        var stopped = false;
-        for (final text in texts.cast<String>()) {
-          remaining -= text.length;
-          if (!mounted) return;
-          if (remaining < 0) throw StateError("Entry too long");
-          if (external) {
-            if (stopped) {
-              values.add("");
-              continue;
-            }
-            try {
-              values.add(await entryTranslations.translate(text, target));
-            } catch (_) {
-              // Empty value means "no translation" to __ciyueApplyTranslations:
-              // one refused snippet must not discard the whole entry. Once the
-              // failure window expires, pad the remaining positions with empty
-              // values so already-collected translations still get applied.
-              if (DateTime.now().isAfter(failureDeadline)) stopped = true;
-              values.add("");
-            }
+        final List<String> values;
+        if (external) {
+          values = await translateEntrySnippets(texts.cast<String>(), target);
+        } else {
+          var remaining = 32000;
+          for (final text in texts.cast<String>()) {
+            remaining -= text.length;
+            if (!mounted) return;
+            if (remaining < 0) throw StateError("Entry too long");
           }
-        }
-        if (!external) {
-          values.addAll(
-            await offlineSource.batch(
-              texts.cast<String>(),
-              sourceLanguage,
-              target,
-            ),
+          values = await offlineSource.batch(
+            texts.cast<String>(),
+            sourceLanguage,
+            target,
           );
         }
         if (!mounted) return;
-        // Every external snippet was refused: show the failure instead of
-        // silently closing the sheet with no translation applied.
-        if (external && values.every((value) => value.isEmpty)) {
-          throw StateError("Entry translation failed");
-        }
         final ok = await web.evaluateJavascript(
           source:
               "window.__ciyueApplyTranslations && window.__ciyueApplyTranslations(${jsonEncode(values)})",
