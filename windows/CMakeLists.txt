@@ -60,6 +60,14 @@ add_subdirectory("runner")
 target_compile_options(${BINARY_NAME} PRIVATE /utf-8)
 
 
+# MSVC 14.51 (Visual Studio 2026) turns any use of <experimental/coroutine> into
+# a hard STL1011 error instead of the former deprecation warning.
+# flutter_inappwebview_windows still reaches that header through WebView2 and
+# C++/WinRT, so every target declared from here on opts out with the documented
+# macro until the upstream plugin moves to the C++20 <coroutine> header.
+# Defining it is a no-op on toolchains that predate the error.
+add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+
 include(flutter/generated_plugins.cmake)
 
 
