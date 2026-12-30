@@ -1111,7 +1111,7 @@
     "groupNameInAppBar": "Nùmene de su grupu in sos ischermos istrintos",
     "groupNameInAppBarDescription": "Ammustra su nùmene de su grupu de ditzionàrios atuale a costàgiu de s'icona de s'istanga laterale",
     "showActionButtonLabels": "Ammustra sas etichetas de sos butones de atzione",
-    "windowsPersianVoiceMissing": "No est istada agatada peruna boghe persiana. Installa una boghe persiana de Windows o imprea sas Impostatziones àudio pro iscarrigare eSpeak NG.",
+    "windowsVoiceMissing": "No est istada agatada peruna boghe pro custa limba. Installa una boghe de Windows pro custa limba o imprea sas Impostatziones àudio pro iscarrigare eSpeak NG.",
     "storageBabylonCopies": "Còpias de Babylon cunvertidas",
     "storageUnusedBabylonCopies": "Còpias de Babylon no impreadas",
     "storageClearIncomplete": "No at fatu a iscantzellare totu sos archìvios seberados.",

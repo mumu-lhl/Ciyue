@@ -14,6 +14,14 @@ class _UnavailableTemporaryDirectory extends PathProviderPlatform {
       throw FileSystemException("Temporary storage unavailable");
 }
 
+class _TemporaryDirectory extends PathProviderPlatform {
+  _TemporaryDirectory(this.path);
+  final String path;
+
+  @override
+  Future<String?> getTemporaryPath() async => path;
+}
+
 Uint8List pcm(int samples) {
   final bytes = Uint8List(44 + samples * 2)
     ..setAll(0, "RIFF".codeUnits)
@@ -203,6 +211,52 @@ void main() {
     }
     expect(calls, 2);
   });
+  test("conversation audio always bypasses the enabled word cache", () async {
+    final directory = await Directory.systemTemp.createTemp("vox-turn-");
+    final previous = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _TemporaryDirectory(directory.path);
+    addTearDown(() async {
+      PathProviderPlatform.instance = previous;
+      await directory.delete(recursive: true);
+    });
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final bytes = pcm(2);
+    var calls = 0;
+    server.listen((request) async {
+      calls++;
+      await request.drain<void>();
+      request.response.headers.contentType = ContentType("audio", "wav");
+      request.response.add(bytes);
+      await request.response.close();
+    });
+    SharedPreferences.setMockInitialValues({
+      VoxSpeech.key: [
+        "http://127.0.0.1:${server.port}",
+        "false",
+        "true",
+        "neutral",
+        "16",
+      ],
+    });
+    for (var i = 1; i <= 2; i++) {
+      expect(
+        await VoxSpeech.synthesize(
+          "hello",
+          "en",
+          conversation: true,
+          current: () => true,
+        ),
+        bytes,
+      );
+      expect(calls, i);
+      expect(
+        await directory.list(recursive: true).where((e) => e is File).isEmpty,
+        isTrue,
+      );
+    }
+  });
+
   test(
     "unavailable word cache never prevents healthy server playback",
     () async {
