@@ -7,6 +7,9 @@ import "package:ciyue/services/tinytranslate/catalogue.dart";
 import "package:ciyue/services/tinytranslate/packs.dart";
 import "package:flutter_test/flutter_test.dart";
 
+// Use the real loopback server without changing the widget binding’s global mock.
+class _LoopbackHttp extends HttpOverrides {}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test("Filipino identification selects the Tagalog pack", () async {
@@ -47,7 +50,8 @@ void main() {
       await serveLocalAsset(request.response, file, gzip: true);
       await request.response.close();
     });
-    final client = HttpClient()..autoUncompress = false;
+    final client = _LoopbackHttp().createHttpClient(null)
+      ..findProxy = (_) => "DIRECT"..autoUncompress = false;
     addTearDown(() => client.close(force: true));
     final request = await client.get("127.0.0.1", server.port, "/$tinyCore");
     final response = await request.close();
