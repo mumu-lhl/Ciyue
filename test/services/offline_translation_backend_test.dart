@@ -65,13 +65,35 @@ void main() {
     expect(offlineTranslationBackend.value, offlineSource.id);
   });
 
-  test("entry source follows the on-device backend by default", () async {
+  test("entry source stays unset until a preference is written", () async {
     loadOfflineTranslationBackend();
+    loadEntryTranslationSource();
+    expect(entryTranslationSource.value, entryTranslationSourceUnset);
+    expect(hasEntryTranslationSource, isFalse);
+
+    await setOfflineTranslationBackend(companionAppSource.id);
+    loadEntryTranslationSource();
+    expect(entryTranslationSource.value, companionAppSource.id);
+    expect(hasEntryTranslationSource, isTrue);
+  });
+
+  test("entry source follows the on-device backend once set", () async {
+    await setOfflineTranslationBackend(offlineSource.id);
     loadEntryTranslationSource();
     expect(entryTranslationSource.value, offlineTranslationBackend.value);
 
     await setOfflineTranslationBackend(companionAppSource.id);
     expect(entryTranslationSource.value, companionAppSource.id);
+  });
+
+  test("clearing the entry source returns to the unset state", () async {
+    await setOfflineTranslationBackend(companionAppSource.id);
+    expect(hasEntryTranslationSource, isTrue);
+    await clearEntryTranslationSource();
+    expect(entryTranslationSource.value, entryTranslationSourceUnset);
+    expect(hasEntryTranslationSource, isFalse);
+    loadEntryTranslationSource();
+    expect(entryTranslationSource.value, entryTranslationSourceUnset);
   });
 
   test(

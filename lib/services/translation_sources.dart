@@ -128,18 +128,36 @@ void loadOfflineTranslationBackend() {
       : offlineSource.id;
 }
 
+/// Sentinel for "the user has not chosen a default entry translation source
+/// yet". Distinct from any real source id so a fresh install can be told apart
+/// from an explicit choice of Bergamot (the on-device default).
+const entryTranslationSourceUnset = "";
+
 /// Effective source for entry translation: either an explicit off-device
-/// source (persisted in [entryTranslationSourceKey]) or the shared on-device
-/// backend. Lives here so switching the on-device backend keeps entry
-/// translation in sync when no off-device source is selected.
-final entryTranslationSource = ValueNotifier<String>(offlineSource.id);
+/// source (persisted in [entryTranslationSourceKey]), the shared on-device
+/// backend, or [entryTranslationSourceUnset] when the user has never chosen
+/// one. Lives here so switching the on-device backend keeps entry translation
+/// in sync when no off-device source is selected.
+final entryTranslationSource = ValueNotifier<String>(
+  entryTranslationSourceUnset,
+);
+
+/// Whether the user has explicitly chosen a default entry translation source.
+/// Persisted keys are the source of truth: legacy `conversationExternal`
+/// migration sets [offlineTranslationBackend] in memory without writing a
+/// preference, so those users are still guided to pick a source once.
+bool get hasEntryTranslationSource =>
+    prefs.getString(entryTranslationSourceKey) != null ||
+    prefs.getString(offlineTranslationBackendKey) != null;
 
 void loadEntryTranslationSource() {
   final stored = prefs.getString(entryTranslationSourceKey);
   if (stored != null && translationSourceById(stored)?.isConfigured == true) {
     entryTranslationSource.value = stored;
-  } else {
+  } else if (prefs.getString(offlineTranslationBackendKey) != null) {
     entryTranslationSource.value = offlineTranslationBackend.value;
+  } else {
+    entryTranslationSource.value = entryTranslationSourceUnset;
   }
 }
 
@@ -160,6 +178,13 @@ Future<void> setEntryTranslationSource(String id) async {
   assert(translationSourceById(id)?.isConfigured == true);
   entryTranslationSource.value = id;
   await prefs.setString(entryTranslationSourceKey, id);
+}
+
+/// Returns entry translation to the unset state (fresh-install behaviour).
+Future<void> clearEntryTranslationSource() async {
+  await prefs.remove(entryTranslationSourceKey);
+  await prefs.remove(offlineTranslationBackendKey);
+  entryTranslationSource.value = entryTranslationSourceUnset;
 }
 
 Future<void> setOfflineTranslationBackend(String id) async {

@@ -6,9 +6,11 @@ import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:material_ui/material_ui.dart";
 
-/// Source picker + configuration for entry translation. Allows switching from
-/// the default on-device backends to any configured online/AI source, with a
-/// one-time consent prompt before entry text leaves the device.
+/// Source picker + configuration for entry translation, hosted in the
+/// translate settings page. Allows choosing any configured source as the
+/// default for one-tap entry translation, with a one-time consent prompt
+/// before entry text leaves the device. The [entryTranslationSourceUnset]
+/// option keeps a fresh install distinct from an explicit Bergamot choice.
 class EntryTranslationSourcePanel extends StatefulWidget {
   const EntryTranslationSourcePanel({super.key});
   @override
@@ -32,8 +34,13 @@ class _EntryTranslationSourcePanelState
 
   void _onSourceChanged() => setState(() {});
 
-  Future<void> _select(TranslationSource source) async {
-    if (source.id == entryTranslationSource.value) return;
+  Future<void> _select(String id) async {
+    if (id == entryTranslationSourceUnset) {
+      await clearEntryTranslationSource();
+      return;
+    }
+    final source = translationSourceById(id);
+    if (source == null || id == entryTranslationSource.value) return;
     if (!source.isOnDevice && !entryTranslationConsentAcknowledged) {
       final l = AppLocalizations.of(context)!;
       var dontAsk = false;
@@ -71,43 +78,46 @@ class _EntryTranslationSourcePanelState
       if (confirmed != true || !mounted) return;
       if (dontAsk) await acknowledgeEntryTranslationConsent();
     }
-    await setEntryTranslationSource(source.id);
+    await setEntryTranslationSource(id);
   }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final sources = availableEntryTranslationSources();
-    final current = translationSourceById(entryTranslationSource.value);
+    final currentId = entryTranslationSource.value;
+    final current = translationSourceById(currentId);
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          title: Text(l.entryTranslationSource),
-          trailing: DropdownButton<String>(
-            value: sources.any((s) => s.id == current?.id)
-                ? current!.id
-                : sources.first.id,
-            onChanged: (id) {
-              final picked = translationSourceById(id ?? "");
-              if (picked != null) unawaited(_select(picked));
-            },
-            items: [
-              for (final source in sources)
-                DropdownMenuItem<String>(
-                  value: source.id,
-                  child: Text(
-                    source.isOnDevice
-                        ? "${source.name} · ${l.entryTranslationOnDevice}"
-                        : source.name,
-                  ),
+        DropdownButton<String>(
+          value: sources.any((s) => s.id == currentId)
+              ? currentId
+              : entryTranslationSourceUnset,
+          isExpanded: true,
+          onChanged: (id) {
+            if (id != null) unawaited(_select(id));
+          },
+          items: [
+            DropdownMenuItem<String>(
+              value: entryTranslationSourceUnset,
+              child: Text(l.entryTranslationSourceNotSet),
+            ),
+            for (final source in sources)
+              DropdownMenuItem<String>(
+                value: source.id,
+                child: Text(
+                  source.isOnDevice
+                      ? "${source.name} · ${l.entryTranslationOnDevice}"
+                      : source.name,
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
         if (current?.id == companionAppSource.id)
           const OfflineSetup()
-        else if (current?.isOnDevice ?? true)
+        else if (current != null && current.isOnDevice)
           const BergamotPackConfig(),
       ],
     );

@@ -24,9 +24,10 @@ void main() {
 
   setUp(() async {
     await prefs.remove(entryTranslationSourceKey);
+    await prefs.remove(offlineTranslationBackendKey);
     await prefs.remove(entryTranslationConsentKey);
     offlineTranslationBackend.value = offlineSource.id;
-    entryTranslationSource.value = offlineSource.id;
+    entryTranslationSource.value = entryTranslationSourceUnset;
   });
 
   Widget buildPanel() => MaterialApp(
@@ -47,13 +48,27 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(entryTranslationSource.value, offlineSource.id);
+    expect(entryTranslationSource.value, entryTranslationSourceUnset);
 
     await tester.tap(find.text("Confirm"));
     await tester.pumpAndSettle();
 
     expect(entryTranslationSource.value, "google");
     expect(prefs.getString(entryTranslationSourceKey), "google");
+  });
+
+  testWidgets("choosing Not set clears the default source", (tester) async {
+    await setEntryTranslationSource("google");
+    await tester.pumpWidget(buildPanel());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Not set").last);
+    await tester.pumpAndSettle();
+
+    expect(entryTranslationSource.value, entryTranslationSourceUnset);
+    expect(hasEntryTranslationSource, isFalse);
   });
 
   testWidgets("declining consent keeps the on-device source", (tester) async {
@@ -68,6 +83,6 @@ void main() {
     await tester.tap(find.text("Cancel"));
     await tester.pumpAndSettle();
 
-    expect(entryTranslationSource.value, offlineSource.id);
+    expect(entryTranslationSource.value, entryTranslationSourceUnset);
   });
 }

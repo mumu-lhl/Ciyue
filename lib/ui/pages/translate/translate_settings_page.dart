@@ -2,7 +2,11 @@ import "dart:async";
 
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/ui/core/adaptive_segmented_button.dart";
 import "package:ciyue/ui/core/app_dropdown.dart";
+import "package:ciyue/ui/core/language_names.dart";
+import "package:ciyue/ui/core/language_picker.dart";
+import "package:ciyue/ui/core/word_display/entry_translation_source_panel.dart";
 import "package:ciyue/ui/pages/settings/ai_settings/ai_settings_page.dart";
 import "package:ciyue/viewModels/translate_settings_view_model.dart";
 import "package:material_ui/material_ui.dart";
@@ -74,6 +78,125 @@ class _AiTranslateSettingsPageState extends State<AiTranslateSettingsPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  _SettingsCard(
+                    padding: EdgeInsets.zero,
+                    child: SwitchListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      secondary: const Icon(Icons.history_rounded),
+                      title: Text(locale.enableTranslationHistory),
+                      value: viewModel.enableTranslationHistory,
+                      onChanged: viewModel.setEnableTranslationHistory,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _SettingsCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          locale.sourceLanguageMode,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 4),
+                        AdaptiveSegmentedButton<String>(
+                          segments: [
+                            ButtonSegment(
+                              value: "fixed",
+                              label: Text(locale.aiSourceLanguageFixed),
+                            ),
+                            ButtonSegment(
+                              value: "groupName",
+                              label: Text(locale.aiSourceLanguageFromGroup),
+                            ),
+                          ],
+                          selected: {viewModel.sourceLanguageMode},
+                          onSelectionChanged: (selection) {
+                            unawaited(
+                              viewModel.setSourceLanguageMode(selection.first),
+                            );
+                          },
+                        ),
+                        if (viewModel.sourceLanguageMode == "fixed")
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  locale.sourceLanguage,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => showModalBottomSheet(
+                                  context: context,
+                                  isScrollControlled: true,
+                                  useSafeArea: true,
+                                  builder: (_) => FractionallySizedBox(
+                                    heightFactor: 0.85,
+                                    child: LanguagePicker(
+                                      selectedLanguage:
+                                          viewModel.sourceLanguage,
+                                      isSource: true,
+                                      onLanguageSelected: (code) {
+                                        unawaited(
+                                          viewModel.setSourceLanguage(code),
+                                        );
+                                        Navigator.pop(context);
+                                      },
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  localizedLanguageName(
+                                    viewModel.sourceLanguage,
+                                    locale,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              locale.aiSourceLanguageFromGroupDescription,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _SettingsCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          locale.entryTranslationDefaultSource,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          locale.entryTranslationSourceHint,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                        ),
+                        const SizedBox(height: 8),
+                        const EntryTranslationSourcePanel(),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   Padding(
                     padding: const EdgeInsets.only(left: 4, bottom: 4),
                     child: Text(
@@ -107,19 +230,6 @@ class _AiTranslateSettingsPageState extends State<AiTranslateSettingsPage> {
                         index: index,
                       );
                     },
-                  ),
-                  const SizedBox(height: 12),
-                  _SettingsCard(
-                    padding: EdgeInsets.zero,
-                    child: SwitchListTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      secondary: const Icon(Icons.history_rounded),
-                      title: Text(locale.enableTranslationHistory),
-                      value: viewModel.enableTranslationHistory,
-                      onChanged: viewModel.setEnableTranslationHistory,
-                    ),
                   ),
                 ],
               ),
