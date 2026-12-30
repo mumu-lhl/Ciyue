@@ -1244,11 +1244,7 @@ class _ConversationPageState extends State<ConversationPage>
                 child: Text(l.conversationCheck),
               ),
             ],
-            if (local)
-              IgnorePointer(
-                ignoring: busy,
-                child: const PackPanel(),
-              ),
+            if (local) IgnorePointer(ignoring: busy, child: const PackPanel()),
           ],
         ),
       ),
