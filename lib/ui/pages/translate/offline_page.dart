@@ -170,7 +170,9 @@ class _OfflinePageState extends State<OfflinePage> {
           if (output.isNotEmpty)
             SelectableText(
               output,
-              textDirection: to == "fa" ? TextDirection.rtl : TextDirection.ltr,
+              textDirection: offlineRtl(to)
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
             ),
         ],
       ),

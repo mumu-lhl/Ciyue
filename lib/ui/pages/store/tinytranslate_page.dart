@@ -25,6 +25,7 @@ class TinyTranslatePage extends StatefulWidget {
 class _TinyTranslatePageState extends State<TinyTranslatePage> {
   TinyStore? store;
   Set<String> installed = {};
+  Set<String> removable = {};
   Set<String> reusable = {};
   bool active = false;
   CancelToken? transfer;
@@ -48,12 +49,14 @@ class _TinyTranslatePageState extends State<TinyTranslatePage> {
     try {
       final s = TinyStore(await tinyRoot());
       final codes = await s.installed();
+      final owned = await s.removable();
       final shared = await s.reusableShared();
       final enabled = await s.enabled.exists();
       if (mounted) {
         setState(() {
           store = s;
           installed = codes;
+          removable = owned;
           reusable = shared;
           active = enabled;
         });
@@ -200,7 +203,7 @@ class _TinyTranslatePageState extends State<TinyTranslatePage> {
                             }),
                           ),
                   ),
-                  if (installed.contains(code))
+                  if (removable.contains(code))
                     IconButton(
                       tooltip: l.storeUninstall,
                       icon: const Icon(Icons.delete_outline),

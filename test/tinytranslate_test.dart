@@ -1,11 +1,23 @@
 import "dart:io";
 
+import "package:flutter/services.dart";
+
 import "package:ciyue/services/bergamot/local_engine.dart";
 import "package:ciyue/services/tinytranslate/catalogue.dart";
 import "package:ciyue/services/tinytranslate/packs.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test("Filipino identification selects the Tagalog pack", () async {
+    const channel = MethodChannel("ciyue/local-language");
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => "fil");
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    expect(tinyCode(await identifyLanguage("Kumusta")), "tl");
+    expect(tinyLanguages, contains("tl"));
+  });
   test("an incomplete active pair can still be disabled", () async {
     final root = await Directory.systemTemp.createTemp();
     addTearDown(() => root.delete(recursive: true));
@@ -17,6 +29,7 @@ void main() {
     await store.file("fa_in.ttpack.gz").delete();
     final codes = await store.installed();
     expect(codes, {"en"});
+    expect(await store.removable(), {"en", "fa"});
     expect(TinyStore.canToggle(await store.enabled.exists(), codes), isTrue);
     await store.activate(false);
     expect(TinyStore.canToggle(await store.enabled.exists(), codes), isFalse);

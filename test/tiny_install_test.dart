@@ -1,9 +1,16 @@
+import "dart:async";
 import "dart:io";
 
 import "package:ciyue/services/tinytranslate/packs.dart";
 import "package:crypto/crypto.dart";
 import "package:dio/dio.dart";
 import "package:flutter_test/flutter_test.dart";
+
+class _Reader extends TinyStore {
+  _Reader(super.root);
+  @override
+  Future<Map<String, File>?> assets(String from, String to) async => {};
+}
 
 void main() {
   test("shared readers prevent removal and stale verification", () async {
@@ -79,9 +86,29 @@ void main() {
         request.response.write(body);
         await request.response.close();
       });
-      final install = store.install("fa", token, (_) {});
+      await root.createTemp(".install-");
+      final ready = Completer<void>();
+      final release = Completer<void>();
+      final downloaded = Completer<void>();
+      final reader = _Reader(root).withAssets<void>("en", "fa", (_) async {
+        ready.complete();
+        await release.future;
+      }, () async => fail("unexpected fallback"));
+      await ready.future;
+      final install = store.install("fa", token, (progress) {
+        if (progress == 1 && !downloaded.isCompleted) downloaded.complete();
+      });
       if (mode == "success") {
+        await downloaded.future;
+        expect(await store.file(tinyCore).readAsString(), "bad");
+        await expectLater(
+          store.install("fa", CancelToken(), (_) {}),
+          throwsStateError,
+        );
+        release.complete();
+        await reader;
         await install;
+        expect(requests, tinyPack("fa").toList());
         expect(await store.reusableShared(), {tinyRuntime, tinyCore});
         for (final name in tinyPack("fa")) {
           expect(await store.file(name).readAsString(), name);
@@ -89,6 +116,8 @@ void main() {
         await store.file(tinyCore).writeAsString("short");
         expect(await store.reusableShared(), {tinyRuntime});
       } else {
+        release.complete();
+        await reader;
         await expectLater(
           install,
           mode == "corrupt"

@@ -13,6 +13,9 @@ import "package:material_ui/material_ui.dart";
 
 const offlineChannel = MethodChannel("ciyue/offline");
 
+bool offlineRtl(String code) =>
+    const {"ar", "fa", "he", "ps", "ur"}.contains(code);
+
 String offlineCode(String code) => switch (code) {
   "auto" => "",
   "zh_TW" || "zh_HK" => "zh_hant",

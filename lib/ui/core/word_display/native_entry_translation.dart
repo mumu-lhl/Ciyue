@@ -118,7 +118,7 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
         if (output.isNotEmpty)
           SelectableText(
             output,
-            textDirection: language == "fa"
+            textDirection: offlineRtl(language)
                 ? TextDirection.rtl
                 : TextDirection.ltr,
           ),
