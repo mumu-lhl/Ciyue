@@ -970,7 +970,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         registerEntryTranslationTarget(
           this,
           dictId: () => widget.dictId,
-          isCurrent: () => ModalRoute.of(context)?.isCurrent ?? false,
+          isCurrent: () => isEntryRouteActive(context),
           controller: () => _webViewController,
         );
         if (!widget.isExpansion) {

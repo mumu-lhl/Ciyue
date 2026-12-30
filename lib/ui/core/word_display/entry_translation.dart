@@ -167,6 +167,13 @@ void unregisterEntryTranslationTarget(Object owner) {
   }
 }
 
+/// Whether the entry page [context] belongs to is still in the navigator stack
+/// (not popped). Uses `isActive` rather than `isCurrent` so temporary overlays
+/// (popup menus, bottom sheets, dialogs) pushing a route on top do not make the
+/// entry's WebView appear unavailable and clear its translation controller.
+bool isEntryRouteActive(BuildContext context) =>
+    ModalRoute.of(context)?.isActive ?? false;
+
 /// Resolves the WebView controller for [dictId] on the current route, or null
 /// when that dictionary has no WebView entry to translate. A hidden sibling
 /// dictionary's retained WebView must never be translated in place of the
