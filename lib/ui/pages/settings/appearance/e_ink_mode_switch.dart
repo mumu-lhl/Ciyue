@@ -4,8 +4,8 @@ import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:material_ui/material_ui.dart";
 
-/// Turns the app into an e-ink reader: motion is switched off everywhere and
-/// the entry pages can be paged a screen at a time.
+/// Turns the app into an e-ink reader: motion is switched off everywhere.
+/// Screen paging is controlled separately by the screen paging switch.
 ///
 /// Colour is deliberately left alone here. Modern e-ink panels are colour
 /// panels, so the mode must not force a black-and-white palette; it only

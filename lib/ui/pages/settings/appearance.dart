@@ -14,12 +14,14 @@ import "appearance/dictionary_custom_css.dart";
 import "appearance/dictionary_switch_style_selector.dart";
 import "appearance/drawer_icon_switch.dart";
 import "appearance/e_ink_mode_switch.dart";
+import "appearance/entry_secondary_actions_placement_selector.dart";
 import "appearance/group_name_in_app_bar_switch.dart";
 import "appearance/language_selector.dart";
 import "appearance/mobile_toolbar_preset_selector.dart";
 import "appearance/more_options_button_switch.dart";
 import "appearance/panel_header_alignment_selector.dart";
 import "appearance/panel_header_style_selector.dart";
+import "appearance/screen_paging_switch.dart";
 import "appearance/search_pane_switch.dart";
 import "appearance/searchbar_in_word_display_switch.dart";
 import "appearance/searchbar_location_selector.dart";
@@ -58,6 +60,7 @@ class AppearanceSettingsPage extends StatelessWidget {
                     const LanguageSelector(),
                     const ThemeSelector(),
                     const EInkModeSwitch(),
+                    const ScreenPagingSwitch(),
                     const ThemeColorSettingsSection(),
                     const DictionaryBackgroundColor(),
                     if (Platform.isWindows || Platform.isLinux)
@@ -75,6 +78,7 @@ class AppearanceSettingsPage extends StatelessWidget {
                     SearchbarLocationSelector(),
                     TabBarPositionSelector(),
                     MobileToolbarPresetSelector(),
+                    EntrySecondaryActionsPlacementSelector(),
                     SearchbarInWordDisplaySwitch(),
                     SearchPaneSwitch(),
                     ActionButtonLabelsSwitch(),
