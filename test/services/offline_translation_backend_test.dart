@@ -1,4 +1,5 @@
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/core/app_initialization.dart" show preferencesAllowList;
 import "package:ciyue/services/translation_sources.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -12,11 +13,8 @@ void main() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     prefs = await SharedPreferencesWithCache.create(
-      cacheOptions: const SharedPreferencesWithCacheOptions(
-        allowList: {
-          offlineTranslationBackendKey,
-          legacyConversationExternalKey,
-        },
+      cacheOptions: SharedPreferencesWithCacheOptions(
+        allowList: preferencesAllowList,
       ),
     );
   });
@@ -24,7 +22,10 @@ void main() {
   setUp(() async {
     await prefs.remove(offlineTranslationBackendKey);
     await prefs.remove(legacyConversationExternalKey);
+    await prefs.remove(entryTranslationSourceKey);
+    await prefs.remove(entryTranslationConsentKey);
     offlineTranslationBackend.value = offlineSource.id;
+    entryTranslationSource.value = offlineSource.id;
   });
 
   test("defaults to Bergamot when no preference exists", () {
@@ -62,5 +63,53 @@ void main() {
     await prefs.setString(offlineTranslationBackendKey, "unknown");
     loadOfflineTranslationBackend();
     expect(offlineTranslationBackend.value, offlineSource.id);
+  });
+
+  test("entry source follows the on-device backend by default", () async {
+    loadOfflineTranslationBackend();
+    loadEntryTranslationSource();
+    expect(entryTranslationSource.value, offlineTranslationBackend.value);
+
+    await setOfflineTranslationBackend(companionAppSource.id);
+    expect(entryTranslationSource.value, companionAppSource.id);
+  });
+
+  test(
+    "explicit off-device entry source persists and is not overwritten",
+    () async {
+      await setEntryTranslationSource("google");
+      expect(entryTranslationSource.value, "google");
+      expect(prefs.getString(entryTranslationSourceKey), "google");
+
+      // Switching the on-device backend must not clobber an active off-device source.
+      await setOfflineTranslationBackend(companionAppSource.id);
+      expect(entryTranslationSource.value, "google");
+
+      loadEntryTranslationSource();
+      expect(entryTranslationSource.value, "google");
+    },
+  );
+
+  test("switching back to an on-device source clears the override", () async {
+    await setEntryTranslationSource("google");
+    await setEntryTranslationSource(companionAppSource.id);
+    expect(entryTranslationSource.value, companionAppSource.id);
+    expect(prefs.getString(entryTranslationSourceKey), isNull);
+    expect(offlineTranslationBackend.value, companionAppSource.id);
+  });
+
+  test("consent acknowledgement persists", () async {
+    expect(entryTranslationConsentAcknowledged, isFalse);
+    await acknowledgeEntryTranslationConsent();
+    expect(entryTranslationConsentAcknowledged, isTrue);
+  });
+
+  test("off-device sources are listed after on-device sources only when configured", () {
+    final sources = availableEntryTranslationSources();
+    final onDevice = sources.where((s) => s.isOnDevice).toList();
+    final offDevice = sources.where((s) => !s.isOnDevice).toList();
+    expect(sources.take(onDevice.length).toList(), onDevice);
+    expect(sources.skip(onDevice.length).toList(), offDevice);
+    expect(offDevice.map((s) => s.id), contains("google"));
   });
 }

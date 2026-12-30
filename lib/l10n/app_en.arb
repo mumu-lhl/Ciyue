@@ -146,6 +146,18 @@
   "@restoreEntry": {},
   "entrySelection": "Translate selected text only",
   "@entrySelection": {},
+  "entryTranslationSource": "Translation source",
+  "@entryTranslationSource": {},
+  "entryTranslationOnDevice": "On device",
+  "@entryTranslationOnDevice": {},
+  "entryTranslationOffDeviceConfirm": "Sending the entry text to {source} over the internet. Continue?",
+  "@entryTranslationOffDeviceConfirm": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "dontAskAgain": "Don't ask again",
+  "@dontAskAgain": {},
   "copy": "Copy",
   "@copy": {},
   "readLoudly": "Read Aloud",

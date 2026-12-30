@@ -98,6 +98,14 @@ const companionAppSource = CompanionAppSource();
 const offlineTranslationBackendKey = "offlineTranslationBackend";
 const legacyConversationExternalKey = "conversationExternal";
 
+/// Explicitly chosen off-device source for entry translation, or absent to
+/// follow [offlineTranslationBackend]. Only non-on-device sources are stored
+/// here; choosing an on-device source delegates to [setOfflineTranslationBackend].
+const entryTranslationSourceKey = "entryTranslationSource";
+
+/// Set once the user accepts the first-time off-device consent prompt.
+const entryTranslationConsentKey = "entryTranslationOffDeviceConsent";
+
 /// Shared selection of which on-device backend the offline translation UIs
 /// use: [offlineSource.id] (Bergamot) or [companionAppSource.id] (davidv).
 /// Centralizing it removes the four independent `external` booleans that used
@@ -120,10 +128,64 @@ void loadOfflineTranslationBackend() {
       : offlineSource.id;
 }
 
+/// Effective source for entry translation: either an explicit off-device
+/// source (persisted in [entryTranslationSourceKey]) or the shared on-device
+/// backend. Lives here so switching the on-device backend keeps entry
+/// translation in sync when no off-device source is selected.
+final entryTranslationSource = ValueNotifier<String>(offlineSource.id);
+
+void loadEntryTranslationSource() {
+  final stored = prefs.getString(entryTranslationSourceKey);
+  if (stored != null && translationSourceById(stored)?.isConfigured == true) {
+    entryTranslationSource.value = stored;
+  } else {
+    entryTranslationSource.value = offlineTranslationBackend.value;
+  }
+}
+
+/// Switches entry translation to [id]. On-device ids delegate to the shared
+/// backend (clearing any off-device override); off-device ids are persisted
+/// explicitly and require prior consent from the caller.
+Future<void> setEntryTranslationSource(String id) async {
+  // The two on-device backends are Android-only and absent from the registry
+  // on desktop, but remain valid targets for the shared backend.
+  if (id == offlineSource.id ||
+      id == companionAppSource.id ||
+      (translationSourceById(id)?.isOnDevice ?? false)) {
+    await prefs.remove(entryTranslationSourceKey);
+    await setOfflineTranslationBackend(id);
+    entryTranslationSource.value = id;
+    return;
+  }
+  assert(translationSourceById(id)?.isConfigured == true);
+  entryTranslationSource.value = id;
+  await prefs.setString(entryTranslationSourceKey, id);
+}
+
 Future<void> setOfflineTranslationBackend(String id) async {
   assert(id == offlineSource.id || id == companionAppSource.id);
   offlineTranslationBackend.value = id;
   await prefs.setString(offlineTranslationBackendKey, id);
+  // Follow the on-device backend unless an off-device source is active.
+  if (translationSourceById(entryTranslationSource.value)?.isOnDevice ?? true) {
+    entryTranslationSource.value = id;
+  }
+}
+
+bool get entryTranslationConsentAcknowledged =>
+    prefs.getBool(entryTranslationConsentKey) ?? false;
+
+Future<void> acknowledgeEntryTranslationConsent() async =>
+    prefs.setBool(entryTranslationConsentKey, true);
+
+/// Sources offered in the entry-translation source picker: all configured
+/// sources, on-device first.
+List<TranslationSource> availableEntryTranslationSources() {
+  final all = allTranslationSources.where((s) => s.isConfigured).toList();
+  return [
+    ...all.where((s) => s.isOnDevice),
+    ...all.where((s) => !s.isOnDevice),
+  ];
 }
 
 /// A single translation source in the multi-source system.

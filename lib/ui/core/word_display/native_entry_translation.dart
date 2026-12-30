@@ -1,8 +1,8 @@
 import "package:ciyue/viewModels/translate_view_model.dart"
     show resolveTranslateTargetDefault;
 import "package:ciyue/services/translation_sources.dart";
-import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/services/offline_translation.dart";
+import "package:ciyue/ui/core/word_display/entry_translation_source_panel.dart";
 import "package:ciyue/services/offline_translator.dart" show OfflineLanguage;
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:material_ui/material_ui.dart";
@@ -48,7 +48,8 @@ class NativeEntryTranslation extends StatefulWidget {
 }
 
 class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
-  bool get external => offlineTranslationBackend.value == companionAppSource.id;
+  bool get showSourceLanguage =>
+      entryTranslationSource.value == offlineSource.id;
   String sourceLanguage = "auto";
   String? target;
   bool busy = false, failed = false;
@@ -57,12 +58,12 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
   @override
   void initState() {
     super.initState();
-    offlineTranslationBackend.addListener(_onBackendChanged);
+    entryTranslationSource.addListener(_onBackendChanged);
   }
 
   @override
   void dispose() {
-    offlineTranslationBackend.removeListener(_onBackendChanged);
+    entryTranslationSource.removeListener(_onBackendChanged);
     super.dispose();
   }
 
@@ -74,8 +75,11 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
     return ExpansionTile(
       title: Text(l.translateEntry),
       children: [
-        AbsorbPointer(absorbing: busy, child: const PackPanel()),
-        if (!external && !busy)
+        AbsorbPointer(
+          absorbing: busy,
+          child: const EntryTranslationSourcePanel(),
+        ),
+        if (showSourceLanguage && !busy)
           OfflineLanguage(
             sourceLanguage,
             (v) => setState(() => sourceLanguage = v),
@@ -101,7 +105,8 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
                     failed = false;
                   });
                   try {
-                    final result = (await translateOnDeviceBatch(
+                    final result = (await translateEntryWithSource(
+                      context,
                       [widget.text],
                       sourceLanguage,
                       language,

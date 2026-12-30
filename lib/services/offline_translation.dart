@@ -1,5 +1,6 @@
 import "package:ciyue/services/entry_translation_cache.dart";
 import "package:ciyue/services/translation_sources.dart";
+import "package:material_ui/material_ui.dart";
 
 /// Translate [texts] one by one through [translate], tolerating individual
 /// refusals while bounding the total failure window to [deadline]. Once the
@@ -47,15 +48,36 @@ Future<List<String>> translateEntrySnippets(
   return values;
 }
 
-/// Translates [texts] with the currently selected on-device backend:
-/// Bergamot batch, or the companion app with per-snippet caching and
-/// deadline-bounded fault tolerance. Shared by the entry translation UIs so
-/// backend dispatch lives in one place.
-Future<List<String>> translateOnDeviceBatch(
+/// Translates [texts] with the entry translation source selected by the user:
+/// - on-device Bergamot: single batch call
+/// - on-device companion app: cached per-snippet calls with deadline-bounded
+///   fault tolerance
+/// - any configured online/AI source: per-snippet [TranslationSource.translate]
+///   with the same deadline-bounded fault tolerance
+/// Shared by the entry translation UIs so source dispatch lives in one place.
+Future<List<String>> translateEntryWithSource(
+  BuildContext context,
   List<String> texts,
   String source,
   String target, {
   bool Function()? shouldCancel,
-}) => offlineTranslationBackend.value == companionAppSource.id
-    ? translateEntrySnippets(texts, target, shouldCancel: shouldCancel)
-    : offlineSource.batch(texts, source, target);
+}) {
+  final id = entryTranslationSource.value;
+  final selected = translationSourceById(id);
+  if (selected == null || selected.isOnDevice) {
+    return offlineTranslationBackend.value == companionAppSource.id
+        ? translateEntrySnippets(texts, target, shouldCancel: shouldCancel)
+        : offlineSource.batch(texts, source, target);
+  }
+  return translateEntrySnippets(
+    texts,
+    target,
+    translate: (text, target) async => (await selected.translate(
+      context,
+      text: text,
+      sourceLanguage: source,
+      targetLanguage: target,
+    )).text,
+    shouldCancel: shouldCancel,
+  );
+}

@@ -2,15 +2,15 @@ import "dart:async";
 import "dart:convert";
 
 import "package:ciyue/core/app_globals.dart";
-import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/services/offline_translation.dart";
-import "package:ciyue/services/offline_translator.dart";
+import "package:ciyue/services/offline_translator.dart" show OfflineLanguage;
 
 export "package:ciyue/services/offline_translation.dart"
     show translateEntrySnippets;
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/word_display/entry_pager.dart";
+import "package:ciyue/ui/core/word_display/entry_translation_source_panel.dart";
 import "package:ciyue/viewModels/translate_view_model.dart"
     show resolveTranslateTargetDefault;
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
@@ -211,7 +211,10 @@ class EntryTranslation extends StatefulWidget {
 }
 
 class _EntryTranslationState extends State<EntryTranslation> {
-  bool get external => offlineTranslationBackend.value == companionAppSource.id;
+  // Source language is only user-selectable for Bergamot (other sources
+  // detect it or take it from the dictionary group).
+  bool get showSourceLanguage =>
+      entryTranslationSource.value == offlineSource.id;
   String sourceLanguage = "auto";
   String? chosenLanguage;
   String get language => chosenLanguage ?? resolveTranslateTargetDefault();
@@ -220,12 +223,12 @@ class _EntryTranslationState extends State<EntryTranslation> {
   @override
   void initState() {
     super.initState();
-    offlineTranslationBackend.addListener(_onBackendChanged);
+    entryTranslationSource.addListener(_onBackendChanged);
   }
 
   @override
   void dispose() {
-    offlineTranslationBackend.removeListener(_onBackendChanged);
+    entryTranslationSource.removeListener(_onBackendChanged);
     super.dispose();
   }
 
@@ -253,7 +256,9 @@ class _EntryTranslationState extends State<EntryTranslation> {
           if (!mounted) return;
           if (remaining < 0) throw StateError("Entry too long");
         }
-        final values = await translateOnDeviceBatch(
+        if (!mounted) return;
+        final values = await translateEntryWithSource(
+          context,
           texts.cast<String>(),
           sourceLanguage,
           target,
@@ -286,8 +291,11 @@ class _EntryTranslationState extends State<EntryTranslation> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AbsorbPointer(absorbing: busy, child: const PackPanel()),
-            if (!external && !busy)
+            AbsorbPointer(
+              absorbing: busy,
+              child: const EntryTranslationSourcePanel(),
+            ),
+            if (showSourceLanguage && !busy)
               OfflineLanguage(
                 sourceLanguage,
                 (v) => setState(() => sourceLanguage = v),
