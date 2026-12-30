@@ -204,12 +204,14 @@ Future<void> showActiveEntryTranslation(BuildContext context) async {
 /// refusals while bounding the total failure window to [deadline]. Once the
 /// window expires, remaining positions are padded with empty strings so
 /// translations already collected still reach __ciyueApplyTranslations. If
-/// every snippet fails, throw so the caller shows a failure.
+/// every snippet fails, throw so the caller shows a failure. [shouldCancel] is
+/// checked before each request so dismissal stops further native bindings.
 Future<List<String>> translateEntrySnippets(
   List<String> texts,
   String target, {
   Future<String> Function(String, String)? translate,
   DateTime Function()? now,
+  bool Function()? shouldCancel,
   Duration deadline = const Duration(seconds: 60),
 }) async {
   final run = translate ?? entryTranslations.translate;
@@ -222,6 +224,7 @@ Future<List<String>> translateEntrySnippets(
   final failureDeadline = clock().add(deadline);
   var stopped = false;
   for (final text in texts) {
+    if (shouldCancel?.call() ?? false) return values;
     if (stopped) {
       values.add("");
       continue;
@@ -275,7 +278,11 @@ class _EntryTranslationState extends State<EntryTranslation> {
         final target = language;
         final List<String> values;
         if (external) {
-          values = await translateEntrySnippets(texts.cast<String>(), target);
+          values = await translateEntrySnippets(
+            texts.cast<String>(),
+            target,
+            shouldCancel: () => !mounted,
+          );
         } else {
           var remaining = 32000;
           for (final text in texts.cast<String>()) {

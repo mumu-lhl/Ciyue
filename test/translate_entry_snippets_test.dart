@@ -54,4 +54,25 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+
+  test(
+    "cancellation during the first request stops further requests",
+    () async {
+      final calls = <String>[];
+      var canceled = false;
+      final result = await translateEntrySnippets(
+        ["first", "second", "third"],
+        "zh",
+        translate: (text, target) async {
+          calls.add(text);
+          // Sheet dismissed while the first request is in flight.
+          if (text == "first") canceled = true;
+          return "译";
+        },
+        shouldCancel: () => canceled,
+      );
+      expect(calls, ["first"]);
+      expect(result, ["译"]);
+    },
+  );
 }
