@@ -12,6 +12,7 @@ import "package:ciyue/ui/core/word_display/entry_translation.dart";
 import "package:ciyue/ui/core/word_display/paging_buttons.dart";
 import "package:ciyue/ui/core/word_display/word_display.dart";
 import "package:ciyue/viewModels/home.dart";
+import "package:flutter_inappwebview/flutter_inappwebview.dart";
 import "package:material_ui/material_ui.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:go_router/go_router.dart";
@@ -275,6 +276,12 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
   Future<bool>? _starFuture;
   bool _starReadFailed = false;
 
+  /// Controller captured when the overflow menu is built. Opening the menu
+  /// pushes a route, which makes registered `isCurrent()` callbacks return
+  /// false and clears the global `activeEntryTranslationController` before
+  /// `onSelected` runs; reading the global there would silently do nothing.
+  InAppWebViewController? _menuTranslationController;
+
   @override
   void initState() {
     super.initState();
@@ -448,7 +455,10 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
               }
               break;
             case "translate_entry":
-              unawaited(showActiveEntryTranslation(context));
+              final controller = _menuTranslationController;
+              if (controller != null) {
+                unawaited(showEntryTranslation(context, controller));
+              }
               break;
             case "refresh_ai":
               refreshAIExplanation(ref, word);
@@ -474,8 +484,9 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
           }
         },
         itemBuilder: (context) {
+          _menuTranslationController = activeEntryTranslationController.value;
           final canTranslate =
-              showStarInMenu && activeEntryTranslationController.value != null;
+              showStarInMenu && _menuTranslationController != null;
           return [
             if (showStarInMenu) ...[
               if (_starReadFailed)
