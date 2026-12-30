@@ -6,6 +6,21 @@ import "package:ciyue/services/offline_media.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("channel PCM can start at an odd byte offset", () {
+    final bytes = Uint8List.fromList([0, 1, 0, 255, 255]);
+    expect(
+      mediaSamples(speechWindows(Uint8List.sublistView(bytes, 1)).single.data),
+      [1, -1],
+    );
+  });
+  test("preserve names and relative clause subjects", () {
+    for (final text in [
+      "صبر کن تا بیک بیاید.",
+      "ما خود را برای کاری که تو پیشنهاد می‌دهی آماده می‌کنیم.",
+    ]) {
+      expect(bookTranslationInput(text, "fa"), text);
+    }
+  });
   test("handle both joined and spaced OCR variants in comparisons", () {
     for (final conjunction in ["و", "و "]) {
       final text =

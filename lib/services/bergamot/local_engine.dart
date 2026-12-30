@@ -46,7 +46,8 @@ final _postponement = RegExp(
 String prepareBergamotInput(String text, String pair) {
   if (pair == "en-fa") {
     return text.replaceFirstMapped(_delayedEvent, (m) {
-      if (m[1]!.toLowerCase().contains(" that ")) return text;
+      final that = RegExp(r"\bthat\b", caseSensitive: false);
+      if (that.hasMatch(m[1]!) || that.hasMatch(m[2]!)) return text;
       return "Only after ${m[1]}, ${m[2]}${m[3]}";
     });
   }

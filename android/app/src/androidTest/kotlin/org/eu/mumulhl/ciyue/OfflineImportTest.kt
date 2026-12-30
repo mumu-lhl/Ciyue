@@ -35,6 +35,16 @@ class OfflineImportTest {
                         val start = android.os.SystemClock.elapsedRealtime()
                         val result = engine.recognize(image)
                         android.util.Log.i("OfflineImport", "${model.directory.name} $page ${android.os.SystemClock.elapsedRealtime()-start} ms ${result.tokens.size} words ${result.text.take(180)}")
+                        // Transcribed from the pinned scans, in page order.
+                        val anchors = if (page == "0003") listOf("خدا", "حافظ", "تاریخ", "انتشار")
+                            else listOf("حزب", "صحیح", "دوستانه", "سیاسی")
+                        val text = result.text.replace('ي', 'ی').replace('ك', 'ک')
+                        var offset = 0
+                        for (word in anchors) {
+                            val index = text.indexOf(word, offset)
+                            check(index >= 0) { "$page missing or out of order: $word" }
+                            offset = index + word.length
+                        }
                         check(result.tokens.isNotEmpty() && result.text.any { it in '\u0600'..'\u06ff' })
                     } finally { image.recycle() }
                 }

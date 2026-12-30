@@ -1,3 +1,7 @@
+import "dart:async";
+import "dart:typed_data";
+
+import "package:flutter/services.dart" show MethodChannel;
 import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
@@ -20,6 +24,113 @@ void main() {
         InMemorySharedPreferencesAsync.empty();
     await initPrefs();
   });
+
+  for (final switchOwner in [true, false]) {
+    testWidgets(
+      switchOwner
+          ? "late lookup cannot replace or cancel new owner"
+          : "leaving home during permission prevents capture",
+      (tester) async {
+        const mic = MethodChannel("flutter.baseflow.com/permissions/methods");
+        const speech = MethodChannel("ciyue/conversation");
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final grant = Completer<Map<int, int>>();
+        final captures = <Completer<Uint8List>>[];
+        final opened = <String>[];
+        var cancels = 0;
+        var requests = 0;
+        messenger.setMockMethodCallHandler(mic, (call) async {
+          requests++;
+          return grant.future;
+        });
+        messenger.setMockMethodCallHandler(speech, (call) async {
+          switch (call.method) {
+            case "tinyAvailable":
+              return true;
+            case "searchCapture":
+              final capture = Completer<Uint8List>();
+              captures.add(capture);
+              return capture.future;
+            case "cancelSearch":
+              cancels++;
+              return null;
+            case "tinyDecode":
+              return 'en\n[{"text":"new","start":0,"end":0.1}]';
+          }
+          throw StateError(call.method);
+        });
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(mic, null);
+          messenger.setMockMethodCallHandler(speech, null);
+        });
+        final home = HomeModel();
+        final showFirst = ValueNotifier(true);
+        addTearDown(showFirst.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              historyModelProvider.overrideWith((ref) => _TestHistoryModel()),
+              dictManagerModelProvider.overrideWith(
+                (ref) => DictManagerModel(),
+              ),
+              homeModelProvider.overrideWith((ref) => home),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: ValueListenableBuilder<bool>(
+                  valueListenable: showFirst,
+                  builder: (_, first, child) => Column(
+                    children: [
+                      if (first)
+                        WordSearchBarWithSuggestions(
+                          key: const ValueKey("a"),
+                          isHome: true,
+                          word: "",
+                          onWordSelected: (s) => opened.add("a:$s"),
+                        ),
+                      if (switchOwner)
+                        WordSearchBarWithSuggestions(
+                          key: const ValueKey("b"),
+                          word: "",
+                          onWordSelected: (s) => opened.add("b:$s"),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.mic_none).first);
+        await tester.pump();
+        expect(requests, 1);
+        if (!switchOwner) home.homeTabActive.value = false;
+        grant.complete({7: 1});
+        await tester.pumpAndSettle();
+        if (!switchOwner) {
+          expect(captures, isEmpty);
+          return;
+        }
+        expect(captures, hasLength(1));
+        await tester.tap(find.byIcon(Icons.mic_none));
+        await tester.pumpAndSettle();
+        expect(captures, hasLength(2));
+        showFirst.value = false;
+        await tester.pump();
+        captures.first.complete(Uint8List(3200));
+        await tester.pumpAndSettle();
+        expect(opened, isEmpty);
+        expect(cancels, 1);
+        captures.last.complete(Uint8List(3200));
+        await tester.pumpAndSettle();
+        expect(opened, ["b:new"]);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
 
   testWidgets("home search clears submitted text when auto-remove is enabled", (
     tester,

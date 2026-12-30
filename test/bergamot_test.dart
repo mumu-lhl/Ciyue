@@ -8,6 +8,8 @@ import "package:flutter_test/flutter_test.dart";
 
 void main() {
   test("preserve event order and leave ambiguous clauses alone", () {
+    const book = "It was not until she finished that book that she understood.";
+    expect(prepareBergamotInput(book, "en-fa"), book);
     const event = "It was not until the train arrived that we left.";
     expect(
       prepareBergamotInput(event, "en-fa"),

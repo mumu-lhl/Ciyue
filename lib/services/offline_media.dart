@@ -1,5 +1,9 @@
 import "dart:typed_data";
 
+// Channel payloads may begin at an odd byte offset.
+Int16List mediaSamples(Uint8List data) =>
+    Uint8List.fromList(data).buffer.asInt16List();
+
 /// Split at a quiet 20 ms frame near each boundary. Keep time in samples to
 /// avoid rounding drift across long recordings.
 Iterable<({int start, int end, Uint8List data})> speechWindows(
@@ -63,8 +67,10 @@ String bookTranslationInput(String text, String language) {
         (m) => "می‌${m[1]}",
       )
       .replaceAllMapped(
-        RegExp(r"(?<!\S)(بیشتر|تا) بیک(?= )"),
-        (m) => "${m[1]} به یک",
+        RegExp(
+          r"(?<!\S)بیشتر بیک ([^.!؟؛،:\n]{1,90} شباهت (?:دارند|دارد)) تا بیک(?= )",
+        ),
+        (m) => "بیشتر به یک ${m[1]} تا به یک",
       )
       .replaceAllMapped(
         RegExp(r"(?<!\S)(ن?دارند|ن?داشتند)بلکه(?= )"),
@@ -76,6 +82,9 @@ String bookTranslationInput(String text, String language) {
       r"(?<!\S)خود را ([^.!؟؛،:\n]{1,90} )(می‌(?:دهی|کنی)د?)(?=[ ،.؛!؟]|$)",
     ),
     (m) {
+      if (RegExp(r"(^|\s)(که|اما|وقتی|اگر|و)(\s|$)").hasMatch(m[1]!)) {
+        return m[0]!;
+      }
       final pronoun = m[2]!.endsWith("د") ? "خودتان" : "خودت";
       return "$pronoun را ${m[1]}${m[2]}";
     },

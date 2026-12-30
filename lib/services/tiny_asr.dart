@@ -1,5 +1,8 @@
 import "dart:async";
-import "dart:io";
+
+import "package:flutter/foundation.dart"
+    show defaultTargetPlatform, TargetPlatform;
+
 import "dart:typed_data";
 
 import "package:flutter/services.dart" show MethodChannel;
@@ -8,7 +11,7 @@ import "package:ciyue/services/tiny_transcript.dart";
 const _channel = MethodChannel("ciyue/conversation");
 
 Future<bool> tinyAvailable() async {
-  if (!Platform.isAndroid) return false;
+  if (defaultTargetPlatform != TargetPlatform.android) return false;
   try {
     return await _channel.invokeMethod<bool>("tinyAvailable") ?? false;
   } catch (_) {

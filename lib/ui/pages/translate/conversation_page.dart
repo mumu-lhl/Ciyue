@@ -264,9 +264,9 @@ class _ConversationPageState extends State<ConversationPage>
     setState(() => checking = true);
     try {
       if (action == "giviaImport") {
-        final picked = await channel.invokeMethod<bool>("pickImport", {
-          "model": true,
-        });
+        final picked = await pickForImport(
+          () => channel.invokeMethod<bool>("pickImport", {"model": true}),
+        );
         if (!mounted || generation != id || picked != true) return;
       }
       final state = await channel.invokeMethod<String>(action);
@@ -1836,13 +1836,7 @@ class _ConversationPageState extends State<ConversationPage>
               ? await giviaDecode(window.data)
               : worker == null
               ? (await tinyDecode(window.data, from)).text
-              : await worker.decode(
-                  Int16List.view(
-                    window.data.buffer,
-                    window.data.offsetInBytes,
-                    window.data.length ~/ 2,
-                  ),
-                );
+              : await worker.decode(mediaSamples(window.data));
           await accept(text, window.start, window.end);
         }
       }

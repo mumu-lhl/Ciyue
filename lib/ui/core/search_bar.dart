@@ -1,4 +1,8 @@
 import "dart:async";
+
+import "package:flutter/foundation.dart"
+    show defaultTargetPlatform, TargetPlatform;
+
 import "dart:io" show Platform;
 
 import "package:ciyue/services/tiny_asr.dart";
@@ -360,7 +364,7 @@ class _WordSearchBarWithSuggestionsState
   @override
   void initState() {
     super.initState();
-    if (Platform.isAndroid) {
+    if (defaultTargetPlatform == TargetPlatform.android) {
       WidgetsBinding.instance.addObserver(this);
       unawaited(_refreshTiny());
     }
@@ -386,7 +390,7 @@ class _WordSearchBarWithSuggestionsState
 
   @override
   void dispose() {
-    if (Platform.isAndroid) WidgetsBinding.instance.removeObserver(this);
+    WidgetsBinding.instance.removeObserver(this);
     _lookupId++;
     _releaseLookup(cancel: true);
     _lookupCancellation?.complete("");

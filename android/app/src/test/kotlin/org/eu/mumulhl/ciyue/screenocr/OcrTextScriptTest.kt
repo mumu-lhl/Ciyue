@@ -9,8 +9,13 @@ import org.junit.Test
 class OcrTextScriptTest {
     @Test
     fun `K8 keeps Persian hamza on the final heh without changing Ketab order`() {
+        val alphabet = checkNotNull(javaClass.getResourceAsStream("/k8-alphabet.txt"))
+            .bufferedReader().use { it.readLines() } + " "
+        val grouped = OcrTextScript.isK8Alphabet(alphabet)
+        assertTrue(grouped)
+        assertFalse(OcrTextScript.isK8Alphabet(alphabet.drop(1) + " "))
         val labels = "Ciyue هٔمجرت".map { it.toString() }
-        val order = OcrTextScript.readingOrder(labels, setOf("persian"), groupedMarks = true)
+        val order = OcrTextScript.readingOrder(labels, setOf("persian"), groupedMarks = grouped)
         assertEquals("ترجمهٔ Ciyue", order.joinToString("") { labels[it] })
         assertEquals(labels.indices.toList(), order.sorted())
         val ketab = "Ciyue ٔهمجرت".map { it.toString() }

@@ -585,6 +585,8 @@ Future<void> restartLookupBubble({
 }
 
 const preferencesAllowList = <String>{
+  "giviaFiles",
+  "giviaMic",
   "conversationTiny",
   "conversationWhisper",
   "conversationExternal",

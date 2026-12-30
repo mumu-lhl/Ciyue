@@ -13,6 +13,12 @@ void main() {
 
     await initPrefs();
 
+    for (final key in ["giviaFiles", "giviaMic"]) {
+      await prefs.setBool(key, true);
+      expect(prefs.getBool(key), isTrue);
+      await prefs.remove(key);
+      expect(prefs.getBool(key), isNull);
+    }
     expect(Settings.new, returnsNormally);
     expect(preferencesAllowList, contains("dictionaryDarkReaderEnabled"));
     expect(preferencesAllowList, contains("searchPaneWidth"));
