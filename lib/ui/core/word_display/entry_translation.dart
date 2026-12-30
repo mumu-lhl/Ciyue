@@ -33,9 +33,14 @@ const collectEntryText = r"""
     const budget = 32000 - total;
     if (value.length > budget) {
       if (budget > 0) {
-        const clipped = value.slice(0, budget);
-        nodes.push({n, value: clipped, original: n.data});
-        total += clipped.length;
+        let clipped = value.slice(0, budget);
+        // Don't split a surrogate pair at the clip boundary.
+        const last = clipped.charCodeAt(clipped.length - 1);
+        if (last >= 0xD800 && last <= 0xDBFF) clipped = clipped.slice(0, -1);
+        if (clipped) {
+          nodes.push({n, value: clipped, original: n.data});
+          total += clipped.length;
+        }
       }
       break;
     }
@@ -233,17 +238,24 @@ class _EntryTranslationState extends State<EntryTranslation> {
         // window so refusal recovery stays, but an unresponsive companion fails
         // fast instead of keeping the sheet busy for minutes.
         final failureDeadline = DateTime.now().add(const Duration(seconds: 60));
+        var stopped = false;
         for (final text in texts.cast<String>()) {
           remaining -= text.length;
           if (!mounted) return;
           if (remaining < 0) throw StateError("Entry too long");
           if (external) {
+            if (stopped) {
+              values.add("");
+              continue;
+            }
             try {
               values.add(await entryTranslations.translate(text, target));
             } catch (_) {
-              if (DateTime.now().isAfter(failureDeadline)) rethrow;
               // Empty value means "no translation" to __ciyueApplyTranslations:
-              // one refused snippet must not discard the whole entry.
+              // one refused snippet must not discard the whole entry. Once the
+              // failure window expires, pad the remaining positions with empty
+              // values so already-collected translations still get applied.
+              if (DateTime.now().isAfter(failureDeadline)) stopped = true;
               values.add("");
             }
           }

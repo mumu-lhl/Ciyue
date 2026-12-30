@@ -60,6 +60,14 @@ class EntryTranslationTest(unittest.TestCase):
             self.assertEqual(page.evaluate(collect, False), [oversized[:32000]])
             page.evaluate(restore)
 
+            # Clipping must not split a surrogate pair at the boundary.
+            boundary = 'a' * 31999 + '\U00020bb7' + 'tail'
+            page.set_content(f'<b>{boundary}</b>')
+            collected = page.evaluate(collect, False)
+            self.assertEqual(collected, ['a' * 31999])
+            self.assertTrue(page.evaluate('s => s.isWellFormed()', collected[0]))
+            page.evaluate(restore)
+
             # More than 200 text nodes must be truncated, not rejected.
             page.set_content(''.join(f'<span>n{i}</span>' for i in range(250)))
             collected = page.evaluate(collect, False)
