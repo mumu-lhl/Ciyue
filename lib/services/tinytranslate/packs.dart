@@ -77,7 +77,7 @@ class TinyStore {
     Future<T> Function() fallback,
   ) async {
     final state = _state;
-    if (state.writing) throw StateError("TinyTranslate store is updating");
+    if (state.writing) return fallback();
     state.readers++;
     try {
       final selected = await assets(from, to);

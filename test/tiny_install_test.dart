@@ -13,6 +13,24 @@ class _Reader extends TinyStore {
 }
 
 void main() {
+  test("a writer routes readers to Bergamot only until it finishes", () async {
+    final root = await Directory.systemTemp.createTemp();
+    addTearDown(() async {
+      if (await root.exists()) await root.delete(recursive: true);
+    });
+    final reader = _Reader(root);
+    Future<String> read() => reader.withAssets(
+      "en",
+      "fa",
+      (_) async => "tiny",
+      () async => "bergamot",
+    );
+    final writing = TinyStore(root).remove("fa");
+    expect(await read(), "bergamot");
+    await writing;
+    expect(await read(), "tiny");
+  });
+
   test("shared readers prevent removal and stale verification", () async {
     final root = await Directory.systemTemp.createTemp();
     addTearDown(() => root.delete(recursive: true));
