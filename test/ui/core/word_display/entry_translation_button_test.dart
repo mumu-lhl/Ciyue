@@ -58,4 +58,23 @@ void main() {
     expect(find.byType(IconButton), findsNothing);
     expect(find.byIcon(Icons.translate), findsNothing);
   });
+
+  test("one-tap action prioritises selection, then restore, then full", () {
+    expect(
+      entryTranslationAction(hasSelection: true, translated: true),
+      EntryTranslationAction.translateSelection,
+    );
+    expect(
+      entryTranslationAction(hasSelection: true, translated: false),
+      EntryTranslationAction.translateSelection,
+    );
+    expect(
+      entryTranslationAction(hasSelection: false, translated: true),
+      EntryTranslationAction.restore,
+    );
+    expect(
+      entryTranslationAction(hasSelection: false, translated: false),
+      EntryTranslationAction.translateFull,
+    );
+  });
 }
