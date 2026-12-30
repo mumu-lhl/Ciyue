@@ -6,6 +6,7 @@ final protonUsage = Uri.https("account.proton.me", "/translate/api-usage");
 final _endpoint = Uri.https("translate-api.proton.me", "/v1/translate");
 
 String _language(String code) => switch (code) {
+  "nb" => "no",
   "zh" => "zh-Hans",
   "zh_TW" || "zh_HK" => "zh-Hant",
   _ => code.replaceAll("_", "-"),

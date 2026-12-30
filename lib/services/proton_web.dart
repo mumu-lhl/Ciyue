@@ -39,7 +39,7 @@ String protonFormScript(String text, String from, String to) {
     .filter(el => el.getClientRects().length);
   const input = all("main textarea.translate-text__input")[0];
   if (!input || input.disabled || input.readOnly) return "wait";
-  if (input.value) return input.value === text ? "done" : "occupied";
+  if (input.value && input.value !== text) return "occupied";
   // Proton may mount the introductory card after the form is ready.
   // Dismiss only its Close button, never consent or sign-in prompts.
   const dismissIntro = () => {
@@ -72,6 +72,7 @@ String protonFormScript(String text, String from, String to) {
     return "wait";
   }
   if (all('[role="dialog"]').length) return "wait";
+  if (input.value === text) return "done";
   if (input.maxLength > 0 && text.length > input.maxLength) return "unsupported";
   const observer = new MutationObserver(() => {
     if (dismissIntro()) observer.disconnect();

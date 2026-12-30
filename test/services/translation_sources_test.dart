@@ -79,6 +79,7 @@ void main() {
       expect(normalizeDetectedLanguage("zh-Hant"), "zh_TW");
       expect(normalizeDetectedLanguage("zh-HK"), "zh_HK");
       expect(normalizeDetectedLanguage("en-US"), "en");
+      expect(normalizeDetectedLanguage("no"), "nb");
       expect(normalizeDetectedLanguage("ja"), "ja");
       expect(normalizeDetectedLanguage("xx-YY"), isNull);
       expect(normalizeDetectedLanguage(null), isNull);

@@ -124,6 +124,7 @@ String? normalizeDetectedLanguage(String? code) {
   if (c == "zh-tw" || c == "zh-hant") return "zh_TW";
   if (c == "zh-hk") return "zh_HK";
   final base = c.split("-").first;
+  if (base == "no") return "nb";
   return languageMap.containsKey(base) ? base : null;
 }
 

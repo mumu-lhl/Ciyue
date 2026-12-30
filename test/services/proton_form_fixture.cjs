@@ -80,6 +80,14 @@ function exercise(englishAvailable, scenario = "current") {
     setTimeout() {},
   });
   const poll = () => script.runInContext(context, { timeout: 1000 });
+  if (scenario === "matching") {
+    input.value = "سلام";
+    for (let i = 0; i < 4; i++) assert.equal(poll(), "wait");
+    assert.deepEqual(languages, ["Persian", "English"]);
+    assert.equal(poll(), "done");
+    assert.deepEqual(events, []);
+    return;
+  }
   const expected = { intro: "wait", heading: "wait", dialog: "wait", long: "unsupported", occupied: "occupied" };
   if (scenario in expected) {
     assert.equal(poll(), expected[scenario]);
@@ -109,6 +117,7 @@ function exercise(englishAvailable, scenario = "current") {
 }
 
 exercise(true);
+exercise(true, "matching");
 exercise(false);
 exercise(true, "tabs");
 exercise(false, "tabs");

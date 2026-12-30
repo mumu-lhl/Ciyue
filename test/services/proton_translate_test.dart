@@ -13,6 +13,11 @@ void main() {
     });
     expect(protonRequest("Hello", "en", "fa")["target"], "fa");
   });
+  test("Norwegian uses the Proton code for both fields", () {
+    final request = protonRequest("Hei", "nb", "nb");
+    expect(request["source"], "no");
+    expect(request["target"], "no");
+  });
   test("Auto omits source and maps Chinese scripts", () {
     expect(protonRequest("Hi", "auto", "zh"), {
       "texts": ["Hi"],
