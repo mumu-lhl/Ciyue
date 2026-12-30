@@ -1,4 +1,10 @@
 {
+  "baseFaHint": "Recommended for phones with limited RAM.",
+  "@baseFaHint": {},
+  "nemoFaHint": "Lowest word error rate in our 15-clip Persian test. Requires more RAM.",
+  "@nemoFaHint": {},
+  "sedaFaHint": "Optional. High CPU use in our test.",
+  "@sedaFaHint": {},
   "optionalPersian": "Use for Persian files and manual Persian speech",
   "@optionalPersian": {},
   "speechProfileLabel": "Speech recognition",

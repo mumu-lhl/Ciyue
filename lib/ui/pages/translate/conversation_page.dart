@@ -484,7 +484,12 @@ class _ConversationPageState extends State<ConversationPage>
           ListTile(
             title: Text(pack.value.$1),
             onTap: () => launchUrl(Uri.parse(pack.value.$2)),
-            subtitle: Text(l.giviaHelp),
+            subtitle: Text(switch (pack.key) {
+              "baseFa" => l.baseFaHint,
+              "nemoFa" => l.nemoFaHint,
+              "sedaFa" => l.sedaFaHint,
+              _ => l.giviaHelp,
+            }),
             trailing: IconButton(
               tooltip: packStates[pack.key] == "installed"
                   ? l.delete
