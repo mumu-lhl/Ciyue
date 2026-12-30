@@ -1,4 +1,5 @@
 {
+  "optionalPersian": "استفاده برای فایل‌های فارسی و گفتار فارسی در حالت دستی",
   "speechProfileLabel": "تشخیص گفتار",
   "speechManualMode": "دستی",
   "speechAutoMode": "خودکار بر اساس منابع دستگاه",

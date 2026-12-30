@@ -5,6 +5,7 @@ import "dart:isolate";
 import "dart:typed_data";
 
 import "package:archive/archive_io.dart";
+import "package:ciyue/services/nemotron.dart";
 import "package:ciyue/services/persian_recognition.dart";
 import "package:crypto/crypto.dart";
 import "package:sherpa_onnx/sherpa_onnx.dart" as sherpa;
@@ -395,7 +396,13 @@ class SpeechSession {
 }
 
 class LectureDecoder {
-  LectureDecoder(this.dir, this.language, this.persian);
+  LectureDecoder(
+    this.dir,
+    this.language,
+    this.persian, {
+    this.nemotron = false,
+  });
+  final bool nemotron;
   final String dir, language;
   final bool persian;
   late final _responses = ReceivePort();
@@ -411,7 +418,7 @@ class LectureDecoder {
       try {
         await Isolate.spawn(
           _serve,
-          (reply, dir, language, persian),
+          (reply, dir, language, persian, nemotron),
           onExit: reply,
           onError: reply,
         );
@@ -443,19 +450,26 @@ class LectureDecoder {
     if (_input != null) _responses.close();
   }
 
-  static Future<void> _serve((SendPort, String, String, bool) args) async {
-    final (reply, dir, language, persian) = args;
-    final model = _openModel(dir, language, persian: persian);
+  static Future<void> _serve(
+    (SendPort, String, String, bool, bool) args,
+  ) async {
+    final (reply, dir, language, persian, nemotron) = args;
+    final nemo = nemotron ? NemotronPersian(dir) : null;
+    final model = nemotron ? null : _openModel(dir, language, persian: persian);
     final input = ReceivePort();
     try {
       reply.send(input.sendPort);
       await for (final samples in input) {
         if (samples == null) break;
-        reply.send(_decode(model, samples as Int16List, persian: persian).text);
+        reply.send(
+          nemo?.decode(samples as Int16List) ??
+              _decode(model!, samples as Int16List, persian: persian).text,
+        );
       }
     } finally {
       input.close();
-      model.free();
+      nemo?.free();
+      model?.free();
     }
   }
 }

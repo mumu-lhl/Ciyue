@@ -586,6 +586,7 @@ Future<void> restartLookupBubble({
 
 const preferencesAllowList = <String>{
   "speechProfile",
+  "persianEngine",
   "giviaFiles",
   "giviaMic",
   "conversationTiny",

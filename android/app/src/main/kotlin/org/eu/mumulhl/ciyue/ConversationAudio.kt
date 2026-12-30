@@ -84,6 +84,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     }
 
     private val givia = Givia(activity)
+    private val extra = (packs.keys - "givia").associateWith { Givia(activity, it) }
     private val decodeCancellation = TinyDecodeCancellation()
     private val deadlines = android.os.Handler(android.os.Looper.getMainLooper())
 
@@ -103,10 +104,23 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
                 val free = if (manager == null || manager.isLowRamDevice || memory.lowMemory) 0L
                     else (memory.availMem - memory.threshold).coerceAtLeast(0L) / 1048576L
                 result.success(free)
+            } else if (call.method == "faStates") {
+                result.success(extra.mapValues { it.value.state() })
+            } else if (call.method == "faPath") {
+                result.success(extra.getValue("nemoFa").path())
+            } else if (call.method == "faPack") {
+                val engine = extra[call.argument<String>("id")]
+                when (val action = call.argument<String>("action")) {
+                    "Download", "Delete", "Decode" -> if (engine != null) {
+                        engine.run("givia$action", call.argument<ByteArray>("pcm"), null, result)
+                    } else result.notImplemented()
+                    else -> result.notImplemented()
+                }
             } else if (call.method == "giviaState") {
                 result.success(givia.state())
             } else if (call.method == "giviaClose") {
                 givia.stop()
+                extra.values.forEach { it.stop() }
                 result.success(null)
             } else if (call.method.startsWith("givia")) {
                 val uri = if (call.method == "giviaImport") selected.also { selected = null } else null
@@ -375,6 +389,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
 
     private fun cancel() {
         givia.stop()
+        extra.values.forEach { it.stop() }
         mediaGeneration++
         decodeCancellation.cancelRegular()
         // Stop belongs to Conversation. A pending speech request without a
@@ -398,5 +413,6 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
         channel.setMethodCallHandler(null)
         cancel()
         givia.dispose()
+        extra.values.forEach { it.dispose() }
     }
 }

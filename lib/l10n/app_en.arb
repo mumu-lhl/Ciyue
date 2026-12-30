@@ -1,4 +1,6 @@
 {
+  "optionalPersian": "Use for Persian files and manual Persian speech",
+  "@optionalPersian": {},
   "speechProfileLabel": "Speech recognition",
   "speechManualMode": "Manual",
   "speechAutoMode": "Automatic · device resources",
