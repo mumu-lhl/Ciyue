@@ -91,6 +91,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets("a successful refresh preserves the install error", (
+    tester,
+  ) async {
+    await open(tester);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async => "failed",
+    );
+    await tester.tap(find.text("Download Persian voice (Gyro)"));
+    await tester.pumpAndSettle();
+    final error = AppLocalizations.of(tester.element(find.byType(TTSEngines)))!
+        .ttsEngineError;
+    expect(find.text(error), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.pumpAndSettle();
+    expect(find.text(error), findsOneWidget);
+  });
+
   testWidgets("new voice appears without switching engines", (tester) async {
     await open(tester);
     final result = Completer<String>();

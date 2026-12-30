@@ -608,6 +608,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
     with WidgetsBindingObserver {
   bool busy = false, failed = false;
   bool installing = false;
+  bool refreshFailed = false;
   int revision = 0;
 
   @override
@@ -625,7 +626,9 @@ class _EnginesState extends ConsumerState<TTSEngines>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(refresh());
+    if (state == AppLifecycleState.resumed && !installing) {
+      unawaited(refresh());
+    }
   }
 
   bool apkSupported = false;
@@ -634,16 +637,26 @@ class _EnginesState extends ConsumerState<TTSEngines>
 
   Future<void> installApk({bool online = false}) async {
     if (installing || busy) return;
-    setState(() => installing = true);
+    setState(() {
+      installing = true;
+      failed = false;
+    });
     try {
       const channel = MethodChannel("ciyue/voiceInstall");
       final ok = await channel.invokeMethod<bool>(online ? "online" : "apk");
+      if (!mounted) return;
+      await refresh(
+        loadLanguages: ok != true || settings.ttsEngine != companionPackage,
+      );
       if (mounted && ok == true && settings.ttsEngine == companionPackage) {
+        if (refreshFailed || !ttsEngines.contains(companionPackage)) {
+          setState(() => failed = true);
+          return;
+        }
         // Android stops the bound TTS service during an APK upgrade.
         installing = false;
         await choose(companionPackage);
       }
-      if (mounted) await refresh();
       if (mounted && ok == false) setState(() => failed = true);
     } on PlatformException catch (error) {
       if (!mounted) return;
@@ -661,7 +674,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
     }
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool loadLanguages = true}) async {
     final request = ++revision;
     try {
       final engines = engineNames(await flutterTts.getEngines as List);
@@ -671,7 +684,10 @@ class _EnginesState extends ConsumerState<TTSEngines>
           await channel.invokeMethod<bool>("supported") == true;
       if (!mounted || revision != request) return;
       final selected = settings.ttsEngine;
-      if (!busy && isCompanion(selected) && engines.contains(selected)) {
+      if (!busy &&
+          loadLanguages &&
+          isCompanion(selected) &&
+          engines.contains(selected)) {
         final languages = await flutterTts.getLanguages as List;
         if (!mounted || revision != request) return;
         if (busy || settings.ttsEngine != selected) return;
@@ -684,7 +700,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
         setState(() {
           apkSupported = supported;
           ttsEngines = engines;
-          failed = false;
+          refreshFailed = false;
         });
         if (!autoChecked &&
             supported &&
@@ -698,7 +714,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
         }
       }
     } catch (_) {
-      if (mounted && revision == request) setState(() => failed = true);
+      if (mounted && revision == request) setState(() => refreshFailed = true);
     }
   }
 
@@ -836,7 +852,7 @@ class _EnginesState extends ConsumerState<TTSEngines>
           onChanged: locked ? null : choose,
         ),
         if (busy) const LinearProgressIndicator(),
-        if (failed) Text(l.ttsEngineError),
+        if (failed || refreshFailed) Text(l.ttsEngineError),
         if (apkSupported && settings.ttsEngine != stableCompanion) ...[
           TextButton.icon(
             key: const ValueKey("voice-online"),

@@ -142,7 +142,22 @@ class MainActivity : FlutterActivity() {
 
     private var updateReceiver: android.content.BroadcastReceiver? = null
 
+    private var pendingVoicePrompt: Intent? = null
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) showVoicePrompt()
+    }
+
+    private fun showVoicePrompt() {
+        val prompt = pendingVoicePrompt ?: return
+        if (!hasWindowFocus() || isFinishing || isDestroyed) return
+        pendingVoicePrompt = null
+        runCatching { startActivity(prompt) }.onFailure { finishVoice(false) }
+    }
+
     private fun finishVoice(ok: Boolean?) {
+        pendingVoicePrompt = null
         updateReceiver?.let { runCatching { unregisterReceiver(it) } }
         updateReceiver = null
         val callback = voiceResult
@@ -239,8 +254,11 @@ class MainActivity : FlutterActivity() {
                             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                                 @Suppress("DEPRECATION")
                                 val prompt = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                                if (prompt == null || runCatching { startActivity(prompt) }.isFailure) {
+                                if (prompt == null || isDestroyed || isFinishing) {
                                     finishVoice(false)
+                                } else {
+                                    pendingVoicePrompt = prompt
+                                    showVoicePrompt()
                                 }
                             }
                             PackageInstaller.STATUS_SUCCESS -> finishVoice(true)

@@ -137,7 +137,10 @@ Future<dynamic> speakWithVoice(
   String text, {
   bool Function()? isCancelled,
 }) async {
-  if (isCancelled?.call() == true) return 0;
+  final generation = TtsHelper._generation;
+  bool cancelled() =>
+      generation != TtsHelper._generation || isCancelled?.call() == true;
+  if (cancelled()) return 0;
   if (!Platform.isAndroid || !isCompanion(settings.ttsEngine)) {
     return flutterTts.speak(playbackText(text));
   }
@@ -145,9 +148,9 @@ Future<dynamic> speakWithVoice(
     await _voiceLanguage(text),
     settings.ttsLanguage,
   );
-  if (isCancelled?.call() == true) return 0;
+  if (cancelled()) return 0;
   if (await flutterTts.setLanguage(language) != 1) return 0;
-  if (isCancelled?.call() == true) return 0;
+  if (cancelled()) return 0;
   return flutterTts.speak(
     playbackTextFor(
       isAndroid: true,
