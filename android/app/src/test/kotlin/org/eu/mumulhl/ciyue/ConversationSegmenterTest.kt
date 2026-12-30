@@ -86,6 +86,21 @@ class ConversationSegmenterTest {
         repeat(40) { assertNull(segmenter.push(quiet)) }
     }
 
+    @Test fun preRollRetainsTheLastTenFramesAcrossBufferBoundaries() {
+        for (duration in listOf(10, 11, 149, 150, 151, 291, 1501)) {
+            repeat(duration) { index ->
+                assertNull(segmenter.push(ShortArray(320) { (index % 50).toShort() }))
+            }
+            repeat(5) { assertNull(segmenter.push(voice)) }
+            val chunk = segmenter.finish()!!
+            assertEquals(15 * 320, chunk.size)
+            repeat(10) { i ->
+                assertEquals((duration - 10 + i) % 50, chunk[i * 320].toInt())
+            }
+            assertArrayEquals(voice, chunk.copyOfRange(3200, 3520))
+        }
+    }
+
     @Test fun splitsAtPauseAndKeepsPreRoll() {
         repeat(20) { assertNull(segmenter.push(quiet)) }
         repeat(12) { assertNull(segmenter.push(voice)) }

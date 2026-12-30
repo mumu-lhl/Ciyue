@@ -43,11 +43,16 @@ internal class ConversationSegmenter {
         require(frame.size == 320)
         val level = frame.sumOf { kotlin.math.abs(it.toInt()) } / 320.0
         if (level > maxOf(160.0, floor * 2.8)) {
+            // During silence append in place, then compact the pre-roll once at onset.
+            if (voiced == 0 && used > 3200) {
+                buffer.copyInto(buffer, 0, used - 3200, used)
+                used = 3200
+            }
             voiced++
             quiet = 0
         } else if (voiced == 0) {
             floor = floor * 0.93 + level * 0.07
-            if (used >= 3200) {
+            if (used == buffer.size) {
                 buffer.copyInto(buffer, 0, used - 2880, used)
                 used = 2880
             }
@@ -58,7 +63,7 @@ internal class ConversationSegmenter {
         used += frame.size
         // Prefer a word boundary after 1.6 s. Earlier pauses need 240 ms.
         val pauseFrames = if (used >= 25600) 4 else 12
-        if (quiet < pauseFrames && used < buffer.size) return null
+        if (voiced == 0 || (quiet < pauseFrames && used < buffer.size)) return null
         return finish()
     }
 
