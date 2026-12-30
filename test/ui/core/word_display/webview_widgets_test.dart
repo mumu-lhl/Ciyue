@@ -460,5 +460,21 @@ void main() {
     test("returns nothing when there is no word", () {
       expect(entryLinkHref(const EntryLinkTarget(word: "", anchor: "foo")), "");
     });
+
+    test(
+      "carries dot-only headwords in the query so they survive URL parsing",
+      () {
+        for (final word in [".", ".."]) {
+          final href = entryLinkHref(
+            EntryLinkTarget(word: word, anchor: "sumeru"),
+          );
+          expect(href, startsWith("gdlookup://localhost/?word="));
+          expect(
+            wordFromEntryUrl(WebUri(href)),
+            EntryLinkTarget(word: word, anchor: "sumeru"),
+          );
+        }
+      },
+    );
   });
 }
