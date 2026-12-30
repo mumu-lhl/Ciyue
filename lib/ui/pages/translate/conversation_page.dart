@@ -88,11 +88,15 @@ class _ConversationPageState extends State<ConversationPage>
   bool giviaFiles = false, giviaMic = false;
   static const optionalPacks = {
     "baseFa": (
-      "Whisper Base Persian · Q8_0 · 82 MB",
+      "Whisper Base",
+      "Q8_0",
+      82,
       "https://huggingface.co/armantee/whisper-base-persian-ggml",
     ),
     "nemoFa": (
-      "Nemotron Persian · INT8 · 667 MB",
+      "Nemotron",
+      "INT8",
+      667,
       "https://huggingface.co/mentisialog/sherpa-onnx-nemotron-asr-streaming-farsi-1120ms-int8",
     ),
   };
@@ -483,8 +487,14 @@ class _ConversationPageState extends State<ConversationPage>
       for (final pack in optionalPacks.entries)
         if ((packStates[pack.key] ?? "unsupported") != "unsupported") ...[
           ListTile(
-            title: Text(pack.value.$1),
-            onTap: () => launchUrl(Uri.parse(pack.value.$2)),
+            title: Text(
+              l.persianSpeechPackTitle(
+                pack.value.$1,
+                pack.value.$2,
+                pack.value.$3,
+              ),
+            ),
+            onTap: () => launchUrl(Uri.parse(pack.value.$4)),
             subtitle: Text(switch (pack.key) {
               "baseFa" => l.baseFaHint,
               "nemoFa" => l.nemoFaHint,

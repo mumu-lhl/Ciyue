@@ -40,16 +40,11 @@ class ConversationCaptionService : Service() {
     private var receiverRegistered = false
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) end()
+            if (intent.action == Intent.ACTION_SCREEN_OFF) connection?.drain?.invoke()
         }
     }
 
     override fun onBind(intent: Intent?) = null
-
-    private fun end() {
-        connection?.end?.invoke(false)
-        stopSelf()
-    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val ticket = intent?.getStringExtra("ticket")

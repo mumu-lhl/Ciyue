@@ -395,64 +395,77 @@ class SpeechSession {
   }
 }
 
+typedef LectureWorkerArgs = (SendPort, String, String, bool, bool);
+
 class LectureDecoder {
   LectureDecoder(
     this.dir,
     this.language,
     this.persian, {
     this.nemotron = false,
+    this.worker = _serve,
   });
+
+  final void Function(LectureWorkerArgs) worker;
   final bool nemotron;
   final String dir, language;
   final bool persian;
-  late final _responses = ReceivePort();
-  late final _messages = StreamIterator<dynamic>(_responses);
+  ReceivePort? _responses;
+  StreamIterator<dynamic>? _messages;
   SendPort? _input;
   bool _closed = false;
 
-  // LectureQueue serializes calls. Only PCM and text cross the isolate boundary.
+  // LectureQueue serializes calls. Keep each worker's error and exit messages
+  // on its own port so an interim failure cannot poison the next caption.
   Future<String> decode(Int16List samples) async {
     if (_closed) return "";
-    if (_input == null) {
-      final reply = _responses.sendPort;
-      try {
-        await Isolate.spawn(
-          _serve,
+    final responses = _responses ??= ReceivePort();
+    final messages = _messages ??= StreamIterator<dynamic>(responses);
+    try {
+      if (_input == null) {
+        final reply = responses.sendPort;
+        await Isolate.spawn<LectureWorkerArgs>(
+          worker,
           (reply, dir, language, persian, nemotron),
           onExit: reply,
           onError: reply,
         );
-      } catch (_) {
-        _responses.close();
-        rethrow;
+        if (!await messages.moveNext() || messages.current is! SendPort) {
+          throw StateError("Speech worker unavailable");
+        }
+        _input = messages.current as SendPort;
+        if (_closed) {
+          _reset();
+          return "";
+        }
       }
-      if (!await _messages.moveNext() || _messages.current is! SendPort) {
-        _responses.close();
-        throw StateError("Speech worker unavailable");
+      _input!.send(samples);
+      if (!await messages.moveNext() || messages.current is! String) {
+        throw StateError("Speech decoding failed");
       }
-      _input = _messages.current as SendPort;
-      if (_closed) {
-        _input!.send(null);
-        _responses.close();
-        return "";
-      }
+      return messages.current as String;
+    } catch (_) {
+      _reset();
+      if (_closed) return "";
+      rethrow;
     }
-    _input!.send(samples);
-    if (!await _messages.moveNext() || _messages.current is! String) {
-      throw StateError("Speech decoding failed");
-    }
-    return _messages.current as String;
+  }
+
+  void _reset() {
+    _input?.send(null);
+    _input = null;
+    _responses?.close();
+    _responses = null;
+    _messages = null;
   }
 
   void close() {
     _closed = true;
-    _input?.send(null);
-    if (_input != null) _responses.close();
+    // During startup wait for the handshake so we can shut the worker down.
+    if (_input != null) _reset();
   }
 
-  static Future<void> _serve(
-    (SendPort, String, String, bool, bool) args,
-  ) async {
+  static Future<void> _serve(LectureWorkerArgs args) async {
     final (reply, dir, language, persian, nemotron) = args;
     final nemo = nemotron ? NemotronPersian(dir) : null;
     final model = nemotron ? null : _openModel(dir, language, persian: persian);

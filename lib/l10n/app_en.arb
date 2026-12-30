@@ -1,4 +1,12 @@
 {
+  "persianSpeechPackTitle": "{model} Persian · {quantization} · {size} MB",
+  "@persianSpeechPackTitle": {
+    "placeholders": {
+      "model": {"type": "String"},
+      "quantization": {"type": "String"},
+      "size": {"type": "int"}
+    }
+  },
   "baseFaHint": "Recommended for phones with limited RAM.",
   "@baseFaHint": {},
   "nemoFaHint": "Lowest word error rate in our 15-clip Persian test. Requires more RAM.",
@@ -862,8 +870,8 @@
   "@audioPackAlreadyAdded": {},
   "audioPackUnreadable": "The file could not be read. Please make sure it is a valid .mdd, .zip, .zips, .lsa or Lingvo .dat pronunciation pack.",
   "@audioPackUnreadable": {},
-  "windowsPersianVoiceMissing": "No Persian voice was found. Install a Persian Windows voice or use Audio settings to download eSpeak NG.",
-  "@windowsPersianVoiceMissing": {},
+  "windowsVoiceMissing": "No voice was found for this language. Install a Windows voice for this language or use Audio settings to download eSpeak NG.",
+  "@windowsVoiceMissing": {},
   "pronunciationUnavailable": "No pronunciation is available for this word.",
   "@pronunciationUnavailable": {},
   "apiUrl": "API Url",

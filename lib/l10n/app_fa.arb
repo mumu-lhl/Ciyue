@@ -1,4 +1,5 @@
 {
+  "persianSpeechPackTitle": "{model} فارسی · {quantization} · {size} مگابایت",
   "baseFaHint": "پیشنهاد برای گوشی‌های ضعیف یا کم‌حافظه.",
   "nemoFaHint": "کمترین خطای واژه در آزمون ۱۵ نمونهٔ فارسی ما. به حافظهٔ رم بیشتری نیاز دارد.",
   "optionalPersian": "استفاده برای فایل‌های فارسی و گفتار فارسی در حالت دستی",
@@ -1019,8 +1020,8 @@
   "noMddAudioFound": "در پوشهٔ انتخابی بستهٔ تلفظ ‎.mdd، ‎.zip، ‎.zips، ‎.lsa یا ‎.dat لینگوو پیدا نشد.",
   "audioPackAlreadyAdded": "این بستهٔ تلفظ قبلاً اضافه شده است.",
   "audioPackUnreadable": "خواندن فایل ممکن نشد. مطمئن شوید بستهٔ تلفظ ‎.mdd، ‎.zip، ‎.zips، ‎.lsa یا ‎.dat لینگوو معتبر است.",
-  "windowsPersianVoiceMissing": "صدای فارسی پیدا نشد. یک صدای فارسی در ویندوز نصب کنید یا برای دریافت eSpeak NG به تنظیمات صدا بروید.",
-  "@windowsPersianVoiceMissing": {},
+  "windowsVoiceMissing": "صدای این زبان پیدا نشد. یک صدای ویندوز برای این زبان نصب کنید یا برای دریافت eSpeak NG به تنظیمات صدا بروید.",
+  "@windowsVoiceMissing": {},
   "pronunciationUnavailable": "برای این واژه تلفظی در دسترس نیست.",
   "floatingWindowSwitchDescription": "اگر برنامهٔ مطالعه جای واژهٔ انتخابی را بفرستد، پنجره نیمی از صفحه را می‌گیرد. در غیر این صورت کارتی در مرکز نمایش داده می‌شود.",
   "floatingWindowCardWidth": "عرض کارت",

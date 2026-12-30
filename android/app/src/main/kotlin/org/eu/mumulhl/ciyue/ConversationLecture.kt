@@ -52,6 +52,11 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                     val floating = call.argument<Boolean>("overlay") == true
                     val playback = call.argument<Boolean>("playback") == true
                     val streamPath = call.argument<String>("streamPath")
+                    fun drain() {
+                        if (session !== run || draining === run) return
+                        draining = run
+                        channel.invokeMethod("requestDrain", id)
+                    }
                     fun launch(token: Intent?) {
                         if (session !== run) return
                         if (floating) check(Settings.canDrawOverlays(activity))
@@ -64,15 +69,13 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                                     projection = active
                                     active.registerCallback(object : MediaProjection.Callback() {
                                         override fun onStop() {
-                                            if (session === run) finish(false)
+                                            drain()
                                         }
                                     }, Handler(Looper.getMainLooper()))
                                     capture(run, streamPath, active)
                                 } else capture(run, streamPath)
                             }
-                        }, {
-                            if (session === run) channel.invokeMethod("requestDrain", id)
-                        }, { failed -> if (session === run) finish(failed) })
+                        }, ::drain, { failed -> if (session === run) finish(failed) })
                         overlay = link
                         ConversationCaptionService.owner = link
                         activity.startForegroundService(Intent(activity, ConversationCaptionService::class.java)
