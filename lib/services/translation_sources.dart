@@ -1051,10 +1051,27 @@ class TranslationSourcesConfig {
   static const _orderKey = "translationSourceOrder";
   static const _enabledKey = "translationSourcesEnabled";
 
+  /// Sources surfaced first in the default display order so a fresh install
+  /// can activate the reliable / on-device ones without scrolling. Only ids
+  /// present in [registry] are included (Bergamot and the companion app are
+  /// Android-only).
+  static const _preferredDefaults = ["bergamot", "davidv", "yandexFree"];
+
+  /// Default display order for all known sources: preferred ones first, then
+  /// the rest in registry declaration order.
+  static List<String> defaultOrder({List<TranslationSource>? registry}) {
+    final ids = (registry ?? allTranslationSources).map((s) => s.id).toList();
+    final preferred = <String>[
+      for (final id in _preferredDefaults)
+        if (ids.contains(id)) id,
+    ];
+    return [...preferred, ...ids.where((id) => !preferred.contains(id))];
+  }
+
   /// Source ids in display order (all known sources).
   static List<String> loadOrder({List<TranslationSource>? registry}) {
     final sources = registry ?? allTranslationSources;
-    final defaults = sources.map((s) => s.id).toList();
+    final defaults = defaultOrder(registry: registry);
     try {
       final raw = prefs.getString(_orderKey);
       if (raw == null) return defaults;

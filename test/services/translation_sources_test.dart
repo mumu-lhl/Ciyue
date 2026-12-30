@@ -111,7 +111,7 @@ void main() {
     test("default order contains all 29 sources", () {
       final order = TranslationSourcesConfig.loadOrder();
       expect(order.length, 29);
-      expect(order.first, "google");
+      expect(order.first, "yandexFree");
       expect(
         order,
         containsAll([
@@ -141,16 +141,18 @@ void main() {
       );
     });
 
-    test("default order groups free, then AI, then key sources", () {
+    test("default order puts preferred sources first, then free, AI, key", () {
       final order = TranslationSourcesConfig.loadOrder();
+      // On the test host (non-Android) only yandexFree is in the preferred
+      // set; bergamot and davidv are Android-only.
       expect(order.sublist(0, 7), [
+        "yandexFree",
         "google",
         "microsoft",
         "deeplFree",
         "baidu",
         "tencent",
         "volcengine",
-        "yandexFree",
       ]);
       expect(order.sublist(7, 24).every((id) => id.startsWith("ai:")), isTrue);
       expect(order.sublist(24), [
@@ -162,9 +164,21 @@ void main() {
       ]);
     });
 
+    test("Android default order puts bergamot, davidv, yandexFree first", () {
+      final registry = <TranslationSource>[
+        offlineSource,
+        companionAppSource,
+        ...allTranslationSources,
+      ];
+      expect(
+        TranslationSourcesConfig.defaultOrder(registry: registry).sublist(0, 3),
+        [offlineSource.id, companionAppSource.id, "yandexFree"],
+      );
+    });
+
     test("saved order equal to the old AI-first default migrates", () async {
       final expected = TranslationSourcesConfig.loadOrder();
-      expect(expected.first, "google");
+      expect(expected.first, "yandexFree");
       final sources = allTranslationSources;
       final legacy = [
         for (final s in sources)
@@ -195,7 +209,7 @@ void main() {
       await TranslationSourcesConfig.saveOrder(legacy);
       expect(
         TranslationSourcesConfig.loadOrder(registry: registry),
-        registry.map((s) => s.id).toList(),
+        TranslationSourcesConfig.defaultOrder(registry: registry),
       );
       final custom = [legacy[1], legacy.first, ...legacy.skip(2)];
       await TranslationSourcesConfig.saveOrder(custom);
@@ -334,7 +348,7 @@ void main() {
         await TranslationSourcesConfig.saveOrder(legacy);
         expect(
           TranslationSourcesConfig.loadOrder(registry: registry),
-          registry.map((s) => s.id).toList(),
+          TranslationSourcesConfig.defaultOrder(registry: registry),
         );
 
         final custom = [legacy[1], legacy.first, ...legacy.skip(2)];
