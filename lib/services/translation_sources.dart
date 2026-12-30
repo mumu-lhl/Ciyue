@@ -70,7 +70,7 @@ class CompanionAppSource extends TranslationSource {
   @override
   String get id => "davidv";
   @override
-  String get name => "Offline Translator (companion app)";
+  String get name => "Offline Translator (davidv)";
   @override
   bool get requiresConfig => false;
   @override

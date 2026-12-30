@@ -1,5 +1,7 @@
 import "dart:async";
 
+import "package:ciyue/services/bergamot/pack_panel.dart";
+import "package:ciyue/services/offline_translator.dart" show OfflineSetup;
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/adaptive_segmented_button.dart";
@@ -325,7 +327,7 @@ class _SourceSettingsTile extends StatelessWidget {
               onChanged: (v) => viewModel.setSourceEnabled(source.id, v),
             ),
           ),
-          if (enabled && source.requiresConfig)
+          if (source.isOnDevice || (enabled && source.requiresConfig))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: _SourceConfigFields(viewModel: viewModel, source: source),
@@ -344,6 +346,12 @@ class _SourceConfigFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (source.id == offlineSource.id) {
+      return const BergamotPackConfig();
+    }
+    if (source.id == companionAppSource.id) {
+      return const OfflineSetup();
+    }
     if (source.isAi) {
       final locale = AppLocalizations.of(context)!;
       return Row(

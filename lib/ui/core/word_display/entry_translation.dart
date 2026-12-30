@@ -14,6 +14,7 @@ import "package:ciyue/ui/pages/translate/translate_settings_page.dart";
 import "package:ciyue/viewModels/translate_view_model.dart"
     show resolveTranslateTargetDefault;
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
+import "package:flutter_smart_dialog/flutter_smart_dialog.dart";
 import "package:material_ui/material_ui.dart";
 
 export "package:ciyue/services/offline_translation.dart"
@@ -258,6 +259,16 @@ Future<void> showEntryTranslation(
   }
 
   _entryTranslationBusy = true;
+  unawaited(
+    SmartDialog.showLoading<void>(
+      alignment: Alignment.bottomCenter,
+      maskColor: Colors.transparent,
+      usePenetrate: true,
+      animationType: SmartAnimationType.fade,
+      builder: (_) =>
+          const SizedBox(height: 4, child: LinearProgressIndicator()),
+    ),
+  );
   try {
     final state = await controller.evaluateJavascript(
       source: detectEntryTranslationState,
@@ -310,6 +321,7 @@ Future<void> showEntryTranslation(
       );
     }
   } finally {
+    unawaited(SmartDialog.dismiss());
     _entryTranslationBusy = false;
   }
 }
