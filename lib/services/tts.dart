@@ -191,7 +191,7 @@ class TtsHelper {
     String text, {
     bool stripMarkdown = true,
     void Function()? onUnavailable,
-    void Function()? onMissingPersianVoice,
+    void Function()? onMissingVoice,
   }) async {
     if (ttsDisabledByCommandLine) return;
     final clean = stripMarkdown ? TtsHelper.stripMarkdown(text) : text.trim();
@@ -212,18 +212,19 @@ class TtsHelper {
       }
       if (Platform.isWindows) {
         final language = settings.ttsLanguage;
-        if (language != null && isPersianVoice(language)) {
+        if (language != null && language.isNotEmpty) {
           _speaking = clean;
           final voices = await flutterTts.getLanguages as List;
           if (_generation != generation) return;
           if (windowsVoiceTag(language, voices) == null) {
             if (windowsEspeakPath() == null) {
               _speaking = null;
-              (onMissingPersianVoice ?? onUnavailable)?.call();
+              (onMissingVoice ?? onUnavailable)?.call();
               return;
             }
-            final wav = await windowsPersianSpeech(
+            final wav = await windowsEspeakSpeech(
               clean,
+              language: language,
               rate: settings.ttsSpeechRate,
               pitch: settings.ttsPitch,
             );
