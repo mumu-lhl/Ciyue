@@ -6,6 +6,25 @@ import "package:ciyue/services/offline_media.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test(
+    "cancel releases both decoders before pending translation ends",
+    () async {
+      final closed = <int>[];
+      final first = MediaImportDecoders()
+        ..register(() => closed.add(1))
+        ..register(() => closed.add(2));
+      final pending = Future<void>.delayed(Duration.zero)
+          .whenComplete(first.close);
+      first.close();
+      expect(closed, [2, 1]);
+      final next = MediaImportDecoders()..register(() => closed.add(3));
+      await pending;
+      expect(closed, [2, 1]);
+      next.close();
+      expect(closed, [2, 1, 3]);
+    },
+  );
+
   test("prefer a sustained pause over an isolated silent frame", () {
     final pcm = Uint8List(32000 * 14)..fillRange(0, 32000 * 14, 10);
     pcm.fillRange(320000, 320000 + 3 * 640, 1);

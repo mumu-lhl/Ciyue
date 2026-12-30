@@ -1209,7 +1209,14 @@ class _ConversationPageState extends State<ConversationPage>
   // Native lecture events may still be in transit when this page is recreated.
   static int _lastGeneration = 0;
   int generation = ++_lastGeneration;
-  int nextGeneration() => generation = ++_lastGeneration;
+  MediaImportDecoders? _importDecoders;
+
+  int nextGeneration() {
+    _importDecoders?.close();
+    _importDecoders = null;
+    return generation = ++_lastGeneration;
+  }
+
   bool pickingImport = false;
   bool get busy => active || looping;
 
@@ -2003,6 +2010,7 @@ class _ConversationPageState extends State<ConversationPage>
     if (busy || !local) return;
     final l = AppLocalizations.of(context)!;
     final initial = generation;
+    final decoders = MediaImportDecoders();
     LectureDecoder? worker, parallelWorker;
     final useOptional = !image && from == "fa" && optionalFiles;
     int? id;
@@ -2079,7 +2087,9 @@ class _ConversationPageState extends State<ConversationPage>
           _releaseSpeech();
         } else if (!tiny) {
           final model = from == "fa" && persian ? persianModel : whisper!;
+          _importDecoders = decoders;
           worker = LectureDecoder(modelDir(model), from, model.isPersian);
+          decoders.register(worker.close);
         }
         final primary = worker;
         if (primary != null && profile != SpeechProfile.manual) {
@@ -2090,6 +2100,7 @@ class _ConversationPageState extends State<ConversationPage>
               : whisper == SpeechModel.small;
           if (resources.parallel(profile, large: large)) {
             parallelWorker = LectureDecoder(primary.dir, from, primary.persian);
+            decoders.register(parallelWorker.close);
           }
         }
         final secondary = parallelWorker;
@@ -2131,8 +2142,8 @@ class _ConversationPageState extends State<ConversationPage>
         report(l.conversationFailed);
       }
     } finally {
-      parallelWorker?.close();
-      worker?.close();
+      if (identical(_importDecoders, decoders)) _importDecoders = null;
+      decoders.close();
       if (useOptional && id != null && id == generation) {
         closeNemo();
         await channel.invokeMethod<void>("giviaClose");

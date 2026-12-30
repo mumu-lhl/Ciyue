@@ -1,5 +1,18 @@
 import "dart:typed_data";
 
+/// Owns the decoder lifetimes of one import, including translation waits.
+class MediaImportDecoders {
+  final _closers = <void Function()>[];
+
+  void register(void Function() close) => _closers.add(close);
+
+  void close() {
+    while (_closers.isNotEmpty) {
+      _closers.removeLast()();
+    }
+  }
+}
+
 // Channel payloads may begin at an odd byte offset.
 Int16List mediaSamples(Uint8List data) =>
     Uint8List.fromList(data).buffer.asInt16List();
