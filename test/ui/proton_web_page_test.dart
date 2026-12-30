@@ -46,8 +46,10 @@ void main() {
     for (var attempt = 0; attempt < 2; attempt++) {
       await tester.pump(const Duration(seconds: 44));
       expect(find.text(l.retry), findsNothing);
+      expect(find.byType(InAppWebView), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       expect(find.text(l.protonWebFailed), findsOneWidget);
+      expect(find.byType(InAppWebView), findsNothing);
       await tester.tap(find.text(l.retry));
       await tester.pump();
     }
