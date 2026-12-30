@@ -39,10 +39,7 @@ Future<void> showDesktopContextMenu({
       const PopupMenuDivider(),
       PopupMenuItem(value: "copy", child: Text(l10n.copy)),
       PopupMenuItem(value: "readAloud", child: Text(l10n.readLoudly)),
-      PopupMenuItem(
-        value: "translate",
-        child: Text(l10n.translateSelectionInTab),
-      ),
+      PopupMenuItem(value: "translate", child: Text(l10n.translate)),
     ],
   );
   if (action == null || !context.mounted) return;

@@ -411,6 +411,10 @@ class _HomeState extends ConsumerState<Home> {
     };
 
     openTranslateWithText = (String text) {
+      // Closing the entry's context menu (native on Android, popup on desktop)
+      // hands focus back to its search box; suppress the suggestion view so it
+      // does not cover the translate tab we are switching to.
+      suppressSearchSuggestionAutoOpen = true;
       MainPage.pendingTranslateText.value = text;
       _selectDestination(1);
     };

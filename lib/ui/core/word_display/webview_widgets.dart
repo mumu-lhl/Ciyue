@@ -853,7 +853,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
           ),
           ContextMenuItem(
             id: 4,
-            title: locale.translateSelectionInTab,
+            title: locale.translate,
             action: () {
               final text = _selectedText.trim();
               if (text.isNotEmpty) openTranslateWithText?.call(text);
