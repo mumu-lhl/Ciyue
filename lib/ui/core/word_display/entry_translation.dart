@@ -265,8 +265,16 @@ Future<void> showEntryTranslation(
       maskColor: Colors.transparent,
       usePenetrate: true,
       animationType: SmartAnimationType.fade,
-      builder: (_) =>
-          const SizedBox(height: 4, child: LinearProgressIndicator()),
+      builder: (dialogContext) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewPaddingOf(dialogContext).bottom,
+        ),
+        child: const SizedBox(
+          width: double.infinity,
+          height: 4,
+          child: LinearProgressIndicator(),
+        ),
+      ),
     ),
   );
   try {

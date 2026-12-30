@@ -63,7 +63,7 @@ class _BergamotPackConfigState extends State<BergamotPackConfig> {
                       .join("\n"),
                 ),
           trailing: TextButton(
-            onPressed: () => context.go("/store?type=translation_model"),
+            onPressed: () => context.push("/store?type=translation_model"),
             child: Text(l.manageTranslationModels),
           ),
         ),
