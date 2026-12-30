@@ -1,14 +1,15 @@
-import "package:ciyue/viewModels/translate_view_model.dart"
-    show resolveTranslateTargetDefault;
-import "package:ciyue/services/translation_sources.dart";
-import "package:ciyue/services/bergamot/pack_panel.dart";
-
+import "dart:async";
 import "dart:convert";
 
+import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/services/entry_translation_cache.dart";
-
 import "package:ciyue/services/offline_translator.dart";
+import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
+import "package:ciyue/ui/core/word_display/entry_pager.dart";
+import "package:ciyue/viewModels/translate_view_model.dart"
+    show resolveTranslateTargetDefault;
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -57,6 +58,132 @@ const restoreEntryText = r"""
   document.querySelectorAll('bdi[data-ciyue-translation="1"]').forEach(s => s.remove());
 })()
 """;
+
+typedef _EntryTranslationTarget = ({
+  int Function() dictId,
+  bool Function() isCurrent,
+  InAppWebViewController? Function() controller,
+});
+
+final Map<Object, _EntryTranslationTarget> _entryTranslationTargets = {};
+
+/// The WebView controller of the entry currently on screen, or null when no
+/// WebView entry is available to translate (native StarDict, loading, AI tab).
+final ValueNotifier<InAppWebViewController?> activeEntryTranslationController =
+    ValueNotifier<InAppWebViewController?>(null);
+
+/// Incremented whenever the registered translation targets or the active
+/// dictionary change, so controls bound to a specific displayed entry can
+/// recompute their controller.
+final ValueNotifier<int> entryTranslationRevision = ValueNotifier<int>(0);
+
+bool _activeEntryDictListenerAttached = false;
+
+void _ensureActiveEntryDictListener() {
+  if (_activeEntryDictListenerAttached) return;
+  _activeEntryDictListenerAttached = true;
+  activeEntryDictNotifier.addListener(_onTranslationTargetsChanged);
+}
+
+void _onTranslationTargetsChanged() {
+  entryTranslationRevision.value++;
+  _recomputeActiveEntryTranslationController();
+}
+
+/// Recomputes which registered WebView belongs to the current route. Needed
+/// when the top route changes (for example a menu covering the entry closes),
+/// because the registered `isCurrent` callbacks change without a target
+/// registration or dictionary change.
+void refreshEntryTranslationTargets() => _onTranslationTargetsChanged();
+
+/// Keeps the entry-translation controller fresh when routes are pushed, popped
+/// or replaced.
+class EntryTranslationRouteObserver extends NavigatorObserver {
+  void _refresh() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      refreshEntryTranslationTargets();
+    });
+  }
+
+  @override
+  void didChangeTop(
+    Route<dynamic> topRoute,
+    Route<dynamic>? previousTopRoute,
+  ) => _refresh();
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _refresh();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _refresh();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _refresh();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _refresh();
+}
+
+void registerEntryTranslationTarget(
+  Object owner, {
+  required int Function() dictId,
+  required bool Function() isCurrent,
+  required InAppWebViewController? Function() controller,
+}) {
+  _ensureActiveEntryDictListener();
+  _entryTranslationTargets[owner] = (
+    dictId: dictId,
+    isCurrent: isCurrent,
+    controller: controller,
+  );
+  _onTranslationTargetsChanged();
+}
+
+void unregisterEntryTranslationTarget(Object owner) {
+  if (_entryTranslationTargets.remove(owner) != null) {
+    _onTranslationTargetsChanged();
+  }
+}
+
+/// Resolves the WebView controller for [dictId] on the current route, or null
+/// when that dictionary has no WebView entry to translate. A hidden sibling
+/// dictionary's retained WebView must never be translated in place of the
+/// selected dictionary.
+InAppWebViewController? entryTranslationControllerFor(int? dictId) {
+  if (dictId == null) return null;
+  final matches = _entryTranslationTargets.values.where(
+    (target) => target.dictId() == dictId && target.isCurrent(),
+  );
+  return matches.isNotEmpty ? matches.last.controller() : null;
+}
+
+void _recomputeActiveEntryTranslationController() {
+  final controller = entryTranslationControllerFor(activeEntryDictId);
+  if (!identical(activeEntryTranslationController.value, controller)) {
+    activeEntryTranslationController.value = controller;
+  }
+}
+
+Future<void> showEntryTranslation(
+  BuildContext context,
+  InAppWebViewController controller,
+) async {
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    builder: (_) => EntryTranslation(controller),
+  );
+}
+
+Future<void> showActiveEntryTranslation(BuildContext context) async {
+  final controller = activeEntryTranslationController.value;
+  if (controller == null) return;
+  await showEntryTranslation(context, controller);
+}
 
 class EntryTranslation extends StatefulWidget {
   const EntryTranslation(this.controller, {super.key});

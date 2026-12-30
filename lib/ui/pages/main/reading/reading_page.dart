@@ -25,12 +25,10 @@ import "package:shared_preferences/shared_preferences.dart";
 
 /// How reading mode places the shared entry actions for one toolbar state.
 ///
-/// `eInkMode` is an orthogonal global switch: it adds the screen-paging
-/// buttons and tightens the icon metrics, matching the normal bottom bar.
-/// Entry-level previous/next stays separate and always lives in the AppBar.
+/// `eInkMode` only tightens the icon metrics; screen paging adds the paging
+/// buttons and is orthogonal to it. Entry-level previous/next stays separate
+/// and always lives in the AppBar.
 ({
-  bool barEntryActions,
-  bool showPronunciation,
   bool twoRows,
   bool compact,
   bool showPaging,
@@ -42,19 +40,14 @@ readingToolbarLayout({
   required MobileToolbarPreset preset,
   required bool largeScreen,
   required bool eInkMode,
+  required bool screenPaging,
 }) {
-  final barEntryActions = preset != MobileToolbarPreset.floating;
-  final twoRows = barEntryActions && preset == MobileToolbarPreset.bottomDouble;
+  final twoRows = preset == MobileToolbarPreset.bottomDouble;
   return (
-    barEntryActions: barEntryActions,
-    showPronunciation:
-        barEntryActions && preset != MobileToolbarPreset.eInkPaging,
     twoRows: twoRows,
     compact:
-        eInkMode ||
-        preset == MobileToolbarPreset.bottomSingle ||
-        preset == MobileToolbarPreset.eInkPaging,
-    showPaging: eInkMode || preset == MobileToolbarPreset.eInkPaging,
+        eInkMode || screenPaging || preset == MobileToolbarPreset.bottomSingle,
+    showPaging: screenPaging,
     inlineSharedActions: largeScreen,
     chatCopyInBottomBar: !largeScreen && twoRows,
     overflowSharedActions: !largeScreen && !twoRows,
@@ -1079,22 +1072,20 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
     final eInkMode = ref.watch(
       settingsProvider.select((settings) => settings.eInkMode),
     );
+    final screenPaging = ref.watch(
+      settingsProvider.select((settings) => settings.screenPaging),
+    );
     final layout = readingToolbarLayout(
       preset: preset,
       largeScreen: app_utils.isLargeScreen(context),
       eInkMode: eInkMode,
+      screenPaging: screenPaging,
     );
     if (layout.overflowSharedActions) {
       return [_buildOverflowMenu(context, word)];
     }
     if (layout.chatCopyInBottomBar) return const [];
     return [
-      // A wide window has room for the word actions unless the chosen bottom
-      // bar preset already holds them.
-      if (!layout.barEntryActions) ...[
-        WordPronounceIconButton(word: word),
-        WordStarIconButton(word: word),
-      ],
       _buildChatButton(context, word),
       _buildCopyButton(context, word),
       _buildInlineAIActions(word),
@@ -1191,17 +1182,21 @@ class _ReadingPageState extends ConsumerState<ReadingPage> {
     final eInkMode = ref.watch(
       settingsProvider.select((settings) => settings.eInkMode),
     );
+    final screenPaging = ref.watch(
+      settingsProvider.select((settings) => settings.screenPaging),
+    );
     final word = _word ?? "";
     final layout = readingToolbarLayout(
       preset: preset,
       largeScreen: app_utils.isLargeScreen(context),
       eInkMode: eInkMode,
+      screenPaging: screenPaging,
     );
-    final showEntryActions = word.isNotEmpty && layout.barEntryActions;
+    final showEntryActions = word.isNotEmpty;
     final entryActions = <Widget>[
       if (showEntryActions) WordStarIconButton(word: word),
-      if (showEntryActions && layout.showPronunciation)
-        WordPronounceIconButton(word: word),
+      if (showEntryActions) const WordTranslateIconButton(),
+      if (showEntryActions) WordPronounceIconButton(word: word),
       // A narrow two-row bar has an empty upper row otherwise; the chat and
       // copy actions belong there rather than in a needless overflow menu.
       if (word.isNotEmpty && layout.chatCopyInBottomBar) ...[
