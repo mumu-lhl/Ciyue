@@ -1,11 +1,14 @@
 import "dart:async";
 
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/repositories/settings.dart";
+import "package:ciyue/services/toast.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/search_bar.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
+import "package:ciyue/ui/core/word_display/entry_translation.dart";
 import "package:ciyue/ui/core/word_display/paging_buttons.dart";
 import "package:ciyue/ui/core/word_display/word_display.dart";
 import "package:ciyue/viewModels/home.dart";
@@ -249,7 +252,7 @@ class MobileNewTabPage extends ConsumerWidget {
 }
 
 /// Chrome-style bottom bar on mobile screen.
-class MobileWordBottomBar extends ConsumerWidget {
+class MobileWordBottomBar extends ConsumerStatefulWidget {
   final HomeModel homeModel;
 
   /// The word on screen. Empty on the new-tab page, where the entry actions
@@ -263,30 +266,107 @@ class MobileWordBottomBar extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MobileWordBottomBar> createState() =>
+      _MobileWordBottomBarState();
+}
+
+class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
+  bool? _isStared;
+  Future<bool>? _starFuture;
+  bool _starReadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadStar());
+    wordbookRevision.addListener(_onWordbookChanged);
+  }
+
+  @override
+  void dispose() {
+    wordbookRevision.removeListener(_onWordbookChanged);
+    super.dispose();
+  }
+
+  void _onWordbookChanged() => unawaited(_loadStar());
+
+  @override
+  void didUpdateWidget(covariant MobileWordBottomBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.word != widget.word) {
+      unawaited(_loadStar());
+    }
+  }
+
+  /// Reads membership and reports whether the read succeeded. A failed read
+  /// leaves [_isStared] unknown so the overflow toggle stays disabled and can
+  /// be retried, instead of treating a saved word as unsaved.
+  Future<bool> _loadStar({bool invalidate = true}) async {
+    final word = widget.word;
+    if (word.isEmpty) {
+      _starFuture = null;
+      _isStared = null;
+      _starReadFailed = false;
+      return true;
+    }
+    // Invalidate the previous word's membership before awaiting the read so a
+    // menu opened in the meantime cannot act on stale state. An explicit
+    // menu-open refresh keeps the shown value instead of briefly disabling it.
+    if (invalidate) {
+      _isStared = null;
+      _starReadFailed = false;
+    }
+    final future = wordbookDao.wordExist(word);
+    _starFuture = future;
+    try {
+      final value = await future;
+      if (!mounted || !identical(_starFuture, future) || widget.word != word) {
+        return true;
+      }
+      setState(() {
+        _isStared = value;
+        _starReadFailed = false;
+      });
+      return true;
+    } catch (_) {
+      if (!mounted || !identical(_starFuture, future) || widget.word != word) {
+        return false;
+      }
+      setState(() {
+        _isStared = null;
+        _starReadFailed = true;
+      });
+      return false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final word = widget.word;
+    final homeModel = widget.homeModel;
     final locale = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final eInkMode = ref.watch(
       settingsProvider.select((settings) => settings.eInkMode),
     );
+    final screenPaging = ref.watch(
+      settingsProvider.select((settings) => settings.screenPaging),
+    );
     final preset = ref.watch(
       settingsProvider.select((settings) => settings.mobileToolbarPreset),
     );
+    final secondaryPlacement = ref.watch(
+      settingsProvider.select(
+        (settings) => settings.entrySecondaryActionsPlacement,
+      ),
+    );
 
-    // The entry actions move into the bar only when the user picked a bottom
-    // bar preset; the floating preset keeps them as bottom action buttons.
-    final showEntryActions =
-        word.isNotEmpty && preset != MobileToolbarPreset.floating;
-    // Paging is shown whenever e-ink mode is on (its original home) or when the
-    // paging preset asks for it. One condition keeps the two sources from
-    // adding the same buttons twice.
-    final showPaging = eInkMode || preset == MobileToolbarPreset.eInkPaging;
-    // E-ink readers usually have no speaker, so the paging preset trades the
-    // pronunciation button for the two paging buttons.
-    final showPronunciation =
-        showEntryActions && preset != MobileToolbarPreset.eInkPaging;
-
+    final showEntryActions = word.isNotEmpty;
+    final showStarInMenu =
+        showEntryActions &&
+        secondaryPlacement == EntrySecondaryActionsPlacement.overflow;
+    final showPaging = screenPaging;
     final twoRows =
         preset == MobileToolbarPreset.bottomDouble && showEntryActions;
 
@@ -336,8 +416,40 @@ class MobileWordBottomBar extends ConsumerWidget {
       PopupMenuButton<String>(
         tooltip: locale.more,
         icon: const Icon(Icons.more_vert_rounded),
+        // Retry a failed membership read (and refresh any external change) when
+        // the menu opens; the shared wordbookRevision listener keeps toggles
+        // from the floating button in sync while this bar stays mounted.
+        onOpened: () => unawaited(_loadStar(invalidate: false)),
         onSelected: (value) {
           switch (value) {
+            case "retry_star":
+              unawaited(_loadStar());
+              break;
+            case "toggle_star":
+              final current = _isStared;
+              if (current == null) {
+                unawaited(
+                  ToastService.show(
+                    locale.bookmarkRefreshFailed,
+                    context,
+                    type: ToastType.error,
+                  ),
+                );
+                unawaited(_loadStar());
+              } else {
+                unawaited(
+                  toggleStarWord(
+                    context,
+                    word,
+                    currentStared: current,
+                    onUpdated: () => unawaited(_loadStar()),
+                  ),
+                );
+              }
+              break;
+            case "translate_entry":
+              unawaited(showActiveEntryTranslation(context));
+              break;
             case "refresh_ai":
               refreshAIExplanation(ref, word);
               break;
@@ -361,69 +473,116 @@ class MobileWordBottomBar extends ConsumerWidget {
               break;
           }
         },
-        itemBuilder: (context) => [
-          // The AI actions would make one row too crowded, so the bar offers
-          // them here instead of as extra buttons.
-          if (showEntryActions && entryAIActionsVisible.value) ...[
+        itemBuilder: (context) {
+          final canTranslate =
+              showStarInMenu && activeEntryTranslationController.value != null;
+          return [
+            if (showStarInMenu) ...[
+              if (_starReadFailed)
+                PopupMenuItem(
+                  value: "retry_star",
+                  child: Row(
+                    children: [
+                      const Icon(Icons.refresh, size: 18),
+                      const SizedBox(width: 8),
+                      Text(locale.retry),
+                    ],
+                  ),
+                )
+              else
+                PopupMenuItem(
+                  value: "toggle_star",
+                  enabled: _isStared != null,
+                  child: Row(
+                    children: [
+                      Icon(
+                        _isStared == true ? Icons.star : Icons.star_outline,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _isStared == true
+                            ? locale.removeFromWordbook
+                            : locale.addToWordbook,
+                      ),
+                    ],
+                  ),
+                ),
+              if (canTranslate)
+                PopupMenuItem(
+                  value: "translate_entry",
+                  child: Row(
+                    children: [
+                      const Icon(Icons.translate, size: 18),
+                      const SizedBox(width: 8),
+                      Text(locale.translateEntry),
+                    ],
+                  ),
+                ),
+              const PopupMenuDivider(height: 8),
+            ],
+            // The AI actions would make one row too crowded, so the bar offers
+            // them here instead of as extra buttons.
+            if (showEntryActions && entryAIActionsVisible.value) ...[
+              PopupMenuItem(
+                value: "refresh_ai",
+                child: Row(
+                  children: [
+                    const Icon(Icons.refresh, size: 18),
+                    const SizedBox(width: 8),
+                    Text(locale.update),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: "edit_ai",
+                child: Row(
+                  children: [
+                    const Icon(Icons.edit, size: 18),
+                    const SizedBox(width: 8),
+                    Text(locale.editAIExplanation),
+                  ],
+                ),
+              ),
+            ],
             PopupMenuItem(
-              value: "refresh_ai",
+              value: "close_tab",
               child: Row(
                 children: [
-                  const Icon(Icons.refresh, size: 18),
+                  const Icon(Icons.close_rounded, size: 18),
                   const SizedBox(width: 8),
-                  Text(locale.update),
+                  Text(locale.closeTab),
                 ],
               ),
             ),
+            if (homeModel.tabs.length > 1)
+              PopupMenuItem(
+                value: "close_other_tabs",
+                child: Row(
+                  children: [
+                    const Icon(Icons.tab_unselected_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(locale.closeOtherTabs),
+                  ],
+                ),
+              ),
             PopupMenuItem(
-              value: "edit_ai",
+              value: "close_all_tabs",
               child: Row(
                 children: [
-                  const Icon(Icons.edit, size: 18),
+                  const Icon(Icons.clear_all_rounded, size: 18),
                   const SizedBox(width: 8),
-                  Text(locale.editAIExplanation),
+                  Text(locale.closeAllTabs),
                 ],
               ),
             ),
-          ],
-          PopupMenuItem(
-            value: "close_tab",
-            child: Row(
-              children: [
-                const Icon(Icons.close_rounded, size: 18),
-                const SizedBox(width: 8),
-                Text(locale.closeTab),
-              ],
-            ),
-          ),
-          if (homeModel.tabs.length > 1)
-            PopupMenuItem(
-              value: "close_other_tabs",
-              child: Row(
-                children: [
-                  const Icon(Icons.tab_unselected_rounded, size: 18),
-                  const SizedBox(width: 8),
-                  Text(locale.closeOtherTabs),
-                ],
-              ),
-            ),
-          PopupMenuItem(
-            value: "close_all_tabs",
-            child: Row(
-              children: [
-                const Icon(Icons.clear_all_rounded, size: 18),
-                const SizedBox(width: 8),
-                Text(locale.closeAllTabs),
-              ],
-            ),
-          ),
-        ],
+          ];
+        },
       ),
     ];
 
     final entryActions = <Widget>[
-      if (showEntryActions) WordStarIconButton(word: word),
-      if (showPronunciation) WordPronounceIconButton(word: word),
+      if (showEntryActions) WordPronounceIconButton(word: word),
     ];
 
     final paging = <Widget>[
@@ -433,21 +592,12 @@ class MobileWordBottomBar extends ConsumerWidget {
       ],
     ];
 
-    // With the floating preset the bar keeps its original shape: navigation
-    // first and the paging buttons at the far right.
-    final singleRow = <Widget>[
-      ...navigation,
-      if (!showEntryActions) ...paging,
-      ...entryActions,
-      if (showEntryActions) ...paging,
-    ];
+    final singleRow = <Widget>[...navigation, ...entryActions, ...paging];
 
     // The entry actions make the row longer than a narrow phone fits at the
     // default size, so the bottom bar presets use the compact metrics.
     final compact =
-        eInkMode ||
-        preset == MobileToolbarPreset.bottomSingle ||
-        preset == MobileToolbarPreset.eInkPaging;
+        eInkMode || preset == MobileToolbarPreset.bottomSingle || screenPaging;
 
     return Container(
       decoration: BoxDecoration(
@@ -475,16 +625,28 @@ class MobileWordBottomBar extends ConsumerWidget {
             child: twoRows
                 ? Column(
                     children: [
+                      // Split the five navigation buttons so neither row is
+                      // lopsided: [+ N ⋮] above, [← → 🔊] below. When screen
+                      // paging is on, one paging button goes to each row.
                       Expanded(
                         child: Row(
+                          key: const ValueKey("bottomDoubleTopRow"),
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: navigation,
+                          children: [
+                            ...navigation.sublist(2),
+                            if (showPaging) paging[0],
+                          ],
                         ),
                       ),
                       Expanded(
                         child: Row(
+                          key: const ValueKey("bottomDoubleBottomRow"),
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [...entryActions, ...paging],
+                          children: [
+                            ...navigation.sublist(0, 2),
+                            ...entryActions,
+                            if (showPaging) paging[1],
+                          ],
                         ),
                       ),
                     ],
