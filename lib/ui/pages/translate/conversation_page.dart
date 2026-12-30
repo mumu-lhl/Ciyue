@@ -307,7 +307,8 @@ class _ConversationPageState extends State<ConversationPage>
   bool draining = false;
 
   Future<void> finishLecture() async {
-    if (lecture == null || draining || checking) {
+    if (draining) return;
+    if (lecture == null || checking) {
       stop();
       return;
     }
@@ -457,6 +458,7 @@ class _ConversationPageState extends State<ConversationPage>
         if (!mounted || id != generation) return;
       }
       if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        report(l.conversationLectureFailed);
         return;
       }
       final stream = continuous ? LectureModel.values.byName(from) : null;
@@ -508,6 +510,10 @@ class _ConversationPageState extends State<ConversationPage>
     final l = AppLocalizations.of(context)!;
     if (call.method != "chunk") {
       if (call.arguments != id) return;
+      if (call.method == "requestDrain") {
+        await finishLecture();
+        return;
+      }
       if (call.method == "drained") {
         receivedDrain = true;
         await queue.drained;
@@ -737,7 +743,7 @@ class _ConversationPageState extends State<ConversationPage>
                 m == LectureModel.fa ? l.languageNameFa : l.languageNameEn,
               ),
               subtitle: Text(
-                "Vosk ${m.version} · ${m == LectureModel.fa ? 53 : 40} MiB · Apache 2.0",
+                l.lectureModelInfo(m.version, m == LectureModel.fa ? 53 : 40),
               ),
               trailing: m.installed(modelRoot!)
                   ? IconButton(

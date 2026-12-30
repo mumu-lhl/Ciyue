@@ -20,6 +20,7 @@ void main() {
       ..add(0, 0, "bad")
       ..add(0, 3000, "A & B\r\n\n<b>")
       ..add(10, 500, "bad");
+    expect(s.render(vtt: false), contains("A & B &lt;b&gt;"));
     expect(
       s.render(vtt: true),
       "WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nA &amp; B &lt;b&gt;\n\n",

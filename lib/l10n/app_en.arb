@@ -1,4 +1,11 @@
 {
+  "lectureModelInfo": "Vosk {version} · {size} MiB · Apache 2.0",
+  "@lectureModelInfo": {
+    "placeholders": {
+      "version": {"type": "String"},
+      "size": {"type": "int"}
+    }
+  },
   "dictionaryDnsOff": "DNS off · Local filter only",
   "@dictionaryDnsOff": {},
   "dictionaryDoh": "DNS over HTTPS",
