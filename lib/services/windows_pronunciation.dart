@@ -60,7 +60,7 @@ const windowsEspeakSetupLanguages = <String>[
   "nl-NL",
   "sv-SE",
   "da-DK",
-  "no-NO",
+  "nb-NO",
   "fi-FI",
   "pl-PL",
   "cs-CZ",

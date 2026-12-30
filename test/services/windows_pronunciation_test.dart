@@ -87,6 +87,14 @@ void main() {
     expect(voices.toSet().length, voices.length);
   });
 
+  test("Norwegian Bokmål uses the tag Windows reports", () {
+    // Windows reports Bokmål as nb-NO and eSpeak names its voice nb, while
+    // `no` is only an alias on eSpeak's side.
+    expect(espeakVoiceFromLanguage("nb-NO"), "nb");
+    expect(espeakSupportsLanguage("nb-NO"), isTrue);
+    expect(windowsEspeakSetupLanguages, contains("nb-NO"));
+  });
+
   test("streaming WAV sizes are replaced without changing PCM data", () {
     final data = Uint8List(48);
     final header = ByteData.sublistView(data);
