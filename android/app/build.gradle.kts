@@ -31,6 +31,8 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+val giviaVulkan = providers.gradleProperty("ciyueGiviaVulkan").orNull == "true"
+
 android {
     namespace = "org.eu.mumulhl.ciyue"
     compileSdk = 37
@@ -55,9 +57,14 @@ android {
     }
 
     defaultConfig {
+        externalNativeBuild {
+            cmake {
+                arguments += "-DCIYUE_GIVIA_VULKAN=" + (if (giviaVulkan) "ON" else "OFF")
+            }
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "org.eu.mumulhl.ciyue"
-        minSdk = flutter.minSdkVersion
+        minSdk = if (giviaVulkan) maxOf(28, flutter.minSdkVersion) else flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutterVersionCode!!.toInt()
         versionName = flutterVersionName

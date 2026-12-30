@@ -62,3 +62,17 @@ revision. Do not decompress or recompress it. The provider accepts only the
 SHA-256 pinned in SpeechProvider and replaces its private copy after verification.
 The default APK still works without a separate import. Other language packs
 and different native model formats are unsupported.
+
+### Language switching
+
+Rebuild and install the companion to enable speculative recognition. The
+first automatic turn runs TinyLID first. Later turns run it concurrently
+with recognition in the last successful language. On a mismatch the provider
+discards the draft and decodes the same in-memory audio in the detected
+language. Silence returns an empty result. The hint is process-local and
+the provider still serializes client calls. Explicit language requests skip
+detection. No draft crosses the provider boundary.
+
+For a device check, alternate Persian and English, repeat the same language,
+then cancel during recognition. Verify that only the final language appears
+and a cancelled turn cannot provide the following turn's text.

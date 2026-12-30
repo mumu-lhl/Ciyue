@@ -1,3 +1,4 @@
+import "package:ciyue/services/speech_policy.dart";
 import "package:ciyue/services/offline_media.dart";
 import "package:ciyue/services/image_ocr.dart";
 import "package:ciyue/ui/pages/image_ocr/image_ocr_picker.dart";
@@ -107,7 +108,84 @@ class _ConversationPageState extends State<ConversationPage>
   bool canStart(String language) =>
       allowMic ||
       (language == ConversationPair.persian && (persian || manualPersian));
+  SpeechProfile profile = SpeechProfile.manual;
+  SpeechBudget budget = const SpeechBudget(1, 0);
+
+  Future<SpeechBudget> readBudget() async {
+    try {
+      final free = await channel.invokeMethod<int>("speechBudget");
+      return SpeechBudget(Platform.numberOfProcessors, free ?? 0);
+    } catch (_) {
+      return const SpeechBudget(1, 0);
+    }
+  }
+
+  void applyProfile(SpeechProfile value) {
+    profile = value;
+    if (modelRoot == null) return;
+    _releaseSpeech();
+    final selected = budget.resolve(value);
+    final defaults = installedSpeechDefaults(
+      modelRoot!,
+      whisperChoice: prefs.getString("conversationWhisper"),
+      useShenava: prefs.getBool("conversationShenava"),
+    );
+    bool ready(SpeechModel m) => hasSpeechModel(modelDir(m), m);
+    final manual = selected == SpeechProfile.manual;
+    final preferLarge = selected == SpeechProfile.accurate;
+    final preferSmall =
+        preferLarge || (selected == SpeechProfile.balanced && budget.roomy);
+    whisper = manual
+        ? defaults.whisper
+        : (preferSmall
+                  ? [SpeechModel.small, SpeechModel.tiny]
+                  : [SpeechModel.tiny, SpeechModel.small])
+              .where(ready)
+              .firstOrNull;
+    tiny =
+        hasTiny &&
+        (manual
+            ? prefs.getBool("conversationTiny") ?? false
+            : selected == SpeechProfile.fast || whisper == null);
+    if (tiny) continuous = false;
+    persian = manual
+        ? defaults.persian
+        : ready(SpeechModel.shenava) || ready(SpeechModel.shenavaFull);
+    persianModel = installedPersianModel(
+      modelRoot!,
+      preferFull: manual
+          ? prefs.getBool("conversationShenavaFull") ?? false
+          : preferLarge,
+    );
+    if (!allowMic) automatic = false;
+  }
+
+  void changeProfile(SpeechProfile value) {
+    applyProfile(value);
+    unawaited(prefs.setString("speechProfile", value.name));
+  }
+
+  // A direct switch edits the visible selection. Choosing Manual from the
+  // profile menu instead restores the user's saved manual configuration.
+  void editProfile() {
+    if (profile == SpeechProfile.manual) return;
+    profile = SpeechProfile.manual;
+    unawaited(prefs.setString("speechProfile", profile.name));
+    unawaited(prefs.setBool("conversationTiny", tiny));
+    unawaited(
+      prefs.setString("conversationWhisper", whisper?.name ?? "system"),
+    );
+    unawaited(prefs.setBool("conversationShenava", persian));
+    unawaited(
+      prefs.setBool(
+        "conversationShenavaFull",
+        persianModel == SpeechModel.shenavaFull,
+      ),
+    );
+  }
+
   void select(SpeechModel size, bool enabled) {
+    editProfile();
     if (size.isPersian) {
       if (!enabled || size != persianModel) _releaseSpeech();
       persianModel = size;
@@ -149,11 +227,8 @@ class _ConversationPageState extends State<ConversationPage>
         }
       }
       if (!mounted) return;
-      final initial = installedSpeechDefaults(
-        path,
-        whisperChoice: prefs.getString("conversationWhisper"),
-        useShenava: prefs.getBool("conversationShenava"),
-      );
+      final resources = await readBudget();
+      if (!mounted) return;
       setState(() {
         modelRoot = path;
         giviaState = givia ?? "unsupported";
@@ -161,12 +236,12 @@ class _ConversationPageState extends State<ConversationPage>
             givia == "installed" && (prefs.getBool("giviaFiles") ?? false);
         giviaMic = givia == "installed" && (prefs.getBool("giviaMic") ?? false);
         hasTiny = available;
-        tiny = available && (prefs.getBool("conversationTiny") ?? false);
-        whisper = initial.whisper;
-        persian = initial.persian;
-        persianModel = installedPersianModel(
-          path,
-          preferFull: prefs.getBool("conversationShenavaFull") ?? false,
+        budget = resources;
+        applyProfile(
+          SpeechProfile.values
+                  .where((v) => v.name == prefs.getString("speechProfile"))
+                  .firstOrNull ??
+              SpeechProfile.manual,
         );
       });
     } catch (_) {
@@ -303,6 +378,32 @@ class _ConversationPageState extends State<ConversationPage>
             ].join(" · "),
           ),
     children: [
+      if (modelRoot != null)
+        ListTile(
+          title: Text(l.speechProfileLabel),
+          subtitle: DropdownButton<SpeechProfile>(
+            isExpanded: true,
+            value: profile,
+            items: [
+              for (final item in SpeechProfile.values)
+                DropdownMenuItem(
+                  value: item,
+                  child: Text(switch (item) {
+                    SpeechProfile.manual => l.speechManualMode,
+                    SpeechProfile.automatic => l.speechAutoMode,
+                    SpeechProfile.fast => l.speechFastMode,
+                    SpeechProfile.balanced => l.speechBalancedMode,
+                    SpeechProfile.accurate => l.speechAccurateMode,
+                  }),
+                ),
+            ],
+            onChanged: busy
+                ? null
+                : (v) {
+                    if (v != null) setState(() => changeProfile(v));
+                  },
+          ),
+        ),
       if (giviaState != "unsupported") ...[
         ListTile(
           title: const Text("Givia Whisper v6 · Q5_K_M"),
@@ -366,6 +467,7 @@ class _ConversationPageState extends State<ConversationPage>
           onChanged: busy
               ? null
               : (v) => setState(() {
+                  editProfile();
                   tiny = v;
                   if (v) continuous = false;
                   if (!allowMic) automatic = false;
@@ -1487,6 +1589,7 @@ class _ConversationPageState extends State<ConversationPage>
               },
             );
         if (!mounted || id != generation || data == null) return "";
+        if (!hasSpeechSignal(data)) return "";
         setState(() => partial = l.conversationProcessing);
         if (useGivia) {
           _releaseSpeech();
@@ -1776,7 +1879,7 @@ class _ConversationPageState extends State<ConversationPage>
     if (busy || !local) return;
     final l = AppLocalizations.of(context)!;
     final initial = generation;
-    LectureDecoder? worker;
+    LectureDecoder? worker, parallelWorker;
     final useGivia = !image && from == "fa" && giviaFiles;
     int? id;
     try {
@@ -1854,18 +1957,34 @@ class _ConversationPageState extends State<ConversationPage>
           final model = from == "fa" && persian ? persianModel : whisper!;
           worker = LectureDecoder(modelDir(model), from, model.isPersian);
         }
-        for (final window in speechWindows(
-          pcm,
-          shenava: worker?.persian ?? false,
-        )) {
-          if (!mounted || generation != id) return;
-          final text = useGivia
-              ? await giviaDecode(window.data)
-              : worker == null
-              ? (await tinyDecode(window.data, from)).text
-              : await worker.decode(mediaSamples(window.data));
-          await accept(text, window.start, window.end);
+        final primary = worker;
+        if (primary != null && profile != SpeechProfile.manual) {
+          final resources = await readBudget();
+          if (!activeImport()) return;
+          final large = primary.persian
+              ? persianModel == SpeechModel.shenavaFull
+              : whisper == SpeechModel.small;
+          if (resources.parallel(profile, large: large)) {
+            parallelWorker = LectureDecoder(primary.dir, from, primary.persian);
+          }
         }
+        final secondary = parallelWorker;
+        await decodeInOrder<({int start, int end, Uint8List data})>(
+          speechWindows(
+            pcm,
+            shenava: primary?.persian ?? false,
+          ).where((w) => hasSpeechSignal(w.data)),
+          (w) async {
+            if (useGivia) return giviaDecode(w.data);
+            if (primary == null) return (await tinyDecode(w.data, from)).text;
+            return primary.decode(mediaSamples(w.data));
+          },
+          secondary == null
+              ? null
+              : (w) => secondary.decode(mediaSamples(w.data)),
+          activeImport,
+          (w, text) => accept(text, w.start, w.end),
+        );
         if (pending.isNotEmpty) await flush();
       }
       if (!mounted || generation != id) return;
@@ -1888,6 +2007,7 @@ class _ConversationPageState extends State<ConversationPage>
         report(l.conversationFailed);
       }
     } finally {
+      parallelWorker?.close();
       worker?.close();
       if (useGivia && id != null && id == generation) {
         await channel.invokeMethod<void>("giviaClose");

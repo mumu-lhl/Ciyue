@@ -1,4 +1,10 @@
 {
+  "speechProfileLabel": "Speech recognition",
+  "speechManualMode": "Manual",
+  "speechAutoMode": "Automatic · device resources",
+  "speechFastMode": "Fast",
+  "speechBalancedMode": "Balanced",
+  "speechAccurateMode": "Accuracy first",
   "giviaFiles": "Use Givia Q5 for Persian files",
   "@giviaFiles": {},
   "giviaMic": "Use Givia Q5 for manual Persian speech",

@@ -35,6 +35,14 @@ extern "C" JNIEXPORT jbyteArray JNICALL GIVIA(decode)(
             const char *name = env->GetStringUTFChars(path, nullptr);
             if (!name) return nullptr;
             auto status = transcribe_open(name, nullptr, &config, &d->session);
+            // AUTO can select a GPU whose driver cannot allocate this model.
+            if ((status == TRANSCRIBE_ERR_BACKEND || status == TRANSCRIBE_ERR_OOM) &&
+                !d->cancelled.load()) {
+                transcribe_model_load_params cpu;
+                transcribe_model_load_params_init(&cpu);
+                cpu.backend = TRANSCRIBE_BACKEND_CPU;
+                status = transcribe_open(name, &cpu, &config, &d->session);
+            }
             env->ReleaseStringUTFChars(path, name);
             if (status != TRANSCRIBE_OK || d->cancelled.load()) return nullptr;
             transcribe_set_abort_callback(d->session, [](void *p) {

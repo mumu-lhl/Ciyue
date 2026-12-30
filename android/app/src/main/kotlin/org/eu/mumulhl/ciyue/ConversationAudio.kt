@@ -96,7 +96,14 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
 
     init {
         channel.setMethodCallHandler { call, result ->
-            if (call.method == "giviaState") {
+            if (call.method == "speechBudget") {
+                val manager = activity.getSystemService(android.app.ActivityManager::class.java)
+                val memory = android.app.ActivityManager.MemoryInfo()
+                manager?.getMemoryInfo(memory)
+                val free = if (manager == null || manager.isLowRamDevice || memory.lowMemory) 0L
+                    else (memory.availMem - memory.threshold).coerceAtLeast(0L) / 1048576L
+                result.success(free)
+            } else if (call.method == "giviaState") {
                 result.success(givia.state())
             } else if (call.method == "giviaClose") {
                 givia.stop()

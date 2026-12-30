@@ -1,4 +1,10 @@
 {
+  "speechProfileLabel": "تشخیص گفتار",
+  "speechManualMode": "دستی",
+  "speechAutoMode": "خودکار بر اساس منابع دستگاه",
+  "speechFastMode": "سریع",
+  "speechBalancedMode": "متعادل",
+  "speechAccurateMode": "اولویت با دقت",
   "giviaFiles": "استفاده از Givia Q5 برای فایل‌های فارسی",
   "giviaMic": "استفاده از Givia Q5 برای گفتار دستی فارسی",
   "giviaHelp": "مصرف حافظه بیشتر است. موتور مکالمهٔ خودکار تغییر نمی‌کند.",
