@@ -139,31 +139,52 @@ Future<VoicePlayback> speakWithVoice(
   String text, {
   bool Function()? isCancelled,
 }) async {
+  if (isCancelled?.call() == true) return VoicePlayback.cancelled;
+  final engine = settings.ttsEngine;
+  final companion = Platform.isAndroid && isCompanion(engine);
+  return runVoicePlayback(
+    isCancelled: isCancelled,
+    prepare: companion
+        ? () async => companionPlaybackLanguage(
+            await _voiceLanguage(text),
+            settings.ttsLanguage,
+          )
+        : null,
+    select: (language) async => await flutterTts.setLanguage(language) == 1,
+    speak: (language) => flutterTts.speak(
+      language == null
+          ? playbackText(text)
+          : playbackTextFor(
+              isAndroid: true,
+              engine: engine,
+              language: language,
+              text: text,
+            ),
+    ),
+  );
+}
+
+@visibleForTesting
+Future<VoicePlayback> runVoicePlayback({
+  bool Function()? isCancelled,
+  Future<String> Function()? prepare,
+  required Future<bool> Function(String) select,
+  required Future<dynamic> Function(String?) speak,
+}) async {
   final generation = TtsHelper._generation;
   bool cancelled() =>
       generation != TtsHelper._generation || isCancelled?.call() == true;
   if (cancelled()) return VoicePlayback.cancelled;
   try {
-    String prepared;
-    if (Platform.isAndroid && isCompanion(settings.ttsEngine)) {
-      final language = companionPlaybackLanguage(
-        await _voiceLanguage(text),
-        settings.ttsLanguage,
-      );
+    String? language;
+    if (prepare != null) {
+      language = await prepare();
       if (cancelled()) return VoicePlayback.cancelled;
-      final selected = await flutterTts.setLanguage(language);
+      final selected = await select(language);
       if (cancelled()) return VoicePlayback.cancelled;
-      if (selected != 1) return VoicePlayback.unavailable;
-      prepared = playbackTextFor(
-        isAndroid: true,
-        engine: settings.ttsEngine,
-        language: language,
-        text: text,
-      );
-    } else {
-      prepared = playbackText(text);
+      if (!selected) return VoicePlayback.unavailable;
     }
-    final result = await flutterTts.speak(prepared);
+    final result = await speak(language);
     if (cancelled()) return VoicePlayback.cancelled;
     return result == 0 ? VoicePlayback.unavailable : VoicePlayback.started;
   } catch (_) {
@@ -225,6 +246,10 @@ class TtsHelper {
     final generation = ++_generation;
     bool cancelled() =>
         !mounted() || generation != _generation || engine != settings.ttsEngine;
+    if (_speaking != null) {
+      await _stopPlayback();
+      if (cancelled()) return;
+    }
     await applyTtsSettings(flutterTts);
     if (!cancelled()) await speakWithVoice(text, isCancelled: cancelled);
   }

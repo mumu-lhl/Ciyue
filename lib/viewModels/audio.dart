@@ -20,6 +20,12 @@ import "package:material_ui/material_ui.dart";
 import "package:path/path.dart";
 import "package:path_provider/path_provider.dart";
 
+PronunciationResult wordVoiceResult(VoicePlayback result) => switch (result) {
+  VoicePlayback.cancelled => PronunciationResult.cancelled,
+  VoicePlayback.unavailable => PronunciationResult.unavailable,
+  VoicePlayback.started => PronunciationResult.tts,
+};
+
 /// Resource keys tried for a word's pronunciation, in order: the
 /// long-standing .spx convention first, then the common audio formats,
 /// so packs whose entries are keyed as .mp3/.wav also match.
@@ -358,15 +364,9 @@ class AudioModel extends ChangeNotifier {
         isCancelled: () => generation != _speechGeneration,
       );
       if (generation != _speechGeneration) return PronunciationResult.cancelled;
-      if (result == VoicePlayback.cancelled) {
-        _onPlaybackComplete();
-        return PronunciationResult.cancelled;
-      }
-      if (Platform.isAndroid && result == VoicePlayback.unavailable) {
-        _onPlaybackComplete();
-        return PronunciationResult.unavailable;
-      }
-      return PronunciationResult.tts;
+      final outcome = wordVoiceResult(result);
+      if (outcome != PronunciationResult.tts) _onPlaybackComplete();
+      return outcome;
     } catch (e) {
       if (generation != _speechGeneration) return PronunciationResult.cancelled;
       talker.error("Failed to speak via TTS", e);
