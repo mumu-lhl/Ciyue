@@ -51,7 +51,8 @@ void main() {
       await request.response.close();
     });
     final client = _LoopbackHttp().createHttpClient(null)
-      ..findProxy = (_) => "DIRECT"..autoUncompress = false;
+      ..autoUncompress = false
+      ..findProxy = (_) => "DIRECT";
     addTearDown(() => client.close(force: true));
     final request = await client.get("127.0.0.1", server.port, "/$tinyCore");
     final response = await request.close();
