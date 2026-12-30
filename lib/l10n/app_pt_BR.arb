@@ -1,4 +1,5 @@
 {
+    "@@locale": "pt_BR",
     "dictionaryDnsOff": "DNS desligado · Apenas filtro local",
     "dictionaryDoh": "DNS sobre HTTPS",
     "dictionaryFilterNotice": "Redirecionamentos de recursos de origem cruzada estão bloqueados.",
