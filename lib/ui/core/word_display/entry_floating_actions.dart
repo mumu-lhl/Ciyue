@@ -218,6 +218,16 @@ class _EntryFloatingActionsOverlayState
   @override
   void didUpdateWidget(covariant EntryFloatingActionsOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // An action (e.g. translation) can disappear while its long press is
+    // active; the gesture recognizer is disposed without onLongPressEnd/Cancel,
+    // so prune its drag state here to avoid a stale position when it returns.
+    final keys = {for (final action in widget.actions) action.positionKey};
+    _dragPositions.removeWhere((key, _) => !keys.contains(key));
+    if (_dragKey != null && !keys.contains(_dragKey)) {
+      _dragKey = null;
+      _dragStartGlobal = null;
+      _dragStartPosition = null;
+    }
     _loadPositions();
   }
 
@@ -299,7 +309,12 @@ class _EntryFloatingActionsOverlayState
       var area = 0.0;
       for (final other in rects) {
         final hit = rect.intersect(other);
-        if (!hit.isEmpty) area += hit.width * hit.height;
+        // Four-digit saved fractions can round an edge-to-edge action by a
+        // subpixel; ignore such hairline intersections so a valid layout is
+        // not rejected on restore.
+        if (hit.width > 0.5 && hit.height > 0.5) {
+          area += hit.width * hit.height;
+        }
       }
       return area;
     }

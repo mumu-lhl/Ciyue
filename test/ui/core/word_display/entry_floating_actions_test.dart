@@ -625,4 +625,117 @@ void main() {
       expect(translate.overlaps(pron), isFalse);
     },
   );
+
+  testWidgets("a removed action during drag leaves no stale drag position", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    final translateKey = ValueKey(
+      "entryFloatingAction_$entryFloatingTranslatePositionKey",
+    );
+    final pronKey = ValueKey(
+      "entryFloatingAction_$entryFloatingPronouncePositionKey",
+    );
+    EntryFloatingActionSpec starSpec() => EntryFloatingActionSpec(
+      positionKey: entryFloatingStarPositionKey,
+      builder: (_) => const SizedBox(width: 40, height: 40),
+    );
+    EntryFloatingActionSpec translateSpec() => EntryFloatingActionSpec(
+      positionKey: entryFloatingTranslatePositionKey,
+      builder: (_) => const SizedBox(width: 40, height: 40),
+    );
+    EntryFloatingActionSpec pronSpec() => EntryFloatingActionSpec(
+      positionKey: entryFloatingPronouncePositionKey,
+      draggable: false,
+      builder: (_) => const SizedBox(width: 40, height: 40),
+    );
+
+    Widget buildActions(List<EntryFloatingActionSpec> actions) => MaterialApp(
+      home: Scaffold(
+        body: EntryFloatingActionsOverlay(
+          actions: actions,
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      buildActions([starSpec(), translateSpec(), pronSpec()]),
+    );
+    await tester.pump();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(translateKey)),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveBy(const Offset(-120, -120));
+    await tester.pump();
+
+    // Translation disappears while its long press is active; the recognizer is
+    // disposed without onLongPressEnd/Cancel, so only didUpdateWidget can prune.
+    await tester.pumpWidget(buildActions([starSpec(), pronSpec()]));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    // Translation returns: it must use its saved/default slot and avoid the
+    // fixed pronunciation action rather than the stale drag position.
+    await tester.pumpWidget(
+      buildActions([starSpec(), translateSpec(), pronSpec()]),
+    );
+    await tester.pump();
+
+    final pron = tester.getRect(find.byKey(pronKey));
+    final translate = tester.getRect(find.byKey(translateKey));
+    expect(translate.overlaps(pron), isFalse);
+    expect(translate.left, closeTo(326, 0.5));
+  });
+
+  testWidgets("edge-to-edge saved draggable actions keep their layout", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    // 780/796 and 732/796 round to four digits that reconstruct 48px apart with
+    // a subpixel edge overlap; the tolerance must not reject this layout.
+    await prefs.setString(entryFloatingStarPositionKey, "0.9532,0.9799");
+    await prefs.setString(entryFloatingTranslatePositionKey, "0.9532,0.9196");
+
+    Widget buildActions(Key key) => MaterialApp(
+      home: Scaffold(
+        body: EntryFloatingActionsOverlay(
+          key: key,
+          actions: [
+            EntryFloatingActionSpec(
+              positionKey: entryFloatingStarPositionKey,
+              builder: (_) => const SizedBox(width: 40, height: 40),
+            ),
+            EntryFloatingActionSpec(
+              positionKey: entryFloatingTranslatePositionKey,
+              builder: (_) => const SizedBox(width: 40, height: 40),
+            ),
+          ],
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildActions(const ValueKey("first")));
+    await tester.pump();
+    final starKey = actionKey;
+    final translateKey = ValueKey(
+      "entryFloatingAction_$entryFloatingTranslatePositionKey",
+    );
+    final star = tester.getRect(find.byKey(starKey));
+    final translate = tester.getRect(find.byKey(translateKey));
+    expect(star.top, closeTo(780, 0.5));
+    expect(translate.top, closeTo(732, 0.5));
+
+    // A fresh overlay reloads from the four-digit saved fractions.
+    await tester.pumpWidget(buildActions(const ValueKey("second")));
+    await tester.pump();
+    final restoredStar = tester.getRect(find.byKey(starKey));
+    final restoredTranslate = tester.getRect(find.byKey(translateKey));
+    expect(restoredStar.top, closeTo(star.top, 0.5));
+    expect(restoredTranslate.top, closeTo(translate.top, 0.5));
+  });
 }
