@@ -117,8 +117,9 @@ class VoxSpeech {
     final disabled = values.last == "0";
     if (changed && !disabled) await clear();
     invalidate();
-    if (!await prefs.setStringList(key, values))
+    if (!await prefs.setStringList(key, values)) {
       throw StateError("preferences");
+    }
     if (changed && disabled && old != null) {
       try {
         await clear();
