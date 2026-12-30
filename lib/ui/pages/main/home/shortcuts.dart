@@ -512,11 +512,11 @@ void _switchToGroup(WidgetRef ref, int position) {
 /// In the expansion layout the WebView is as tall as its content and has
 /// nothing of its own to scroll, so the outer scroll container has to do it.
 /// In the tab layout the WebView scrolls on its own: it is left to do that
-/// until the e-ink mode takes the key over, and then the pager of the page
+/// until screen paging takes the key over, and then the pager of the page
 /// moves it a screen at a time instead.
 void _pageEntry(WidgetRef ref, String key) {
   final settings = ref.read(settingsProvider);
-  if (!settings.eInkMode &&
+  if (!settings.screenPaging &&
       settings.dictionarySwitchStyle != DictionarySwitchStyle.expansion) {
     return;
   }
