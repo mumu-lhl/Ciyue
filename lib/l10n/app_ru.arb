@@ -687,7 +687,7 @@
   "audioPackAlreadyAdded": "Этот пакет произношения уже добавлен.",
   "audioPackUnreadable": "Не удалось прочитать файл. Убедитесь, что это допустимый пакет произношения .mdd, .zip или .zips.",
   "pronunciationUnavailable": "Произношение для этого слова недоступно.",
-  "windowsPersianVoiceMissing": "Не найден персидский голос. Установите персидский голос Windows или скачайте eSpeak NG в настройках аудио.",
+  "windowsVoiceMissing": "Не найден голос для этого языка. Установите голос Windows для этого языка или скачайте eSpeak NG в настройках аудио.",
   "floatingWindowSwitchDescription": "Стиль следует за программой чтения: окно на половину экрана, если она передаёт позицию выбранного слова, иначе — карточка по центру.",
   "floatingWindowCardWidth": "Ширина карточки",
   "floatingWindowCardHeight": "Высота карточки",
