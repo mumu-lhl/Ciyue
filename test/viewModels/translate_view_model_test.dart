@@ -2,7 +2,9 @@ import "dart:async";
 
 import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/models/translation_result.dart";
+import "package:ciyue/models/language.dart";
 import "package:ciyue/repositories/settings.dart";
+import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/viewModels/translate_view_model.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
@@ -122,4 +124,18 @@ void main() {
     expect(viewModel.sourceLanguage, "zh");
     expect(viewModel.targetLanguage, fallback == "zh" ? "en" : fallback);
   });
+
+  test(
+    "configured pt_BR resolves to a picker-supported provider code",
+    () async {
+      final previous = settings.language;
+      addTearDown(() => settings.language = previous);
+      settings.language = "pt_BR";
+
+      final target = resolveTranslateTargetDefault();
+      expect(target, "pt");
+      expect(languageMap.containsKey(target), isTrue);
+      expect(deeplTargetLang(target), "PT-BR");
+    },
+  );
 }
