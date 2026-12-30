@@ -37,8 +37,55 @@ String? windowsEspeakPath() => Platform.isWindows
     ? findWindowsEspeak(Platform.environment, (path) => File(path).existsSync())
     : null;
 
-bool isPersianVoice(String? tag) =>
-    tag?.split(RegExp(r"[-_]")).first.toLowerCase() == "fa";
+/// Maps a BCP-47 language tag to the primary eSpeak NG voice name.
+/// eSpeak keys its voices by primary language subtag (e.g. `fa`, `ja`, `ru`),
+/// while Windows SAPI reports full tags such as `fa-IR` or `ja-JP`.
+String espeakVoiceFromLanguage(String language) =>
+    language.split(RegExp(r"[-_]")).first.toLowerCase();
+
+/// Language tags offered as setup-only choices in Audio settings on Windows
+/// when no native SAPI voice is installed. Aligned with the languages exposed
+/// by online pronunciation; each primary subtag is an eSpeak NG voice.
+const windowsEspeakSetupLanguages = <String>[
+  "en-US",
+  "de-DE",
+  "fr-FR",
+  "es-ES",
+  "it-IT",
+  "pt-BR",
+  "ru-RU",
+  "ja-JP",
+  "ko-KR",
+  "zh-CN",
+  "nl-NL",
+  "sv-SE",
+  "da-DK",
+  "no-NO",
+  "fi-FI",
+  "pl-PL",
+  "cs-CZ",
+  "hu-HU",
+  "tr-TR",
+  "ar-SA",
+  "fa-IR",
+  "he-IL",
+  "hi-IN",
+  "th-TH",
+  "vi-VN",
+  "id-ID",
+  "uk-UA",
+  "el-GR",
+];
+
+/// Whether eSpeak NG has a voice for [language]'s primary subtag. Used by the
+/// Audio settings UI to avoid offering eSpeak setup for unsupported languages.
+bool espeakSupportsLanguage(String language) {
+  final voice = espeakVoiceFromLanguage(language);
+  return voice.isNotEmpty &&
+      windowsEspeakSetupLanguages.any(
+        (tag) => espeakVoiceFromLanguage(tag) == voice,
+      );
+}
 
 /// WinRT can report success while retaining a different voice. Match the
 /// installed language tags before handing it the word.
@@ -65,19 +112,24 @@ Uint8List? finishEspeakWave(Uint8List data) {
   return data;
 }
 
-Future<Uint8List?> windowsPersianSpeech(
+/// Synthesizes [word] with eSpeak NG using the voice derived from [language].
+/// Returns null when eSpeak NG is unavailable or synthesis fails.
+Future<Uint8List?> windowsEspeakSpeech(
   String word, {
+  required String language,
   required double rate,
   required double pitch,
 }) async {
   final path = windowsEspeakPath();
   if (path == null) return null;
+  final voice = espeakVoiceFromLanguage(language);
+  if (voice.isEmpty) return null;
   final process = await Process.start(path, [
     "--stdout",
     "-b",
     "1",
     "-v",
-    "fa",
+    voice,
     "-s",
     "${espeakWpmFromSpeechRate(rate)}",
     "-p",

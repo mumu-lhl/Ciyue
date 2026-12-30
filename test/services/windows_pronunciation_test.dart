@@ -45,10 +45,46 @@ void main() {
     );
   });
 
-  test("voice selection never substitutes English for Persian", () {
+  test("voice selection never substitutes a different language", () {
     expect(windowsVoiceTag("fa-IR", ["en-US"]), isNull);
     expect(windowsVoiceTag("fa_ir", ["en-US", "fa-IR"]), "fa-IR");
+    expect(windowsVoiceTag("ja-JP", ["en-US"]), isNull);
+    expect(windowsVoiceTag("ru_RU", ["en-US", "ru-RU"]), "ru-RU");
     expect(windowsVoiceTag("en-US", ["en-GB", "en-US"]), "en-US");
+  });
+
+  test("eSpeak voice keys use the primary language subtag", () {
+    expect(espeakVoiceFromLanguage("fa-IR"), "fa");
+    expect(espeakVoiceFromLanguage("ja_JP"), "ja");
+    expect(espeakVoiceFromLanguage("ru-RU"), "ru");
+    expect(espeakVoiceFromLanguage("ar-SA"), "ar");
+    expect(espeakVoiceFromLanguage("en"), "en");
+    expect(espeakVoiceFromLanguage(""), "");
+  });
+
+  test("eSpeak fallback covers common languages but rejects unknown ones", () {
+    for (final tag in [
+      "fa-IR",
+      "ja-JP",
+      "ar-SA",
+      "ru-RU",
+      "zh-CN",
+      "hi-IN",
+      "el-GR",
+    ]) {
+      expect(espeakSupportsLanguage(tag), isTrue, reason: tag);
+    }
+    expect(espeakSupportsLanguage("xx-XX"), isFalse);
+    expect(espeakSupportsLanguage(""), isFalse);
+  });
+
+  test("setup-only language tags have distinct, non-empty eSpeak voices", () {
+    final voices = windowsEspeakSetupLanguages
+        .map(espeakVoiceFromLanguage)
+        .toList();
+    expect(voices, isNotEmpty);
+    expect(voices.every((voice) => voice.isNotEmpty), isTrue);
+    expect(voices.toSet().length, voices.length);
   });
 
   test("streaming WAV sizes are replaced without changing PCM data", () {
