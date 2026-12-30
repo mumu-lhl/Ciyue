@@ -8,6 +8,7 @@ import "package:ciyue/services/linux_tts_driver.dart";
 import "package:ciyue/services/tts.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:flutter_tts/flutter_tts.dart";
 import "package:shared_preferences/shared_preferences.dart";
 import "package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart";
 import "package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart";
@@ -117,6 +118,16 @@ class _WavPlayer extends Fake implements AudioPlayer {
     await delay?.future;
     await events.close();
     disposed.complete();
+  }
+}
+
+class _PreviewSpeech extends Fake implements FlutterTts {
+  final spoken = <String>[];
+
+  @override
+  Future<int> speak(String text, {bool focus = false}) async {
+    spoken.add(text);
+    return 1;
   }
 }
 
@@ -291,6 +302,28 @@ void main() {
 
     expect(fake.stopCalls, greaterThan(stopCallsBefore));
     expect(TtsHelper.isSpeaking, isFalse);
+  });
+
+  test("preview supersedes a pending toggle without blocking replay", () async {
+    final preview = _PreviewSpeech();
+    flutterTts = preview;
+    final first = Completer<SsipSpeakResult>();
+    fake.pending = first;
+    final pending = TtsHelper.toggleSpeak("Hello");
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.speakCalls, 1);
+    expect(TtsHelper.isSpeaking, isTrue);
+
+    await TtsHelper.preview("Preview", () => true);
+    expect(preview.spoken, ["Preview"]);
+    first.complete(SsipSpeakResult.success(null));
+    await pending;
+    expect(TtsHelper.isSpeaking, isFalse);
+
+    fake.pending = null;
+    await TtsHelper.toggleSpeak("Hello");
+    expect(fake.speakCalls, 2);
+    expect(TtsHelper.isSpeaking, isTrue);
   });
 
   test("stale speech cannot interrupt replay of identical text", () async {
