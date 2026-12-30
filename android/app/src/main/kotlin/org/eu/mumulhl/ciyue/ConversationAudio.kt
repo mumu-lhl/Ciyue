@@ -83,6 +83,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
         }
     }
 
+    private val givia = Givia(activity)
     private val decodeCancellation = TinyDecodeCancellation()
     private val deadlines = android.os.Handler(android.os.Looper.getMainLooper())
 
@@ -95,7 +96,15 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
 
     init {
         channel.setMethodCallHandler { call, result ->
-            if (call.method.startsWith("peer")) {
+            if (call.method == "giviaState") {
+                result.success(givia.state())
+            } else if (call.method == "giviaClose") {
+                givia.stop()
+                result.success(null)
+            } else if (call.method.startsWith("givia")) {
+                val uri = if (call.method == "giviaImport") selected.also { selected = null } else null
+                givia.run(call.method, call.arguments as? ByteArray, uri, result)
+            } else if (call.method.startsWith("peer")) {
                 peer.handle(call, result)
             } else if (call.method == "pickK8") {
                 pick(false, result, k8 = true)
@@ -358,6 +367,7 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
     }
 
     private fun cancel() {
+        givia.stop()
         mediaGeneration++
         decodeCancellation.cancelRegular()
         // Stop belongs to Conversation. A pending speech request without a
@@ -380,5 +390,6 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
         peer.close()
         channel.setMethodCallHandler(null)
         cancel()
+        givia.dispose()
     }
 }

@@ -83,6 +83,9 @@ class _ConversationPageState extends State<ConversationPage>
   bool persian = false;
   SpeechModel persianModel = SpeechModel.shenava;
   bool tiny = false, hasTiny = false;
+  String giviaState = "unsupported";
+  bool giviaFiles = false, giviaMic = false;
+  bool get manualPersian => local && !automatic && giviaMic;
   SpeechSession? _speech;
 
   static Future<Uint8List?> loadPersianWords() async {
@@ -102,7 +105,8 @@ class _ConversationPageState extends State<ConversationPage>
 
   final history = ConversationHistory();
   bool canStart(String language) =>
-      allowMic || (language == ConversationPair.persian && persian);
+      allowMic ||
+      (language == ConversationPair.persian && (persian || manualPersian));
   void select(SpeechModel size, bool enabled) {
     if (size.isPersian) {
       if (!enabled || size != persianModel) _releaseSpeech();
@@ -134,6 +138,16 @@ class _ConversationPageState extends State<ConversationPage>
       final path = (await getApplicationSupportDirectory()).path;
       if (!mounted) return;
       final available = await tinyAvailable();
+      String? givia;
+      if (Platform.isAndroid) {
+        try {
+          givia = await channel.invokeMethod<String>("giviaState");
+        } on PlatformException {
+          // Other engines remain available if the native backend is missing.
+        } on MissingPluginException {
+          // Older Android hosts do not implement this optional engine.
+        }
+      }
       if (!mounted) return;
       final initial = installedSpeechDefaults(
         path,
@@ -142,6 +156,10 @@ class _ConversationPageState extends State<ConversationPage>
       );
       setState(() {
         modelRoot = path;
+        giviaState = givia ?? "unsupported";
+        giviaFiles =
+            givia == "installed" && (prefs.getBool("giviaFiles") ?? false);
+        giviaMic = givia == "installed" && (prefs.getBool("giviaMic") ?? false);
         hasTiny = available;
         tiny = available && (prefs.getBool("conversationTiny") ?? false);
         whisper = initial.whisper;
@@ -240,6 +258,38 @@ class _ConversationPageState extends State<ConversationPage>
     }
   }
 
+  Future<void> manageGivia(String action) async {
+    if (busy) return;
+    final id = nextGeneration();
+    setState(() => checking = true);
+    try {
+      if (action == "giviaImport") {
+        final picked = await channel.invokeMethod<bool>("pickImport", {
+          "model": true,
+        });
+        if (!mounted || generation != id || picked != true) return;
+      }
+      final state = await channel.invokeMethod<String>(action);
+      if (!mounted || generation != id) return;
+      setState(() {
+        giviaState = state ?? "unsupported";
+        giviaFiles = state == "installed";
+        giviaMic = false;
+      });
+      await prefs.setBool("giviaFiles", giviaFiles);
+      await prefs.setBool("giviaMic", false);
+    } catch (_) {
+      if (mounted && generation == id) {
+        report(AppLocalizations.of(context)!.conversationInstallError);
+      }
+    } finally {
+      if (mounted && generation == id) setState(() => checking = false);
+    }
+  }
+
+  Future<String> giviaDecode(Uint8List pcm) async =>
+      (await channel.invokeMethod<String>("giviaDecode", pcm))!;
+
   Widget models(AppLocalizations l) => ExpansionTile(
     title: Text(l.conversationModels),
     subtitle: tiny
@@ -253,6 +303,61 @@ class _ConversationPageState extends State<ConversationPage>
             ].join(" · "),
           ),
     children: [
+      if (giviaState != "unsupported") ...[
+        ListTile(
+          title: const Text("Givia Whisper v6 · Q5_K_M"),
+          subtitle: Text(l.giviaHelp),
+          trailing: giviaState == "installed"
+              ? IconButton(
+                  tooltip: l.delete,
+                  onPressed: busy ? null : () => manageGivia("giviaDelete"),
+                  icon: const Icon(Icons.delete_outline),
+                )
+              : null,
+        ),
+        TextButton(
+          onPressed: () => launchUrl(
+            Uri.https(
+              "huggingface.co",
+              "/givia/whisper-large-v3-turbo-persian-gguf",
+            ),
+          ),
+          child: const Text("Givia · CC BY 4.0"),
+        ),
+        if (giviaState == "installed") ...[
+          SwitchListTile(
+            title: Text(l.giviaFiles),
+            value: giviaFiles,
+            onChanged: busy
+                ? null
+                : (v) {
+                    setState(() => giviaFiles = v);
+                    unawaited(prefs.setBool("giviaFiles", v));
+                  },
+          ),
+          SwitchListTile(
+            title: Text(l.giviaMic),
+            value: giviaMic,
+            onChanged: busy
+                ? null
+                : (v) {
+                    setState(() => giviaMic = v);
+                    unawaited(prefs.setBool("giviaMic", v));
+                  },
+          ),
+        ] else ...[
+          TextButton.icon(
+            onPressed: busy ? null : () => manageGivia("giviaDownload"),
+            icon: const Icon(Icons.download),
+            label: Text(l.giviaDownload),
+          ),
+          TextButton.icon(
+            onPressed: busy ? null : () => manageGivia("giviaImport"),
+            icon: const Icon(Icons.folder_open),
+            label: Text(l.giviaImport),
+          ),
+        ],
+      ],
       if (hasTiny)
         SwitchListTile(
           title: Text(l.tinyEnable),
@@ -1354,9 +1459,12 @@ class _ConversationPageState extends State<ConversationPage>
           partial = "";
         });
         final model = whisper;
+        final useGivia = manualPersian && from == ConversationPair.persian;
         final usePersian = persian && from == ConversationPair.persian;
-        if (!tiny && model == null && !usePersian) return audio("listen", from);
-        if (!tiny && usePersian && (!detect || model == null)) {
+        if (!useGivia && !tiny && model == null && !usePersian) {
+          return audio("listen", from);
+        }
+        if (!useGivia && !tiny && usePersian && (!detect || model == null)) {
           unawaited(
             (_speech ??= SpeechSession(
               loadLexicon: loadPersianWords,
@@ -1374,6 +1482,16 @@ class _ConversationPageState extends State<ConversationPage>
             );
         if (!mounted || id != generation || data == null) return "";
         setState(() => partial = l.conversationProcessing);
+        if (useGivia) {
+          _releaseSpeech();
+          try {
+            return await giviaDecode(data);
+          } finally {
+            if (generation == id) {
+              await channel.invokeMethod<void>("giviaClose");
+            }
+          }
+        }
         if (tiny) {
           final result = await tinyDecode(data, detect ? "auto" : from);
           if (detect && result.language.isNotEmpty) source = result.language;
@@ -1653,6 +1771,7 @@ class _ConversationPageState extends State<ConversationPage>
     final l = AppLocalizations.of(context)!;
     final initial = generation;
     LectureDecoder? worker;
+    final useGivia = !image && from == "fa" && giviaFiles;
     int? id;
     try {
       final path = image
@@ -1702,7 +1821,9 @@ class _ConversationPageState extends State<ConversationPage>
       } else {
         final pcm = await channel.invokeMethod<Uint8List>("mediaPcm");
         if (!mounted || generation != id || pcm == null) return;
-        if (!tiny) {
+        if (useGivia) {
+          _releaseSpeech();
+        } else if (!tiny) {
           final model = from == "fa" && persian ? persianModel : whisper!;
           worker = LectureDecoder(modelDir(model), from, model.isPersian);
         }
@@ -1711,7 +1832,9 @@ class _ConversationPageState extends State<ConversationPage>
           shenava: worker?.persian ?? false,
         )) {
           if (!mounted || generation != id) return;
-          final text = worker == null
+          final text = useGivia
+              ? await giviaDecode(window.data)
+              : worker == null
               ? (await tinyDecode(window.data, from)).text
               : await worker.decode(
                   Int16List.view(
@@ -1744,6 +1867,9 @@ class _ConversationPageState extends State<ConversationPage>
       }
     } finally {
       worker?.close();
+      if (useGivia && id != null && id == generation) {
+        await channel.invokeMethod<void>("giviaClose");
+      }
       if (mounted && generation == id) setState(() => checking = false);
     }
   }
@@ -1784,7 +1910,10 @@ class _ConversationPageState extends State<ConversationPage>
                     IconButton(
                       tooltip: l.importSpeechFile,
                       onPressed:
-                          busy || !(tiny || whisper != null || (fa && persian))
+                          busy ||
+                              !(tiny ||
+                                  whisper != null ||
+                                  (fa && (persian || giviaFiles)))
                           ? null
                           : () => importOffline(from, image: false),
                       icon: const Icon(Icons.video_file_outlined),
@@ -1842,7 +1971,7 @@ class _ConversationPageState extends State<ConversationPage>
                 ),
               if (local &&
                   !tiny &&
-                  !(fa && persian) &&
+                  !(fa && (persian || manualPersian)) &&
                   whisper == null &&
                   support?.packs == true &&
                   packs.containsKey(from)) ...[
@@ -1993,7 +2122,11 @@ class _ConversationPageState extends State<ConversationPage>
           children: [
             if (local && support?.legacy == true)
               Text(l.conversationLegacy)
-            else if (local && support != null && !allowMic && !persian)
+            else if (local &&
+                support != null &&
+                !allowMic &&
+                !persian &&
+                !manualPersian)
               Text(l.conversationUnavailable),
             PeerPanel(
               key: peer,

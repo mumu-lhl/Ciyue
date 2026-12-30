@@ -1,4 +1,9 @@
 {
+  "giviaFiles": "استفاده از Givia Q5 برای فایل‌های فارسی",
+  "giviaMic": "استفاده از Givia Q5 برای گفتار دستی فارسی",
+  "giviaHelp": "مصرف حافظه بیشتر است. موتور مکالمهٔ خودکار تغییر نمی‌کند.",
+  "giviaImport": "وارد کردن فایل GGUF مدل Givia v6 Q5_K_M",
+  "giviaDownload": "دانلود Givia Q5 (۶۲۰ مگابایت)",
   "tinyAsrName": "TinyASR",
   "tinyAsrPack": "{engine} · {fileName}",
   "khatkhanTitle": "خط‌خوان · {model}",

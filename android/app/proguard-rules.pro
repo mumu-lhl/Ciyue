@@ -13,3 +13,4 @@
 -dontwarn java.awt.GraphicsEnvironment
 -dontwarn java.awt.HeadlessException
 -dontwarn java.awt.Window
+-keep class org.eu.mumulhl.ciyue.Givia { *; }
