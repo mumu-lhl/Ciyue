@@ -141,6 +141,11 @@ function _extractWordFromHref(href) {
   }
   if (/^gdlookup:\/\/localhost\//i.test(href)) {
     var rest = href.slice('gdlookup://localhost/'.length);
+    if (rest.indexOf('?word=') === 0) {
+      var wordQuery = rest.slice('?word='.length);
+      var amp = wordQuery.indexOf('&');
+      return amp >= 0 ? wordQuery.slice(0, amp) : wordQuery;
+    }
     var query = rest.indexOf('?');
     return query >= 0 ? rest.slice(0, query) : rest;
   }
@@ -228,8 +233,12 @@ function _encodedWord(word) {
 function _targetHref(link) {
   var encoded = _encodedWord(link.word);
   if (!encoded && !link.anchor) return '';
-  var href = 'gdlookup://localhost/' + encoded;
-  if (link.anchor) href += '?gdanchor=' + _encodedWord(link.anchor);
+  // A dot-only path segment is normalized away even when encoded.
+  var dotOnly = link.word === '.' || link.word === '..';
+  var href = dotOnly
+    ? 'gdlookup://localhost/?word=' + encoded
+    : 'gdlookup://localhost/' + encoded;
+  if (link.anchor) href += (dotOnly ? '&' : '?') + 'gdanchor=' + _encodedWord(link.anchor);
   return href;
 }
 
