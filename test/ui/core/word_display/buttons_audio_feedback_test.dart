@@ -70,10 +70,7 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
-              floatingActionButton: Button(
-                word: "sintonico",
-                showAIButtons: false,
-              ),
+              body: Center(child: WordPronounceIconButton(word: "sintonico")),
             ),
           ),
         ),

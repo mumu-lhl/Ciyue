@@ -29,15 +29,6 @@ class PageBounds {
 }
 
 /// Whether the WebView should run its paging mode.
-///
-/// The e-ink switch turns it on for every entry. The paging toolbar preset also
-/// turns it on while the reader leaves e-ink mode off, so the buttons still get
-/// the scroll-boundary updates they grey themselves out from.
-bool shouldPageWebView({
-  required bool eInkMode,
-  required MobileToolbarPreset preset,
-}) => eInkMode || preset == MobileToolbarPreset.eInkPaging;
-
 /// The tab layout scrolls inside a WebView, which Dart cannot read or move,
 /// while the expansion layout scrolls a Flutter [ScrollController]. Both
 /// hide that difference behind this interface so the keys and the buttons
@@ -66,6 +57,9 @@ final Map<Object, EntryPagerTarget> _entryPagers = {};
 EntryPager? _expansionPager;
 
 int? _activeDictId;
+
+/// Mirrors [activeEntryDict] changes for registries other than the pager.
+final ValueNotifier<int?> activeEntryDictNotifier = ValueNotifier<int?>(null);
 
 /// The pager the keys and the buttons should talk to. Null when no entry is
 /// on screen, which is what hides the buttons.
@@ -104,6 +98,7 @@ void clearExpansionEntryPager(EntryPager pager) {
 void setActiveEntryDict(int? dictId) {
   if (_activeDictId == dictId) return;
   _activeDictId = dictId;
+  activeEntryDictNotifier.value = dictId;
   _recomputeActivePager();
 }
 
@@ -198,7 +193,7 @@ class ScrollControllerEntryPager implements EntryPager {
 
 /// The scroll position lives in the page, so both directions and the
 /// boundary state come from `pagingScript`, which is injected into every
-/// entry and stays inert until the e-ink mode is switched on.
+/// entry and stays inert until screen paging is switched on.
 class WebViewEntryPager implements EntryPager {
   /// The controller is looked up on every call: it is null until the platform
   /// view is created and is replaced when the WebView is rebuilt.
@@ -240,13 +235,9 @@ class WebViewEntryPager implements EntryPager {
   Future<void> syncPagingSetting() async {
     final webView = controller();
     if (webView == null) return;
-    final enabled = shouldPageWebView(
-      eInkMode: settings.eInkMode,
-      preset: settings.mobileToolbarPreset,
-    );
-    // The state is only asked for when the buttons can exist: with neither the
-    // mode nor the preset on, nothing subscribes to it, and every entry would
-    // pay for the message.
+    final enabled = settings.screenPaging;
+    // The state is only asked for when the buttons can exist: with paging off,
+    // nothing subscribes to it, and every entry would pay for the message.
     final source = enabled
         ? "window.ciyueSetPaging && window.ciyueSetPaging(true);"
               "window.ciyueReportPageState && window.ciyueReportPageState();"
