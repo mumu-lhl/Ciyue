@@ -91,10 +91,6 @@ class _ConversationPageState extends State<ConversationPage>
       "Whisper Base Persian · Q8_0 · 82 MB",
       "https://huggingface.co/armantee/whisper-base-persian-ggml",
     ),
-    "sedaFa": (
-      "Seda Turbo · Q5_0 · 574 MB",
-      "https://github.com/d1same/seda-models",
-    ),
     "nemoFa": (
       "Nemotron Persian · INT8 · 667 MB",
       "https://huggingface.co/mentisialog/sherpa-onnx-nemotron-asr-streaming-farsi-1120ms-int8",
@@ -257,6 +253,9 @@ class _ConversationPageState extends State<ConversationPage>
         nemoDir = directory;
         packStates = states ?? {};
         final saved = prefs.getString("persianEngine");
+        if (saved != null && !optionalPacks.containsKey(saved)) {
+          unawaited(prefs.remove("persianEngine"));
+        }
         selectedPack = packStates[saved] == "installed" ? saved : null;
         giviaState = givia ?? "unsupported";
         giviaFiles =
@@ -487,7 +486,6 @@ class _ConversationPageState extends State<ConversationPage>
             subtitle: Text(switch (pack.key) {
               "baseFa" => l.baseFaHint,
               "nemoFa" => l.nemoFaHint,
-              "sedaFa" => l.sedaFaHint,
               _ => l.giviaHelp,
             }),
             trailing: IconButton(

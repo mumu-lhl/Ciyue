@@ -105,6 +105,8 @@ class ConversationAudio(private val activity: Activity, messenger: BinaryMesseng
                     else (memory.availMem - memory.threshold).coerceAtLeast(0L) / 1048576L
                 result.success(free)
             } else if (call.method == "faStates") {
+                // Remove the retired download from pre-release installations.
+                File(activity.noBackupFilesDir, "seda-fa.bin").delete()
                 result.success(extra.mapValues { it.value.state() })
             } else if (call.method == "faPath") {
                 result.success(extra.getValue("nemoFa").path())

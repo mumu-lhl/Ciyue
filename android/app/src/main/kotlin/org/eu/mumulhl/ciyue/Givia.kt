@@ -31,9 +31,6 @@ internal val packs = mapOf(
     "baseFa" to listOf(Weight("base-fa.bin", 81768602L,
         "a8bcb0746be5c9741ba8d1c87c89cccb6fa1452e7878275071f5165a7c43f4a7",
         "https://huggingface.co/armantee/whisper-base-persian-ggml/resolve/ea634cb5f241db4234de61cec5353c356868c88e/ggml-base-persian-q8_0.bin")),
-    "sedaFa" to listOf(Weight("seda-fa.bin", 574041195L,
-        "6debcd339f7504abd0e5328776900bf4bda67280353f5754277684ff7626dec1",
-        "https://github.com/d1same/seda-models/releases/download/v1/ggml-fa-turbo-q5_0.bin")),
     "nemoFa" to listOf(
         Weight("decoder.int8.onnx", 7257753L, "548a4763366e3ba4ba5272f3d68465425f5c62b207922ee2d617be920a921b06", NEMO + "decoder.int8.onnx"),
         Weight("encoder.int8.onnx", 657573705L, "13c1d630f1c82a3534c76ff36a38b4823bdc2413254d5cf7489927b000d57aa2", NEMO + "encoder.int8.onnx"),
