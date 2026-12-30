@@ -80,8 +80,9 @@ class _OfflinePageState extends State<OfflinePage> {
       }
       if (mounted && revision == request) setState(() => output = result);
     } on DamagedTinyPack catch (error) {
-      if (mounted && revision == request)
+      if (mounted && revision == request) {
         setState(() => damaged = error.component);
+      }
     } catch (_) {
       if (mounted && revision == request) setState(() => failed = true);
     } finally {

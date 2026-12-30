@@ -90,8 +90,9 @@ class TinyStore {
 
   Future<void> _mutate(Future<void> Function() action) async {
     final state = _state;
-    if (state.writing || state.readers != 0)
+    if (state.writing || state.readers != 0) {
       throw StateError("TinyTranslate store in use");
+    }
     state.writing = true;
     state.verified.clear();
     try {
@@ -117,8 +118,9 @@ class TinyStore {
     if (!await _matches(target, name, entry)) return false;
     final after = await target.stat();
     if (after.type != FileSystemEntityType.file ||
-        (after.size, entry.$2, after.modified, after.changed) != stamp)
+        (after.size, entry.$2, after.modified, after.changed) != stamp) {
       return false;
+    }
     cache[name] = stamp;
     return true;
   }
