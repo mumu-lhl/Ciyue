@@ -48,7 +48,8 @@ void main() {
     await expectLater(VoxSpeech.clear(), throwsA(isA<FileSystemException>()));
   });
 
-  testWidgets("resume without progress allows fallback", (tester) async {
+  // Widget bindings override HttpClient and interfere with loopback tests.
+  test("resume without progress allows fallback", () async {
     final positions = StreamController<Duration>();
     final handled = VoxSpeech.playConversation(
       completed: Completer<void>().future,
@@ -58,9 +59,7 @@ void main() {
       timeout: const Duration(minutes: 1),
     );
     positions.add(Duration.zero);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 5));
-    expect(await handled, isFalse);
+    expect(await handled.timeout(const Duration(seconds: 8)), isFalse);
     expect(positions.hasListener, isFalse);
     await positions.close();
   });
@@ -91,20 +90,16 @@ void main() {
     expect(await handled, isTrue);
   });
 
-  testWidgets("missing completion after progress suppresses fallback", (
-    tester,
-  ) async {
+  test("missing completion after progress suppresses fallback", () async {
     final completion = Completer<void>();
     final handled = VoxSpeech.playConversation(
       completed: completion.future,
       positions: Stream.value(const Duration(milliseconds: 50)),
       current: () => true,
       resume: () async {},
-      timeout: const Duration(seconds: 15),
+      timeout: const Duration(milliseconds: 100),
     );
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 16));
-    expect(await handled, isTrue);
+    expect(await handled.timeout(const Duration(seconds: 2)), isTrue);
     completion.complete();
   });
 
