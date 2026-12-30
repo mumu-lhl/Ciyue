@@ -1,13 +1,23 @@
 {
-  "lectureModelInfo": "Vosk {version} · {size} MiB · Apache 2.0",
-  "@lectureModelInfo": {
-    "placeholders": {
-      "version": {"type": "String"},
-      "size": {"type": "int"}
-    }
-  },
   "dictionaryDnsOff": "DNS off · Local filter only",
   "@dictionaryDnsOff": {},
+  "lectureModelInfo": "{engine} {version} · {size} MiB · {license}",
+  "@lectureModelInfo": {
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      },
+      "size": {
+        "type": "int"
+      },
+      "license": {
+        "type": "String"
+      }
+    }
+  },
   "dictionaryDoh": "DNS over HTTPS",
   "@dictionaryDoh": {},
   "dictionaryFilterNotice": "Cross-origin resource redirects are blocked.",

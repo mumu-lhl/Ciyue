@@ -743,7 +743,12 @@ class _ConversationPageState extends State<ConversationPage>
                 m == LectureModel.fa ? l.languageNameFa : l.languageNameEn,
               ),
               subtitle: Text(
-                l.lectureModelInfo(m.version, m == LectureModel.fa ? 53 : 40),
+                l.lectureModelInfo(
+                  "Vosk",
+                  m.version,
+                  m == LectureModel.fa ? 53 : 40,
+                  "Apache 2.0",
+                ),
               ),
               trailing: m.installed(modelRoot!)
                   ? IconButton(

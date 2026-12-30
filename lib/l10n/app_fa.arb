@@ -1,13 +1,7 @@
 {
-  "lectureModelInfo": "Vosk {version} · {size} MiB · Apache 2.0",
-  "@lectureModelInfo": {
-    "placeholders": {
-      "version": {"type": "String"},
-      "size": {"type": "int"}
-    }
-  },
   "dictionaryDnsOff": "DNS خاموش · فقط فیلتر محلی",
   "@dictionaryDnsOff": {},
+  "lectureModelInfo": "{engine} {version} · {size} مبی‌بایت · {license}",
   "dictionaryDoh": "DNS روی HTTPS",
   "@dictionaryDoh": {},
   "dictionaryFilterNotice": "تغییرمسیر منابع به مبدأ دیگر مسدود می‌شود.",
