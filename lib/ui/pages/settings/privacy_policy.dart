@@ -20,7 +20,13 @@ class PrivacyPolicyPage extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 16,
+              // See the Hunspell page: keep the last row clear of the navigation bar.
+              bottom: 16 + MediaQuery.viewPaddingOf(context).bottom,
+            ),
             child: SingleChildScrollView(
               child: SelectionArea(
                 child: Card(
