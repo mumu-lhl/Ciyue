@@ -310,6 +310,42 @@ void main() {
       await TranslationSourcesConfig.saveEnabled(["google", "google"]);
       expect(TranslationSourcesConfig.loadEnabled(), ["google"]);
     });
+
+    // Registry as seen on Android: both on-device sources inserted before AI.
+    List<TranslationSource> androidRegistry() {
+      final registry = allTranslationSources.toList();
+      final insertAt = registry.indexWhere((s) => s.isAi);
+      registry.insertAll(insertAt, [offlineSource, companionAppSource]);
+      return registry;
+    }
+
+    test(
+      "adding companion app migrates only the legacy AI-first default",
+      () async {
+        final registry = androidRegistry();
+        final legacy = [
+          for (final s in allTranslationSources)
+            if (s.isAi) s.id,
+          for (final s in allTranslationSources)
+            if (!s.isAi && !s.requiresConfig) s.id,
+          for (final s in allTranslationSources)
+            if (!s.isAi && s.requiresConfig) s.id,
+        ];
+        await TranslationSourcesConfig.saveOrder(legacy);
+        expect(
+          TranslationSourcesConfig.loadOrder(registry: registry),
+          registry.map((s) => s.id).toList(),
+        );
+
+        final custom = [legacy[1], legacy.first, ...legacy.skip(2)];
+        await TranslationSourcesConfig.saveOrder(custom);
+        expect(TranslationSourcesConfig.loadOrder(registry: registry), [
+          ...custom,
+          offlineSource.id,
+          companionAppSource.id,
+        ]);
+      },
+    );
   });
 
   group("source registry", () {
@@ -367,6 +403,18 @@ void main() {
     test("legacy ai id migrates to the current provider source", () {
       expect(migrateSourceId("google"), "google");
       expect(migrateSourceId("ai:openai"), "ai:openai");
+    });
+
+    test("on-device sources are Bergamot and the companion app only", () {
+      expect(offlineSource.isOnDevice, isTrue);
+      expect(companionAppSource.isOnDevice, isTrue);
+      expect(companionAppSource.id, "davidv");
+      expect(companionAppSource.requiresConfig, isFalse);
+      expect(companionAppSource.isAi, isFalse);
+      for (final s in allTranslationSources) {
+        if (s.id == offlineSource.id || s.id == companionAppSource.id) continue;
+        expect(s.isOnDevice, isFalse, reason: s.id);
+      }
     });
   });
 }

@@ -11,11 +11,11 @@ import "package:ciyue/models/translation_result.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/ai.dart"
     show ModelProviderManager, isAiProviderConfigured;
+import "package:ciyue/services/offline_translator.dart" show offlineText;
 import "package:ciyue/services/translation.dart";
 import "package:material_ui/material_ui.dart";
 
-/// Only this source is invoked by private offline and dictionary views.
-/// The multi-source page runs it only when explicitly enabled.
+/// Local Bergamot WASM engine, running inside this app on Android.
 class OfflineTranslatorSource extends TranslationSource {
   const OfflineTranslatorSource();
   @override
@@ -26,6 +26,8 @@ class OfflineTranslatorSource extends TranslationSource {
   bool get requiresConfig => false;
   @override
   bool get isConfigured => Platform.isAndroid;
+  @override
+  bool get isOnDevice => true;
 
   Future<List<String>> batch(List<String> texts, String from, String to) =>
       translateLocally(texts, from, to);
@@ -59,6 +61,39 @@ class OfflineTranslatorSource extends TranslationSource {
 
 const offlineSource = OfflineTranslatorSource();
 
+/// External `dev.davidv.translator` companion app, reached over AIDL.
+/// The text leaves this app's process but stays on the same device (offline,
+/// no per-use fee), so it is on-device in the [TranslationSource.isOnDevice]
+/// sense.
+class CompanionAppSource extends TranslationSource {
+  const CompanionAppSource();
+  @override
+  String get id => "davidv";
+  @override
+  String get name => "Offline Translator (companion app)";
+  @override
+  bool get requiresConfig => false;
+  @override
+  bool get isConfigured => Platform.isAndroid;
+  @override
+  bool get isOnDevice => true;
+
+  @override
+  Future<TranslationResult> translate(
+    BuildContext context, {
+    required String text,
+    required String sourceLanguage,
+    required String targetLanguage,
+  }) async {
+    if (text.trim().isEmpty) return TranslationResult(text: text);
+    return TranslationResult(
+      text: await offlineText(text, sourceLanguage, targetLanguage),
+    );
+  }
+}
+
+const companionAppSource = CompanionAppSource();
+
 /// A single translation source in the multi-source system.
 ///
 /// Implementations are protocol adapters ported from kiss-translator
@@ -78,6 +113,12 @@ abstract class TranslationSource {
 
   /// Whether this is an AI provider source (renders markdown output).
   bool get isAi => id.startsWith("ai:");
+
+  /// Whether the text stays on this device (cross-process calls to a local
+  /// companion app are still on-device: no network, no per-use fee).
+  /// Used as the single criterion for offline availability and the first-time
+  /// consent prompt before sending entry text off the device.
+  bool get isOnDevice => false;
 
   bool get isConfigured;
 
@@ -888,6 +929,7 @@ List<TranslationSource> get allTranslationSources => [
   const VolcengineFreeSource(),
   const YandexFreeSource(),
   if (Platform.isAndroid) offlineSource,
+  if (Platform.isAndroid) companionAppSource,
   for (final providerId in ModelProviderManager.modelProviders.keys)
     AiProviderSource(providerId),
   const DeepLXSource(),
@@ -941,11 +983,17 @@ class TranslationSourcesConfig {
       // new free-first default instead of freezing the old layout.
       // Sources added after the order was saved are appended above, so
       // compare only the saved ids against the legacy layout. AI providers and
-      // the Android-only Bergamot source may have been added since then.
+      // the Android-only on-device sources (Bergamot, companion app) may have
+      // been added since then.
       final savedSet = saved.toSet();
       final onlyNewSourcesMissing = defaults
           .where((id) => !savedSet.contains(id))
-          .every((id) => id.startsWith("ai:") || id == offlineSource.id);
+          .every(
+            (id) =>
+                id.startsWith("ai:") ||
+                id == offlineSource.id ||
+                id == companionAppSource.id,
+          );
       if (onlyNewSourcesMissing &&
           _sameOrder(
             ordered.where(savedSet.contains).toList(),
