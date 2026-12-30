@@ -15,6 +15,9 @@ import "package:shared_preferences/shared_preferences.dart";
 
 class _EmptyPrefs extends Fake implements SharedPreferencesWithCache {
   @override
+  Future<void> setBool(String key, bool value) async {}
+
+  @override
   Future<void> setString(String key, String value) async {}
 
   @override
