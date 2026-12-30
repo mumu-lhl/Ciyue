@@ -407,8 +407,9 @@ class _ConversationPageState extends State<ConversationPage>
       setState(() => packStates[key] = state);
       if (selectedPack == key && state != "installed") selectPack(null);
     } catch (_) {
-      if (mounted && generation == id)
+      if (mounted && generation == id) {
         report(AppLocalizations.of(context)!.conversationInstallError);
+      }
     } finally {
       if (mounted && generation == id) setState(() => checking = false);
     }
@@ -425,8 +426,9 @@ class _ConversationPageState extends State<ConversationPage>
       );
       return worker.decode(mediaSamples(pcm));
     }
-    if (key == null)
+    if (key == null) {
       return (await channel.invokeMethod<String>("giviaDecode", pcm))!;
+    }
     return (await channel.invokeMethod<String>("faPack", {
       "id": key,
       "action": "Decode",
