@@ -30,6 +30,21 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
   Timer? timeout;
 
   @override
+  void initState() {
+    super.initState();
+    startLoadTimeout();
+  }
+
+  // WebView can stall before onLoadStart. Bound the entire attempt, including
+  // platform view creation, without extending the deadline on redirects.
+  void startLoadTimeout() {
+    timeout?.cancel();
+    timeout = Timer(const Duration(seconds: 45), () {
+      if (mounted && loading && !failed) showFailure();
+    });
+  }
+
+  @override
   void dispose() {
     timeout?.cancel();
     super.dispose();
@@ -89,6 +104,7 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
                     submitted = false;
                     failed = false;
                     loading = true;
+                    startLoadTimeout();
                   }),
                   child: Text(l.retry),
                 ),
@@ -119,10 +135,9 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
                 onLoadStart: (_, _) {
                   if (current != attempt) return;
                   generation++;
-                  timeout?.cancel();
-                  timeout = Timer(const Duration(seconds: 45), () {
-                    if (mounted && loading && !failed) showFailure();
-                  });
+                  if (loading && !failed && timeout?.isActive != true) {
+                    startLoadTimeout();
+                  }
                 },
                 onLoadStop: (controller, url) async {
                   if (!mounted || current != attempt || failed) return;
