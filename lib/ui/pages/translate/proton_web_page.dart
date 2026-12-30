@@ -26,7 +26,7 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
   bool failed = false;
   bool loading = true;
   bool submitted = false;
-  bool rendererGone = false;
+  bool discardView = false;
 
   Timer? timeout;
 
@@ -41,7 +41,7 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
   void startLoadTimeout() {
     timeout?.cancel();
     timeout = Timer(const Duration(seconds: 45), () {
-      if (mounted && loading && !failed) showFailure();
+      if (mounted && loading && !failed) showFailure(discard: true);
     });
   }
 
@@ -76,12 +76,13 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
     if (mounted && generation == id) showFailure();
   }
 
-  void showFailure() {
+  void showFailure({bool discard = false}) {
     timeout?.cancel();
     generation++;
     setState(() {
       loading = false;
       failed = true;
+      discardView = discardView || discard;
     });
   }
 
@@ -103,7 +104,7 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
                     generation++;
                     attempt++;
                     submitted = false;
-                    rendererGone = false;
+                    discardView = false;
                     failed = false;
                     loading = true;
                     startLoadTimeout();
@@ -111,7 +112,7 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
                   child: Text(l.retry),
                 ),
               ),
-            if (!rendererGone)
+            if (!discardView)
               Expanded(
                 child: InAppWebView(
                   key: ValueKey(attempt),
@@ -120,6 +121,7 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
                   ),
                   initialSettings: InAppWebViewSettings(
                     javaScriptBridgeEnabled: false,
+                    useOnRenderProcessGone: true,
                     allowFileAccess: false,
                     allowContentAccess: false,
                     thirdPartyCookiesEnabled: false,
@@ -140,8 +142,7 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
                   // exit. Discard the dead view and wait for an explicit retry.
                   onRenderProcessGone: (_, _) {
                     if (!mounted || current != attempt) return;
-                    rendererGone = true;
-                    showFailure();
+                    showFailure(discard: true);
                   },
                   onLoadStart: (_, _) {
                     if (!mounted || current != attempt || failed) return;
