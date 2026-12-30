@@ -96,7 +96,13 @@ enum LectureModel {
       final path = temp.path;
       await Isolate.run(() => unpack(path));
       if (!cancelled() && !installed(root)) {
-        await Directory("$path/$folder").rename("$root/$folder");
+        final destination = Directory("$root/$folder");
+        if (await destination.exists()) {
+          if (cancelled() || installed(root)) return;
+          await destination.delete(recursive: true);
+        }
+        if (cancelled() || installed(root)) return;
+        await Directory("$path/$folder").rename(destination.path);
       }
     } finally {
       await temp.delete(recursive: true);

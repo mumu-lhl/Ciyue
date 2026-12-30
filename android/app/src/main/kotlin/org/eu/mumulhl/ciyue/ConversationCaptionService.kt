@@ -21,7 +21,10 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
-internal class CaptionOverlay(val playback: Boolean, val floating: Boolean, val start: () -> Unit, val end: (Boolean) -> Unit, val drain: () -> Unit) {
+internal class CaptionOverlay(val playback: Boolean, val floating: Boolean, val start: () -> Unit, val drain: () -> Unit, val end: (Boolean) -> Unit) {
+    val ticket = java.util.UUID.randomUUID().toString()
+    var cancelled = false
+    var promoted = false
     var display: ((String) -> Unit)? = null
 }
 
@@ -43,43 +46,43 @@ class ConversationCaptionService : Service() {
 
     override fun onBind(intent: Intent?) = null
 
-    private fun requestStop() {
-        val link = connection
-        if (link != null && link === owner) link.drain() else end()
-    }
-
     private fun end() {
         connection?.end?.invoke(false)
         stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val link = owner
+        val ticket = intent?.getStringExtra("ticket")
+        val link = owner?.takeIf { it.ticket == ticket }
         if (intent?.action == STOP) {
-            requestStop()
+            if (link != null && connection === link) link.drain()
+            else if (owner == null) stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (intent == null || link == null) {
-            end()
-            return START_NOT_STICKY
-        }
-        if (connection === link) return START_NOT_STICKY
-        connection = link
-        val title = intent.getStringExtra("title").orEmpty()
-        val stop = intent.getStringExtra("stop").orEmpty()
+        val title = intent?.getStringExtra("title") ?: "Ciyue"
+        val stop = intent?.getStringExtra("stop").orEmpty()
         try {
             val manager = checkNotNull(getSystemService(NotificationManager::class.java))
             manager.createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
             val action = PendingIntent.getService(this, 0,
-                Intent(this, ConversationCaptionService::class.java).setAction(STOP),
+                Intent(this, ConversationCaptionService::class.java).setAction(STOP)
+                    .setData(android.net.Uri.parse("ciyue://lecture/$ticket"))
+                    .putExtra("ticket", ticket),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val notification = Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle(title).setOngoing(true)
                 .addAction(Notification.Action.Builder(null, stop, action).build()).build()
-            startForeground(4791, notification, if (link.playback)
+            startForeground(4791, notification, if (intent?.getBooleanExtra("playback", false) == true)
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                 else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            if (link == null || link.cancelled) {
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            link.promoted = true
+            if (connection === link) return START_NOT_STICKY
+            connection = link
             check(getSystemService(PowerManager::class.java)?.isInteractive == true)
             if (!receiverRegistered) {
                 registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
@@ -92,8 +95,8 @@ class ConversationCaptionService : Service() {
             if (link.floating) attach(title, stop)
             link.start()
         } catch (_: Exception) {
-            link.end(true)
-            stopSelf()
+            link?.end?.invoke(true)
+            stopSelf(startId)
         }
         return START_NOT_STICKY
     }
@@ -133,7 +136,7 @@ class ConversationCaptionService : Service() {
             }
         }
         panel.addView(caption)
-        panel.addView(Button(this).apply { text = stop; setOnClickListener { requestStop() } })
+        panel.addView(Button(this).apply { text = stop; setOnClickListener { connection?.drain?.invoke() } })
         wm.addView(panel, params)
         window = panel
         connection?.display = { caption.text = it }

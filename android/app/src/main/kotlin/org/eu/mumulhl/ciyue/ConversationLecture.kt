@@ -23,9 +23,9 @@ import kotlin.concurrent.thread
 
 internal class ConversationLecture(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "ciyue/lecture")
-    private class Session(val id: Int)
-    @Volatile private var session: Session? = null
-    @Volatile private var draining: Session? = null
+    private class Run(val id: Int)
+    @Volatile private var session: Run? = null
+    @Volatile private var draining: Run? = null
     private var overlay: CaptionOverlay? = null
 
     companion object { const val REQUEST = 4720 }
@@ -47,40 +47,37 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                     if (session != null || Build.VERSION.SDK_INT < 31) {
                         return@setMethodCallHandler result.error("busy", null, null)
                     }
-                    val current = Session(id)
-                    session = current
+                    val run = Run(id)
+                    session = run
                     val floating = call.argument<Boolean>("overlay") == true
                     val playback = call.argument<Boolean>("playback") == true
                     val streamPath = call.argument<String>("streamPath")
                     fun launch(token: Intent?) {
-                        if (session !== current) return
+                        if (session !== run) return
                         if (floating) check(Settings.canDrawOverlays(activity))
                         check(ConversationCaptionService.owner == null)
                         val link = CaptionOverlay(playback, floating, {
-                            if (session === current) {
+                            if (session === run) {
                                 if (playback) {
                                     val manager = checkNotNull(activity.getSystemService(MediaProjectionManager::class.java))
                                     val active = requireNotNull(manager.getMediaProjection(Activity.RESULT_OK, requireNotNull(token)))
                                     projection = active
                                     active.registerCallback(object : MediaProjection.Callback() {
                                         override fun onStop() {
-                                            if (session === current) finish(false)
+                                            if (session === run) finish(false)
                                         }
                                     }, Handler(Looper.getMainLooper()))
-                                    capture(current, streamPath, active)
-                                } else capture(current, streamPath)
+                                    capture(run, streamPath, active)
+                                } else capture(run, streamPath)
                             }
-                        }, { failed -> if (session === current) finish(failed) }, {
-                            if (session === current && draining !== current) {
-                                draining = current
-                                Handler(Looper.getMainLooper()).postDelayed({
-                                    if (session === current && draining === current) finish(true)
-                                }, 5000L)
-                            }
-                        })
+                        }, {
+                            if (session === run) channel.invokeMethod("requestDrain", id)
+                        }, { failed -> if (session === run) finish(failed) })
                         overlay = link
                         ConversationCaptionService.owner = link
                         activity.startForegroundService(Intent(activity, ConversationCaptionService::class.java)
+                            .putExtra("ticket", link.ticket)
+                            .putExtra("playback", playback)
                             .putExtra("title", call.argument<String>("title"))
                             .putExtra("stop", call.argument<String>("stop")))
                     }
@@ -90,7 +87,7 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                             pending = { launch(it) }
                             activity.startActivityForResult(manager.createScreenCaptureIntent(), REQUEST)
                         } else if (floating) launch(null)
-                        else capture(current, streamPath)
+                        else capture(run, streamPath)
                     } catch (_: Exception) {
                         stop()
                         return@setMethodCallHandler result.error("capture", null, null)
@@ -117,16 +114,16 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
     }
 
     @SuppressLint("MissingPermission")
-    private fun capture(current: Session, streamPath: String?, media: MediaProjection? = null) {
-        val id = current.id
+    private fun capture(run: Run, streamPath: String?, media: MediaProjection? = null) {
+        val id = run.id
         thread(name = "Ciyue lecture audio") {
             val backlog = CaptionBacklog {
                 activity.runOnUiThread {
-                    if (session === current) channel.invokeMethod("skipped", id)
+                    if (session === run) channel.invokeMethod("skipped", id)
                 }
             }
             try {
-                if (session !== current) return@thread
+                if (session !== run) return@thread
                 val mono = AudioFormat.CHANNEL_IN_MONO
                 val pcm = AudioFormat.ENCODING_PCM_16BIT
                 val min = AudioRecord.getMinBufferSize(16000, mono, pcm)
@@ -146,9 +143,9 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                     16000, mono, pcm, bufferBytes)
                 var stream: ConversationStream? = null
                 try {
-                    if (session !== current) return@thread
+                    if (session !== run) return@thread
                     if (streamPath != null) stream = ConversationStream(streamPath)
-                    if (session !== current) return@thread
+                    if (session !== run) return@thread
                     recorder.startRecording()
                     val origin = android.os.SystemClock.elapsedRealtime()
                     check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
@@ -159,20 +156,20 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                     var silent = false
                     val previewBusy = AtomicInteger()
                     val resumePreviews = java.util.concurrent.atomic.AtomicLong(0L)
-                    while (session === current && draining !== current) {
+                    while (session === run && draining !== run) {
                         var offset = 0
-                        while (offset < frame.size && session === current) {
+                        while (offset < frame.size && session === run) {
                             val count = recorder.read(frame, offset, frame.size - offset)
                             check(count > 0)
                             offset += count
                         }
-                        if (session !== current) break
+                        if (session !== run) break
                         elapsed += 20
                         if (media != null && silent != silence.push(frame)) {
                             silent = !silent
                             val event = if (silent) "silent" else "audible"
                             activity.runOnUiThread {
-                                if (session === current) channel.invokeMethod(event, id)
+                                if (session === run) channel.invokeMethod(event, id)
                             }
                         }
                         val update = stream?.accept(frame, elapsed, previewAvailable = previewBusy.get() == 0)
@@ -202,7 +199,7 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                         if (preview) previewBusy.incrementAndGet()
                         val sent = android.os.SystemClock.elapsedRealtime()
                         activity.runOnUiThread {
-                            if (session === current) channel.invokeMethod("chunk", chunk,
+                            if (session === run) channel.invokeMethod("chunk", chunk,
                                 object : MethodChannel.Result {
                                     override fun success(result: Any?) {
                                         if (preview && android.os.SystemClock.elapsedRealtime() - sent >= 800) {
@@ -212,12 +209,12 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                                     }
                                     override fun error(code: String, message: String?, details: Any?) = notImplemented()
                                     override fun notImplemented() {
-                                        if (session === current) finish(true)
+                                        if (session === run) finish(true)
                                     }
                                 })
                         }
                     }
-                    if (session === current && draining === current) {
+                    if (session === run && draining === run) {
                         recorder.stop()
                         val last = stream?.finish(elapsed)
                         val tail = frames?.finish()
@@ -226,7 +223,8 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                                 .apply { asShortBuffer().put(samples) }.array()
                         }
                         activity.runOnUiThread {
-                            if (session === current) {
+                            if (session === run) {
+                                stop()
                                 if (last != null) channel.invokeMethod("chunk", mapOf(
                                     "id" to id, "transcript" to last.text, "preview" to false,
                                     "originMs" to origin, "startMs" to last.start, "endMs" to last.end
@@ -237,7 +235,6 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                                     "endMs" to elapsed
                                 ))
                                 channel.invokeMethod("drained", id)
-                                stop()
                             }
                         }
                     }
@@ -246,9 +243,9 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
                     stream?.close()
                 }
             } catch (_: LinkageError) {
-                activity.runOnUiThread { if (session === current) finish(true) }
+                activity.runOnUiThread { if (session === run) finish(true) }
             } catch (_: Exception) {
-                activity.runOnUiThread { if (session === current) finish(true) }
+                activity.runOnUiThread { if (session === run) finish(true) }
             }
         }
     }
@@ -267,7 +264,8 @@ internal class ConversationLecture(private val activity: Activity, messenger: Bi
         projection = null
         if (overlay != null && ConversationCaptionService.owner === overlay) {
             ConversationCaptionService.owner = null
-            activity.stopService(Intent(activity, ConversationCaptionService::class.java))
+            overlay?.cancelled = true
+            if (overlay?.promoted == true) activity.stopService(Intent(activity, ConversationCaptionService::class.java))
         }
         overlay = null
     }

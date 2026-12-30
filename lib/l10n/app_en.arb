@@ -30,6 +30,8 @@
       }
     }
   },
+  "dictionaryDnsOff": "DNS off · Local filter only",
+  "@dictionaryDnsOff": {},
   "lectureModelInfo": "{engine} {version} · {size} MiB · {license}",
   "@lectureModelInfo": {
     "placeholders": {
@@ -47,8 +49,6 @@
       }
     }
   },
-  "dictionaryDnsOff": "DNS off · Local filter only",
-  "@dictionaryDnsOff": {},
   "dictionaryDoh": "DNS over HTTPS",
   "@dictionaryDoh": {},
   "dictionaryFilterNotice": "Cross-origin resource redirects are blocked.",

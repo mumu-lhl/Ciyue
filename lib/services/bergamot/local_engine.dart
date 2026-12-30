@@ -112,6 +112,13 @@ Future<List<String>> translateLocally(
         if (key.isEmpty) {
           response.headers.contentType = ContentType.html;
           response.write('<!doctype html><script src="local.js"></script>');
+        } else if (key == "translator-worker.js" && assets.containsKey(key)) {
+          response.headers.contentType = ContentType(
+            "application",
+            "javascript",
+          );
+          await response.addStream(assets[key]!.openRead());
+          response.add(utf8.encode(bergamotWorkerHook));
         } else if (key == "local.js") {
           response.headers.contentType = ContentType(
             "application",
@@ -128,9 +135,6 @@ Future<List<String>> translateLocally(
                 : "octet-stream",
           );
           await response.addStream(assets[key]!.openRead());
-          if (key == "translator-worker.js") {
-            response.add(utf8.encode(bergamotWorkerHook));
-          }
         } else {
           response.statusCode = 404;
         }

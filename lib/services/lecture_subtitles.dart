@@ -26,8 +26,7 @@ class LectureSubtitles {
       if (!vtt) out.writeln(i + 1);
       out.writeln("${stamp(c.start)} --> ${stamp(c.end)}");
       out.writeln(
-        c.text
-            .replaceAll("&", "&amp;")
+        (vtt ? c.text.replaceAll("&", "&amp;") : c.text)
             .replaceAll("<", "&lt;")
             .replaceAll(">", "&gt;"),
       );

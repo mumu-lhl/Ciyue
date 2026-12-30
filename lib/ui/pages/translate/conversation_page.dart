@@ -482,7 +482,8 @@ class _ConversationPageState extends State<ConversationPage>
   bool draining = false;
 
   Future<void> finishLecture() async {
-    if (lecture == null || draining || checking) {
+    if (draining) return;
+    if (lecture == null || checking) {
       stop();
       return;
     }
@@ -632,6 +633,7 @@ class _ConversationPageState extends State<ConversationPage>
         if (!mounted || id != generation) return;
       }
       if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        report(l.conversationLectureFailed);
         return;
       }
       final stream = continuous ? LectureModel.values.byName(from) : null;
@@ -683,6 +685,10 @@ class _ConversationPageState extends State<ConversationPage>
     final l = AppLocalizations.of(context)!;
     if (call.method != "chunk") {
       if (call.arguments != id) return;
+      if (call.method == "requestDrain") {
+        await finishLecture();
+        return;
+      }
       if (call.method == "drained") {
         receivedDrain = true;
         await queue.drained;
