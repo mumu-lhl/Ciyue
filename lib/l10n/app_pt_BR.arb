@@ -1,0 +1,141 @@
+{
+    "@@locale": "pt_BR",
+    "dictionaryDnsOff": "DNS desligado · Apenas filtro local",
+    "dictionaryDoh": "DNS sobre HTTPS",
+    "dictionaryFilterNotice": "Redirecionamentos de recursos de origem cruzada estão bloqueados.",
+    "dictionaryUdp": "DNS puro (UDP sem criptografia)",
+    "updateLocalAds": "Atualizar lista local",
+    "listUpdated": "Lista local atualizada",
+    "listUpdateError": "Atualização falhou. Regras anteriores mantidas.",
+    "searchModeFuzzy": "Difusa",
+    "dnsUnavailable": "DNS indisponível · somente filtro local",
+    "blockedRequests": "Requisições bloqueadas",
+    "unfilteredBrowser": "Abrir no navegador sem filtragem",
+    "searchModeWildcard": "Curinga (* ?)",
+    "lookupOnline": "Dicionários online",
+    "tapToLookup": "Toque nas palavras nas definições para buscar seu significado",
+    "addDictionary": "Por favor, primeiro adicione um dicionário nas configurações",
+    "startToSearch": "Comece uma busca de palavras :)",
+    "manageDictionaries": "Gerenciar dicionários",
+    "home": "Tela inicial",
+    "wordBook": "Livro de palavras",
+    "settings": "Configurações",
+    "permissionDenied": "Você tem que dar as permissões",
+    "close": "Fechar",
+    "search": "Buscar",
+    "fullTextSearch": "Busca com texto completo",
+    "searchInDefinitions": "Busca nas definições: {query}",
+    "@searchInDefinitions": {
+        "placeholders": {
+            "query": {
+                "type": "String"
+            }
+        }
+    },
+    "fullTextSearchHint": "Buscar palavras dentro das definições",
+    "buildFullTextIndex": "Criar índice",
+    "buildingFullTextIndex": "Criando índice…",
+    "fullTextIndexFailed": "Falha na criação de índice",
+    "fullTextIndex": "Índice da busca por texto completo",
+    "fullTextIndexNotBuilt": "Não foi criado ainda",
+    "rebuildFullTextIndex": "Recriar índice",
+    "deleteFullTextIndex": "Apagar índice",
+    "fullTextIndexOverview": "Visão geral do índice de busca por texto completo",
+    "searchModePrefix": "Prefixo",
+    "searchModeSuffix": "Sufixo",
+    "searchModeMultiWord": "Multi-palavras",
+    "searchModeFullText": "Texto completo",
+    "searchModeTooltip": "Modo de busca: {mode}",
+    "@searchModeTooltip": {
+        "placeholders": {
+            "mode": {
+                "type": "String"
+            }
+        }
+    },
+    "searchModeIndexNotBuilt": "Índice ainda não criado — toque para abrir a busca por texto completo",
+    "spellingSuggestions": "Sugestões ortográficas",
+    "phraseSuggestions": "Verbos frasais",
+    "@phraseSuggestions": {
+        "description": "Header above the headwords a phrase may be hiding, e.g. picked the phone up -> pick up, rufe dich an -> anrufen."
+    },
+    "wordParts": "Dividir em palavras",
+    "@wordParts": {
+        "description": "Header above the suggestions that read a long word as several shorter headwords, e.g. Anime + Cover."
+    },
+    "longVowelReadings": "Vogais longas escritas por extenso",
+    "@longVowelReadings": {
+        "description": "Header above the hiragana readings of a katakana word whose long vowels are written with ー, e.g. フーゾク -> ふうぞく, トーキョー -> とうきょう."
+    },
+    "theme": "Tema",
+    "dynamicColor": "Cor do Material Dynamic",
+    "dynamicColorDescription": "Usar esquema de cores dinâmicas do sistema",
+    "pureBlackDarkMode": "Modo escuro preto puro (AMOLED)",
+    "translateEntry": "Traduzir o verbete",
+    "restoreEntry": "Restaurar o original",
+    "entrySelection": "Traduzir apenas o texto selecionado",
+    "copy": "Copiar",
+    "readLoudly": "Ler em voz alta",
+    "recommendedDictionaries": "Dicionários recomendados",
+    "feedback": "Dar opinião (feedback)",
+    "copied": "Copiado",
+    "export": "Exportar",
+    "import": "Importar",
+    "customFont": "Fonte personalizada",
+    "dictionaryEnabledAfterLoading": "O dicionário será habilitado quando o grupo atual terminar de carregar.",
+    "@dictionaryEnabledAfterLoading": {
+        "description": "Shown when a dictionary is enabled while the group it belongs to is still loading its dictionaries."
+    },
+    "dictionaryCustomCss": "CSS personalizado para o dicionário",
+    "dictionaryCustomCssDescription": "Aplicar CSS personalizado quando os verbetes forem abertos",
+    "dictionaryCustomCssHint": "Insira regras de CSS, por exemplo background-color: #f5f0e6;",
+    "dictionaryContentScale": "Zoom no verbete",
+    "dictionaryContentScaleDescription": "Dê zoom no conteúdo do verbete, deixando o restante do aplicativo como está",
+    "dictionaryBackgroundColorTitle": "Cor de fundo do dicionário",
+    "dictionaryBackgroundColorDescription": "Escolha uma cor de fundo confortável para a leitura",
+    "dictionaryBackgroundUseDefault": "Usar o padrão do dicionário",
+    "dictionaryDarkReaderTitle": "Modo de leitura escuro para as páginas do dicionário",
+    "dictionaryDarkReaderDescription": "Adaptar as cores do dicionário no modo escuro no Windows e Linux",
+    "chooseDictionaryBackgroundColor": "Escolha a cor de fundo",
+    "eInkMode": "Modo E-ink",
+    "eInkModeDescription": "Desligar movimento e exibir o verbete uma tela por vez",
+    "previousScreen": "Tela anterior",
+    "nextScreen": "Próxima tela",
+    "empty": "Vazio...",
+    "add": "Adicionar",
+    "autoExport": "Exportação automática",
+    "tags": "Etiquetas",
+    "addTag": "Adicionar etiqueta",
+    "tagName": "Nome da etiqueta",
+    "tagList": "Lista de etiquetas",
+    "remove": "Remover",
+    "confirm": "Confirmar",
+    "noResult": "Sem resultados",
+    "updateAnnouncement": "O anúncio de atualização para a versão {version}",
+    "@updateAnnouncement": {
+        "placeholders": {
+            "version": {
+                "type": "String"
+            }
+        }
+    },
+    "description": "Descrição",
+    "properties": "Propriedades",
+    "removeOneHistory": "Remover histórico",
+    "removeOneHistoryConfirm": "Tem certeza que quer remover '{word}' do histórico?",
+    "@removeOneHistoryConfirm": {
+        "placeholders": {
+            "word": {
+                "type": "String"
+            }
+        }
+    },
+    "clearHistory": "Limpar histórico",
+    "clearHistoryConfirm": "Tem certeza que quer limpar o histórico?",
+    "default_": "Padrão",
+    "manageGroups": "Gerenciar grupos",
+    "exportFileName": "Exportar nome do arquivo",
+    "exportDirectory": "Exportar diretório",
+    "title": "Título",
+    "totalNumberOfEntries": "Número total de verbetes"
+}
