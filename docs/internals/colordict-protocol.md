@@ -140,10 +140,11 @@ by modern dictionaries such as [Ciyue](https://github.com/mumu-lhl/Ciyue),
 [DictTango](https://github.com/Jimex/DictTango-Android) and
 [Eudic](https://www.eudic.net/) (欧路), and by readers such as
 [Moon+ Reader](https://www.moondownload.com/),
-[FBReader](https://github.com/geometer/FBReaderJ) and
-[Legado](https://github.com/LegadoTeam/legado): `PROCESS_TEXT` solves "get the
-word there", while the ColorDict protocol additionally solves "don't cover the
-line I'm reading".
+[FBReader](https://github.com/geometer/FBReaderJ),
+[Legado](https://github.com/LegadoTeam/legado) and
+[Legado with MD3](https://github.com/HapeLee/legado-with-MD3): `PROCESS_TEXT`
+solves "get the word there", while the ColorDict protocol additionally solves
+"don't cover the line I'm reading".
 
 ## Ecosystem at a glance
 
@@ -157,6 +158,7 @@ implementing either side:
 | [KOReader](https://github.com/koreader/koreader) | Mostly `ACTION_SEND`; its `colordictAction` actually sends `aard2.lookup` | No |
 | [Readest](https://github.com/readest/readest) | `ACTION_PROCESS_TEXT` | No (bundled StarDict/MDict parsing) |
 | [Legado](https://github.com/LegadoTeam/legado) (LegadoTeam fork) | ColorDict protocol | Yes (computed from the selection) |
+| [Legado with MD3](https://github.com/HapeLee/legado-with-MD3) (HapeLee fork) | ColorDict protocol | Yes (computed from the selection) |
 
 Note that having "ColorDict" in the name does not guarantee this protocol is used:
 [KOReader](https://github.com/koreader/koreader)'s dictionary table lists
