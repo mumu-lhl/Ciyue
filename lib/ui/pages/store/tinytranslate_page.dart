@@ -146,7 +146,7 @@ class _TinyTranslatePageState extends State<TinyTranslatePage> {
         children: [
           SwitchListTile(
             title: Text(l.tinyPrefer),
-            subtitle: Text(l.tinyHelp),
+            subtitle: Text(l.tinyTranslateHelp),
             value: active,
             onChanged: busy || !TinyStore.canToggle(active, installed)
                 ? null

@@ -2144,7 +2144,7 @@
   "@tinySize": {"placeholders": {"amount": {"type": "String"}}},
   "@bergamotTitle": {"placeholders": {"section": {"type": "String"}, "count": {"type": "int"}}},
   "tinyPrefer": "Prefer TinyTranslate",
-  "tinyHelp": "Install two languages, then turn this on for direct offline translation. Other pairs still use Bergamot. The first download includes the shared engine. Choose the built-in translator instead of the companion.",
+  "tinyTranslateHelp": "Install two languages, then turn this on for direct offline translation. Other pairs still use Bergamot. The first download includes the shared engine. Choose the built-in translator instead of the companion.",
   "storeTitle": "Resource Store",
   "@storeTitle": {},
   "storeSettings": "Store Settings",
