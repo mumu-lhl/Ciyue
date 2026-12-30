@@ -202,11 +202,8 @@ jobs:
             $extraArgs += "--dart-define=BUILD_TIMESTAMP=$timestamp"
           }
 
-          # VS 2026 / MSVC 14.51 turns use of <experimental/coroutine> into
-          # STL1011 static assertion failures. Some transitive Flutter Windows
-          # plugins still include those headers, so suppress the compatibility
-          # warning globally until the upstream plugins move to C++20 <coroutine>.
-          $env:CL = "/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS $env:CL"
+          # The MSVC 14.51 STL1011 opt-out for <experimental/coroutine> lives in
+          # windows/CMakeLists.txt, so local builds get the same treatment.
 
           # CMake otherwise leaves the Visual Studio build at its default
           # parallelism, which makes the native Windows build unnecessarily
