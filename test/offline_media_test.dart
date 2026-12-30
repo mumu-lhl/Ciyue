@@ -6,6 +6,57 @@ import "package:ciyue/services/offline_media.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("prefer a sustained pause over an isolated silent frame", () {
+    final pcm = Uint8List(32000 * 14)..fillRange(0, 32000 * 14, 10);
+    pcm.fillRange(320000, 320000 + 3 * 640, 1);
+    pcm.fillRange(352000, 352640, 0);
+    final parts = speechWindows(pcm).toList();
+    expect(parts.first.end, 10040);
+    expect(parts.last.start, 10040);
+    expect(parts.last.end, 14000);
+  });
+
+  test("batch retains timing and isolates failed cues", () async {
+    final lines = [
+      for (var i = 0; i < 4; i++)
+        (text: "$i", start: i * 100, end: i * 100 + 80),
+    ];
+    final seen = <String>[];
+    var calls = 0;
+    await translateMediaGroup(
+      lines,
+      (texts) async {
+        calls++;
+        return texts.map((s) => "t$s").toList();
+      },
+      () => true,
+      (line, value) => seen.add("${line.start}:$value"),
+    );
+    expect(calls, 1);
+    expect(seen.join(","), "0:t0,100:t1,200:t2,300:t3");
+    seen.clear();
+    await translateMediaGroup(
+      lines,
+      (texts) async {
+        if (texts.length > 1) return ["wrong length"];
+        if (texts.single == "2") throw StateError("unsupported");
+        return texts;
+      },
+      () => true,
+      (line, value) => seen.add("${line.end}:$value"),
+    );
+    expect(seen.join(","), "80:0,180:1,280:,380:3");
+    var active = true;
+    await translateMediaGroup(
+      lines,
+      (texts) async {
+        active = false;
+        return texts;
+      },
+      () => active,
+      (_, _) => fail("late result"),
+    );
+  });
   test("channel PCM can start at an odd byte offset", () {
     final bytes = Uint8List.fromList([0, 1, 0, 255, 255]);
     expect(

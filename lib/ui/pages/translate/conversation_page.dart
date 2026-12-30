@@ -1797,23 +1797,44 @@ class _ConversationPageState extends State<ConversationPage>
       final translated = <String>[];
       final cues = LectureSubtitles();
       var failed = false;
+      final pending = <MediaLine>[];
+      final external = externalTranslator;
+      bool activeImport() => mounted && generation == id;
+      Future<void> flush() async {
+        await translateMediaGroup(
+          pending,
+          (texts) async {
+            final inputs = image
+                ? [bookTranslationInput(texts.single, from)]
+                : texts;
+            if (external) {
+              return [await offlineText(inputs.single, from, target)];
+            }
+            return offlineSource.batch(inputs, from, target);
+          },
+          activeImport,
+          (line, output) {
+            final text = line.text;
+            original.add(text);
+            failed |= output.isEmpty;
+            if (output.isNotEmpty) translated.add(output);
+            if (!image) {
+              cues.add(
+                line.start,
+                line.end,
+                output.isEmpty ? text : "$text — $output",
+              );
+            }
+          },
+        );
+        pending.clear();
+      }
+
       Future<void> accept(String raw, int start, int end) async {
         final text = raw.trim();
-        if (text.isEmpty || !mounted || generation != id) return;
-        original.add(text);
-        String output = "";
-        try {
-          final input = image ? bookTranslationInput(text, from) : text;
-          output = (await translateLocal(input, from, target)).trim();
-        } catch (_) {
-          // Preserve the transcript even when the language pair is missing.
-        }
-        if (!mounted || generation != id) return;
-        failed |= output.isEmpty;
-        if (output.isNotEmpty) translated.add(output);
-        if (!image) {
-          cues.add(start, end, output.isEmpty ? text : "$text — $output");
-        }
+        if (text.isEmpty || !activeImport()) return;
+        pending.add((text: text, start: start, end: end));
+        if (image || external || pending.length == 4) await flush();
       }
 
       if (image) {
@@ -1845,6 +1866,7 @@ class _ConversationPageState extends State<ConversationPage>
               : await worker.decode(mediaSamples(window.data));
           await accept(text, window.start, window.end);
         }
+        if (pending.isNotEmpty) await flush();
       }
       if (!mounted || generation != id) return;
       if (original.isEmpty) {

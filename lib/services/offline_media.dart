@@ -4,7 +4,7 @@ import "dart:typed_data";
 Int16List mediaSamples(Uint8List data) =>
     Uint8List.fromList(data).buffer.asInt16List();
 
-/// Split at a quiet 20 ms frame near each boundary. Keep time in samples to
+/// Prefer sustained pauses over isolated quiet frames. Keep time in samples to
 /// avoid rounding drift across long recordings.
 Iterable<({int start, int end, Uint8List data})> speechWindows(
   Uint8List pcm, {
@@ -17,16 +17,27 @@ Iterable<({int start, int end, Uint8List data})> speechWindows(
   while (start < pcm.length) {
     var end = pcm.length;
     if (end - start > maximum) {
-      var minimum = double.infinity;
-      for (var i = start + maximum; i >= start + 32000 * 9; i -= 640) {
+      var minimum = 1 << 30;
+      final limit = start + maximum;
+      final lookAhead = pcm.length - limit >= 640 ? 640 : 0;
+      int? newer, newest;
+      for (var i = limit + lookAhead; i >= start + 32000 * 9 - 640; i -= 640) {
         var energy = 0;
         for (var j = i - 640; j < i; j += 2) {
           energy += samples.getInt16(j, Endian.little).abs();
         }
-        if (energy < minimum) {
-          end = i;
-          minimum = energy.toDouble();
+        // If the file ends mid-frame, reuse the last complete frame as context.
+        if (i == limit && lookAhead == 0) newer = energy;
+        // Score the middle frame twice, so short gaps still count.
+        if (newer != null && newest != null) {
+          final score = energy + 2 * newer + newest;
+          if (score < minimum) {
+            minimum = score;
+            end = i + 640;
+          }
         }
+        newest = newer;
+        newer = energy;
       }
     }
     yield (
@@ -35,6 +46,47 @@ Iterable<({int start, int end, Uint8List data})> speechWindows(
       data: Uint8List.sublistView(pcm, start, end),
     );
     start = end;
+  }
+}
+
+typedef MediaLine = ({String text, int start, int end});
+
+/// Keep one translation session per small group, preserving the original cue
+/// positions even if the engine rejects a group or returns a malformed list.
+Future<void> translateMediaGroup(
+  List<MediaLine> lines,
+  Future<List<String>> Function(List<String>) translate,
+  bool Function() active,
+  void Function(MediaLine, String) emit,
+) async {
+  if (lines.isEmpty || !active()) return;
+  if (lines.length > 1) {
+    List<String>? outputs;
+    try {
+      outputs = await translate([for (final line in lines) line.text]);
+    } catch (_) {
+      // Retry separately to isolate an unsupported sentence.
+    }
+    if (!active()) return;
+    if (outputs != null &&
+        outputs.length == lines.length &&
+        outputs.every((s) => s.trim().isNotEmpty)) {
+      for (var i = 0; i < lines.length; i++) {
+        emit(lines[i], outputs[i].trim());
+      }
+      return;
+    }
+  }
+  for (final line in lines) {
+    if (!active()) return;
+    var output = "";
+    try {
+      output = (await translate([line.text])).single.trim();
+    } catch (_) {
+      // Keep the transcript and its timing if translation is unavailable.
+    }
+    if (!active()) return;
+    emit(line, output);
   }
 }
 
