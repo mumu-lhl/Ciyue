@@ -254,11 +254,25 @@ class EntryTranslation extends StatefulWidget {
 }
 
 class _EntryTranslationState extends State<EntryTranslation> {
-  bool external = false;
+  bool get external => offlineTranslationBackend.value == companionAppSource.id;
   String sourceLanguage = "auto";
   String? chosenLanguage;
   String get language => chosenLanguage ?? resolveTranslateTargetDefault();
   bool selected = false, busy = false, failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    offlineTranslationBackend.addListener(_onBackendChanged);
+  }
+
+  @override
+  void dispose() {
+    offlineTranslationBackend.removeListener(_onBackendChanged);
+    super.dispose();
+  }
+
+  void _onBackendChanged() => setState(() {});
   Future<void> apply(bool restore) async {
     setState(() {
       busy = true;
@@ -327,7 +341,11 @@ class _EntryTranslationState extends State<EntryTranslation> {
               absorbing: busy,
               child: PackPanel(
                 external: external,
-                onChanged: (v) => setState(() => external = v),
+                onChanged: (v) => unawaited(
+                  setOfflineTranslationBackend(
+                    v ? companionAppSource.id : offlineSource.id,
+                  ),
+                ),
               ),
             ),
             if (!external && !busy)

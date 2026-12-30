@@ -94,6 +94,38 @@ class CompanionAppSource extends TranslationSource {
 
 const companionAppSource = CompanionAppSource();
 
+/// Unified preference for the on-device offline translation backend.
+const offlineTranslationBackendKey = "offlineTranslationBackend";
+const legacyConversationExternalKey = "conversationExternal";
+
+/// Shared selection of which on-device backend the offline translation UIs
+/// use: [offlineSource.id] (Bergamot) or [companionAppSource.id] (davidv).
+/// Centralizing it removes the four independent `external` booleans that used
+/// to drift between entry translation, the offline page and conversation.
+final offlineTranslationBackend = ValueNotifier<String>(offlineSource.id);
+
+/// Resolves the backend from prefs, migrating the legacy `conversationExternal`
+/// boolean (which was the only persisted toggle and defaulted to true in the
+/// conversation page). Call once after `initPrefs()`.
+void loadOfflineTranslationBackend() {
+  final stored = prefs.getString(offlineTranslationBackendKey);
+  if (stored != null &&
+      (stored == companionAppSource.id || stored == offlineSource.id)) {
+    offlineTranslationBackend.value = stored;
+    return;
+  }
+  final legacy = prefs.getBool(legacyConversationExternalKey);
+  offlineTranslationBackend.value = legacy == true
+      ? companionAppSource.id
+      : offlineSource.id;
+}
+
+Future<void> setOfflineTranslationBackend(String id) async {
+  assert(id == offlineSource.id || id == companionAppSource.id);
+  offlineTranslationBackend.value = id;
+  await prefs.setString(offlineTranslationBackendKey, id);
+}
+
 /// A single translation source in the multi-source system.
 ///
 /// Implementations are protocol adapters ported from kiss-translator

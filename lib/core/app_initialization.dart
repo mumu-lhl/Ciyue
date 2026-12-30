@@ -21,6 +21,8 @@ import "package:ciyue/services/selection_text_provider.dart";
 import "package:ciyue/services/selection_watcher.dart";
 import "package:ciyue/services/selection_watcher_x11.dart";
 import "package:ciyue/services/startup.dart";
+import "package:ciyue/services/translation_sources.dart"
+    show loadOfflineTranslationBackend;
 import "package:ciyue/services/tts.dart";
 import "package:ciyue/services/updater.dart";
 import "package:ciyue/services/web_server_service.dart";
@@ -587,6 +589,7 @@ Future<void> restartLookupBubble({
 const preferencesAllowList = <String>{
   "conversationWhisper",
   "conversationExternal",
+  "offlineTranslationBackend",
   "conversationShenava",
   "conversationShenavaFull",
   "currentDictionaryGroupId",
@@ -731,6 +734,9 @@ Future<void> initPrefs() async {
       allowList: preferencesAllowList,
     ),
   );
+
+  // Migrate/load the shared on-device translation backend before UI builds.
+  loadOfflineTranslationBackend();
 
   talker.info("Shared preferences initialized successfully.");
 }

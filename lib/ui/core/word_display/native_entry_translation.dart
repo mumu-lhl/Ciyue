@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:ciyue/viewModels/translate_view_model.dart"
     show resolveTranslateTargetDefault;
 import "package:ciyue/services/translation_sources.dart";
@@ -48,11 +50,25 @@ class NativeEntryTranslation extends StatefulWidget {
 }
 
 class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
-  bool external = false;
+  bool get external => offlineTranslationBackend.value == companionAppSource.id;
   String sourceLanguage = "auto";
   String? target;
   bool busy = false, failed = false;
   String output = "";
+
+  @override
+  void initState() {
+    super.initState();
+    offlineTranslationBackend.addListener(_onBackendChanged);
+  }
+
+  @override
+  void dispose() {
+    offlineTranslationBackend.removeListener(_onBackendChanged);
+    super.dispose();
+  }
+
+  void _onBackendChanged() => setState(() {});
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -64,7 +80,11 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
           absorbing: busy,
           child: PackPanel(
             external: external,
-            onChanged: (v) => setState(() => external = v),
+            onChanged: (v) => unawaited(
+              setOfflineTranslationBackend(
+                v ? companionAppSource.id : offlineSource.id,
+              ),
+            ),
           ),
         ),
         if (!external && !busy)
