@@ -3,16 +3,23 @@ import "dart:async";
 
 import "package:ciyue/services/bergamot/language_packs.dart";
 import "package:ciyue/services/offline_translator.dart";
+import "package:ciyue/services/translation_sources.dart"
+    show
+        companionAppSource,
+        offlineSource,
+        offlineTranslationBackend,
+        setOfflineTranslationBackend;
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/language_names.dart";
 import "package:dio/dio.dart";
 import "package:file_selector/file_selector.dart";
 import "package:material_ui/material_ui.dart";
 
+/// Shared on-device backend selector (Bergamot language packs vs the davidv
+/// companion app). Reads and writes the unified [offlineTranslationBackend], so
+/// every host that embeds this panel stays in sync without its own toggle state.
 class PackPanel extends StatefulWidget {
-  const PackPanel({super.key, required this.external, required this.onChanged});
-  final bool external;
-  final ValueChanged<bool> onChanged;
+  const PackPanel({super.key});
   @override
   State<PackPanel> createState() => _PackPanelState();
 }
@@ -22,11 +29,23 @@ class _PackPanelState extends State<PackPanel> {
   Set<String> installed = {};
   String? error;
   double progress = 0;
+  bool get external => offlineTranslationBackend.value == companionAppSource.id;
+
   @override
   void initState() {
     super.initState();
+    offlineTranslationBackend.addListener(_onBackendChanged);
     unawaited(refresh());
   }
+
+  @override
+  void dispose() {
+    offlineTranslationBackend.removeListener(_onBackendChanged);
+    token?.cancel();
+    super.dispose();
+  }
+
+  void _onBackendChanged() => setState(() {});
 
   Future<void> refresh() async {
     try {
@@ -35,12 +54,6 @@ class _PackPanelState extends State<PackPanel> {
     } on FileSystemException {
       if (mounted) setState(() => error = "");
     }
-  }
-
-  @override
-  void dispose() {
-    token?.cancel();
-    super.dispose();
   }
 
   Future<void> change(
@@ -89,10 +102,16 @@ class _PackPanelState extends State<PackPanel> {
       children: [
         SwitchListTile(
           title: Text(l.useCompanionTranslator),
-          value: widget.external,
-          onChanged: token == null ? widget.onChanged : null,
+          value: external,
+          onChanged: token == null
+              ? (v) => unawaited(
+                  setOfflineTranslationBackend(
+                    v ? companionAppSource.id : offlineSource.id,
+                  ),
+                )
+              : null,
         ),
-        if (widget.external)
+        if (external)
           const OfflineSetup()
         else ...[
           if (token != null) ...[

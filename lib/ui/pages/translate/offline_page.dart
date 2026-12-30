@@ -109,14 +109,7 @@ class _OfflinePageState extends State<OfflinePage> {
         children: [
           AbsorbPointer(
             absorbing: busy,
-            child: PackPanel(
-              external: external,
-              onChanged: (v) => unawaited(
-                setOfflineTranslationBackend(
-                  v ? companionAppSource.id : offlineSource.id,
-                ),
-              ),
-            ),
+            child: const PackPanel(),
           ),
           AbsorbPointer(
             absorbing: busy,

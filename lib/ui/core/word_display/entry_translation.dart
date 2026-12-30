@@ -3,8 +3,11 @@ import "dart:convert";
 
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/services/bergamot/pack_panel.dart";
-import "package:ciyue/services/entry_translation_cache.dart";
+import "package:ciyue/services/offline_translation.dart";
 import "package:ciyue/services/offline_translator.dart";
+
+export "package:ciyue/services/offline_translation.dart"
+    show translateEntrySnippets;
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/word_display/entry_pager.dart";
@@ -200,52 +203,6 @@ Future<void> showActiveEntryTranslation(BuildContext context) async {
   await showEntryTranslation(context, controller);
 }
 
-/// Translate [texts] one by one through [translate], tolerating individual
-/// refusals while bounding the total failure window to [deadline]. Once the
-/// window expires, remaining positions are padded with empty strings so
-/// translations already collected still reach __ciyueApplyTranslations. If
-/// every snippet fails, throw so the caller shows a failure. [shouldCancel] is
-/// checked before each request so dismissal stops further native bindings.
-Future<List<String>> translateEntrySnippets(
-  List<String> texts,
-  String target, {
-  Future<String> Function(String, String)? translate,
-  DateTime Function()? now,
-  bool Function()? shouldCancel,
-  Duration deadline = const Duration(seconds: 60),
-}) async {
-  final run = translate ?? entryTranslations.translate;
-  final clock = now ?? DateTime.now;
-  final values = <String>[];
-  // Native companion calls each have a 60s timeout and report every failure as
-  // "unavailable", so a hung companion would otherwise start a fresh 60s
-  // request for every remaining snippet. Bound the total failure window so
-  // refusal recovery stays, but an unresponsive companion fails fast.
-  final failureDeadline = clock().add(deadline);
-  var stopped = false;
-  for (final text in texts) {
-    if (shouldCancel?.call() ?? false) return values;
-    if (stopped) {
-      values.add("");
-      continue;
-    }
-    try {
-      values.add(await run(text, target));
-    } catch (_) {
-      // Empty value means "no translation" to __ciyueApplyTranslations:
-      // one refused snippet must not discard the whole entry. Once the failure
-      // window expires, pad remaining positions with empty values so
-      // already-collected translations still get applied.
-      if (clock().isAfter(failureDeadline)) stopped = true;
-      values.add("");
-    }
-  }
-  if (values.every((value) => value.isEmpty)) {
-    throw StateError("Entry translation failed");
-  }
-  return values;
-}
-
 class EntryTranslation extends StatefulWidget {
   const EntryTranslation(this.controller, {super.key});
   final InAppWebViewController controller;
@@ -290,26 +247,18 @@ class _EntryTranslationState extends State<EntryTranslation> {
           throw StateError("No entry text");
         }
         final target = language;
-        final List<String> values;
-        if (external) {
-          values = await translateEntrySnippets(
-            texts.cast<String>(),
-            target,
-            shouldCancel: () => !mounted,
-          );
-        } else {
-          var remaining = 32000;
-          for (final text in texts.cast<String>()) {
-            remaining -= text.length;
-            if (!mounted) return;
-            if (remaining < 0) throw StateError("Entry too long");
-          }
-          values = await offlineSource.batch(
-            texts.cast<String>(),
-            sourceLanguage,
-            target,
-          );
+        var remaining = 32000;
+        for (final text in texts.cast<String>()) {
+          remaining -= text.length;
+          if (!mounted) return;
+          if (remaining < 0) throw StateError("Entry too long");
         }
+        final values = await translateOnDeviceBatch(
+          texts.cast<String>(),
+          sourceLanguage,
+          target,
+          shouldCancel: () => !mounted,
+        );
         if (!mounted) return;
         final ok = await web.evaluateJavascript(
           source:
@@ -337,17 +286,7 @@ class _EntryTranslationState extends State<EntryTranslation> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AbsorbPointer(
-              absorbing: busy,
-              child: PackPanel(
-                external: external,
-                onChanged: (v) => unawaited(
-                  setOfflineTranslationBackend(
-                    v ? companionAppSource.id : offlineSource.id,
-                  ),
-                ),
-              ),
-            ),
+            AbsorbPointer(absorbing: busy, child: const PackPanel()),
             if (!external && !busy)
               OfflineLanguage(
                 sourceLanguage,

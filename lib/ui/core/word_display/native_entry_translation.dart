@@ -1,11 +1,9 @@
-import "dart:async";
-
 import "package:ciyue/viewModels/translate_view_model.dart"
     show resolveTranslateTargetDefault;
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/services/bergamot/pack_panel.dart";
-import "package:ciyue/services/entry_translation_cache.dart";
-import "package:ciyue/services/offline_translator.dart";
+import "package:ciyue/services/offline_translation.dart";
+import "package:ciyue/services/offline_translator.dart" show OfflineLanguage;
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:material_ui/material_ui.dart";
 import "package:xml/xml.dart";
@@ -76,17 +74,7 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
     return ExpansionTile(
       title: Text(l.translateEntry),
       children: [
-        AbsorbPointer(
-          absorbing: busy,
-          child: PackPanel(
-            external: external,
-            onChanged: (v) => unawaited(
-              setOfflineTranslationBackend(
-                v ? companionAppSource.id : offlineSource.id,
-              ),
-            ),
-          ),
-        ),
+        AbsorbPointer(absorbing: busy, child: const PackPanel()),
         if (!external && !busy)
           OfflineLanguage(
             sourceLanguage,
@@ -113,16 +101,11 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
                     failed = false;
                   });
                   try {
-                    final result = !external
-                        ? (await offlineSource.batch(
-                            [widget.text],
-                            sourceLanguage,
-                            language,
-                          )).single
-                        : await entryTranslations.translate(
-                            widget.text,
-                            language,
-                          );
+                    final result = (await translateOnDeviceBatch(
+                      [widget.text],
+                      sourceLanguage,
+                      language,
+                    )).single;
                     if (mounted) setState(() => output = result);
                   } catch (_) {
                     if (mounted) setState(() => failed = true);

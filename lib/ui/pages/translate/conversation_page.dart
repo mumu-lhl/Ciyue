@@ -1247,14 +1247,7 @@ class _ConversationPageState extends State<ConversationPage>
             if (local)
               IgnorePointer(
                 ignoring: busy,
-                child: PackPanel(
-                  external: externalTranslator,
-                  onChanged: (value) => unawaited(
-                    setOfflineTranslationBackend(
-                      value ? companionAppSource.id : offlineSource.id,
-                    ),
-                  ),
-                ),
+                child: const PackPanel(),
               ),
           ],
         ),
