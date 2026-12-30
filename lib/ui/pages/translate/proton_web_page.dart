@@ -26,6 +26,7 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
   bool failed = false;
   bool loading = true;
   bool submitted = false;
+  bool rendererGone = false;
 
   Timer? timeout;
 
@@ -102,6 +103,7 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
                     generation++;
                     attempt++;
                     submitted = false;
+                    rendererGone = false;
                     failed = false;
                     loading = true;
                     startLoadTimeout();
@@ -109,60 +111,69 @@ class _ProtonWebPageState extends State<ProtonWebPage> {
                   child: Text(l.retry),
                 ),
               ),
-            Expanded(
-              child: InAppWebView(
-                key: ValueKey(attempt),
-                initialUrlRequest: URLRequest(
-                  url: WebUri(protonWeb.toString()),
-                ),
-                initialSettings: InAppWebViewSettings(
-                  javaScriptBridgeEnabled: false,
-                  allowFileAccess: false,
-                  allowContentAccess: false,
-                  thirdPartyCookiesEnabled: false,
-                  useShouldOverrideUrlLoading: true,
-                  mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
-                ),
-                shouldOverrideUrlLoading: (_, action) async {
-                  final url = action.request.url;
-                  if (url == null ||
-                      url.scheme != "https" ||
-                      (action.isForMainFrame && !isProtonPage(url))) {
-                    return NavigationActionPolicy.CANCEL;
-                  }
-                  return NavigationActionPolicy.ALLOW;
-                },
-                onLoadStart: (_, _) {
-                  if (current != attempt) return;
-                  generation++;
-                  if (loading && !failed && timeout?.isActive != true) {
-                    startLoadTimeout();
-                  }
-                },
-                onLoadStop: (controller, url) async {
-                  if (!mounted || current != attempt || failed) return;
-                  timeout?.cancel();
-                  if (url == null || !isProtonPage(url)) {
+            if (!rendererGone)
+              Expanded(
+                child: InAppWebView(
+                  key: ValueKey(attempt),
+                  initialUrlRequest: URLRequest(
+                    url: WebUri(protonWeb.toString()),
+                  ),
+                  initialSettings: InAppWebViewSettings(
+                    javaScriptBridgeEnabled: false,
+                    allowFileAccess: false,
+                    allowContentAccess: false,
+                    thirdPartyCookiesEnabled: false,
+                    useShouldOverrideUrlLoading: true,
+                    mixedContentMode:
+                        MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
+                  ),
+                  shouldOverrideUrlLoading: (_, action) async {
+                    final url = action.request.url;
+                    if (url == null ||
+                        url.scheme != "https" ||
+                        (action.isForMainFrame && !isProtonPage(url))) {
+                      return NavigationActionPolicy.CANCEL;
+                    }
+                    return NavigationActionPolicy.ALLOW;
+                  },
+                  // Android terminates the host app for an unhandled renderer
+                  // exit. Discard the dead view and wait for an explicit retry.
+                  onRenderProcessGone: (_, _) {
+                    if (!mounted || current != attempt) return;
+                    rendererGone = true;
                     showFailure();
-                    return;
-                  }
-                  final id = ++generation;
-                  await fill(controller, id).timeout(
-                    const Duration(seconds: 30),
-                    onTimeout: () {
-                      if (mounted && generation == id) showFailure();
-                    },
-                  );
-                },
-                onReceivedError: (_, request, _) {
-                  if (mounted &&
-                      current == attempt &&
-                      request.isForMainFrame == true) {
-                    showFailure();
-                  }
-                },
+                  },
+                  onLoadStart: (_, _) {
+                    if (!mounted || current != attempt || failed) return;
+                    generation++;
+                    if (loading && timeout?.isActive != true) {
+                      startLoadTimeout();
+                    }
+                  },
+                  onLoadStop: (controller, url) async {
+                    if (!mounted || current != attempt || failed) return;
+                    timeout?.cancel();
+                    if (url == null || !isProtonPage(url)) {
+                      showFailure();
+                      return;
+                    }
+                    final id = ++generation;
+                    await fill(controller, id).timeout(
+                      const Duration(seconds: 30),
+                      onTimeout: () {
+                        if (mounted && generation == id) showFailure();
+                      },
+                    );
+                  },
+                  onReceivedError: (_, request, _) {
+                    if (mounted &&
+                        current == attempt &&
+                        request.isForMainFrame == true) {
+                      showFailure();
+                    }
+                  },
+                ),
               ),
-            ),
           ],
         ),
       ),
