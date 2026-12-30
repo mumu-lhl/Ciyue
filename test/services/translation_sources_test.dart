@@ -109,9 +109,9 @@ void main() {
       await prefs.remove("translationSourcesEnabled");
     });
 
-    test("default order contains all 29 sources", () {
+    test("default order contains all 30 sources", () {
       final order = TranslationSourcesConfig.loadOrder();
-      expect(order.length, 29);
+      expect(order.length, 30);
       expect(order.first, "google");
       expect(
         order,
@@ -286,7 +286,7 @@ void main() {
       final order = TranslationSourcesConfig.loadOrder();
       expect(order.first, "baidu");
       expect(order[1], "google");
-      expect(order.length, 29);
+      expect(order.length, 30);
     });
 
     test("round-trip enabled list", () async {
