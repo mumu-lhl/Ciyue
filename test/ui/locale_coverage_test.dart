@@ -1,5 +1,6 @@
 import "package:ciyue/core/localization_delegates.dart";
 import "package:ciyue/core/locale_utils.dart";
+import "package:ciyue/models/language.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/pages/settings/appearance/language_selector.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -35,6 +36,16 @@ void main() {
     // The decorative script must not leak into provider-facing features.
     expect(functionalLanguageCode("zh_Seal"), "zh");
     expect(functionalLanguageCode("zh_HK"), "zh_HK");
+  });
+
+  test("regional UI locales normalize to provider-facing language codes", () {
+    expect(localeFromLanguageCode("pt_BR"), const Locale("pt", "BR"));
+    expect(functionalLanguageCode("pt_BR"), "pt");
+    expect(functionalLanguageCode("pt"), "pt");
+    expect(functionalLanguageCode("uk"), "uk");
+    for (final code in ["pt", "uk"]) {
+      expect(languageMap.containsKey(code), isTrue);
+    }
   });
 
   testWidgets("zh_Seal builds with the real localization delegates", (

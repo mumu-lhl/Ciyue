@@ -45,5 +45,11 @@ Locale? localeFromLanguageCode(String? code) {
 /// Language code for features that talk to AI or translation providers.
 ///
 /// `zh_Seal` is a decorative Chinese script, not a language providers know,
-/// so those features must use the underlying `zh` code.
-String functionalLanguageCode(String code) => code == "zh_Seal" ? "zh" : code;
+/// so those features use `zh`. `pt_BR` collapses to `pt` so providers that
+/// distinguish regional targets (e.g. DeepL's `PT-BR`) get a supported code;
+/// UI localization keeps the full `pt_BR` locale.
+String functionalLanguageCode(String code) => switch (code) {
+  "zh_Seal" => "zh",
+  "pt_BR" => "pt",
+  _ => code,
+};
