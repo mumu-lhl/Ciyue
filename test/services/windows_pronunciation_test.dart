@@ -104,4 +104,36 @@ void main() {
     expect(finishEspeakWave(Uint8List(48)), isNull);
     expect(finishEspeakWave(data.sublist(0, 44)), isNull);
   });
+
+  test("data chunk is found after an extra chunk moves it off offset 36", () {
+    // "fmt "(16 payload) + "fact"(4 payload) + "data"(8 payload)
+    final data = Uint8List(64);
+    final header = ByteData.sublistView(data);
+    data.setAll(0, "RIFF".codeUnits);
+    data.setAll(8, "WAVEfmt ".codeUnits);
+    header.setUint32(16, 16, Endian.little);
+    data.setAll(36, "fact".codeUnits);
+    header.setUint32(40, 4, Endian.little);
+    data.setAll(48, "data".codeUnits);
+    header.setUint32(52, 0x7ffff000, Endian.little);
+    data.setAll(56, [9, 8, 7, 6, 5, 4, 3, 2]);
+
+    final wav = finishEspeakWave(data);
+    expect(wav, isNotNull);
+    expect(header.getUint32(4, Endian.little), data.length - 8);
+    expect(header.getUint32(52, Endian.little), 8);
+    expect(wav!.sublist(56), [9, 8, 7, 6, 5, 4, 3, 2]);
+  });
+
+  test("a chunk with a placeholder size before data is rejected", () {
+    final data = Uint8List(48);
+    final header = ByteData.sublistView(data);
+    data.setAll(0, "RIFF".codeUnits);
+    data.setAll(8, "WAVEfmt ".codeUnits);
+    header.setUint32(16, 0x7fffffff, Endian.little);
+    data.setAll(36, "data".codeUnits);
+    data.setAll(44, [1, 2, 3, 4]);
+
+    expect(finishEspeakWave(data), isNull);
+  });
 }
