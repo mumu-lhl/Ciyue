@@ -143,14 +143,14 @@
               const q = rest.indexOf('?');
               const payload = q < 0 ? rest : rest.slice(0, q);
               const query = q < 0 ? '' : rest.slice(q + 1);
-              let anchor = '';
-              if (query) {
-                anchor = new URLSearchParams(query).get('gdanchor') || '';
-              }
+              const params = new URLSearchParams(query);
+              // Dot-only headwords travel in ?word= because a dot-only path
+              // segment is normalized away; URLSearchParams already decodes it.
+              const wordParam = params.get('word');
               window.parent.postMessage({
                 type: 'LOOKUP',
-                word: __decode(payload),
-                anchor: anchor,
+                word: wordParam !== null ? wordParam : __decode(payload),
+                anchor: params.get('gdanchor') || '',
                 dictId: '${item.dictId}'
               }, '*');
             } else if (href.startsWith('entry://')) {
