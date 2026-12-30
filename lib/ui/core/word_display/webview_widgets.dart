@@ -851,6 +851,14 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
               }
             },
           ),
+          ContextMenuItem(
+            id: 4,
+            title: locale.translateSelectionInTab,
+            action: () {
+              final text = _selectedText.trim();
+              if (text.isNotEmpty) openTranslateWithText?.call(text);
+            },
+          ),
         ],
         onCreateContextMenu: (hitTestResult) async {
           final selected = await _webViewController?.getSelectedText() ?? "";

@@ -62,6 +62,11 @@ bool suppressSearchSuggestionAutoOpen = false;
 // of its own, so Esc from an entry has to reach the right box through this.
 FocusNode? pageSearchFocusNode;
 
+// Switches to the translate tab and seeds its input with selected entry text.
+// Installed by the main shell; entry context menus call it without needing a
+// reference to the main page.
+void Function(String)? openTranslateWithText;
+
 // Reading mode's key bindings, while the reading tab is on screen.
 //
 // The bridge in the entry WebView has no page context: on Android, and while a

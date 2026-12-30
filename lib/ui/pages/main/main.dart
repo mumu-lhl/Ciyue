@@ -36,6 +36,10 @@ class MainPage {
   static void Function(int)? _setScreenIndex;
   static void Function({int? dictId, String? word})? _openReading;
 
+  /// Text handed over by the entry context menu ("Translate"): the translate
+  /// tab listens and fills its input box when this changes.
+  static final pendingTranslateText = ValueNotifier<String?>(null);
+
   static void Function(int) get setScreenIndex => _setScreenIndex!;
   static set setScreenIndex(void Function(int) callback) =>
       _setScreenIndex = callback;
@@ -406,6 +410,11 @@ class _HomeState extends ConsumerState<Home> {
       });
     };
 
+    openTranslateWithText = (String text) {
+      MainPage.pendingTranslateText.value = text;
+      _selectDestination(1);
+    };
+
     if (Platform.isAndroid) {
       unawaited(
         HomeWidget.initiallyLaunchedFromHomeWidget().then(_handleWidgetClick),
@@ -418,6 +427,8 @@ class _HomeState extends ConsumerState<Home> {
 
   @override
   void dispose() {
+    openTranslateWithText = null;
+    MainPage.pendingTranslateText.value = null;
     unawaited(_widgetClickSubscription?.cancel());
     super.dispose();
   }

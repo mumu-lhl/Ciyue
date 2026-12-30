@@ -154,6 +154,8 @@
   "@entryTranslationSourceHint": {},
   "entryTranslationSourceNotSet": "Not set",
   "@entryTranslationSourceNotSet": {},
+  "translateSelectionInTab": "Translate in Translate tab",
+  "@translateSelectionInTab": {},
   "entryTranslationOnDevice": "On device",
   "@entryTranslationOnDevice": {},
   "entryTranslationOffDeviceConfirm": "Sending the entry text to {source} over the internet. Continue?",

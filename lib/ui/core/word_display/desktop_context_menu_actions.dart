@@ -1,3 +1,4 @@
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/services/audio.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -38,6 +39,10 @@ Future<void> showDesktopContextMenu({
       const PopupMenuDivider(),
       PopupMenuItem(value: "copy", child: Text(l10n.copy)),
       PopupMenuItem(value: "readAloud", child: Text(l10n.readLoudly)),
+      PopupMenuItem(
+        value: "translate",
+        child: Text(l10n.translateSelectionInTab),
+      ),
     ],
   );
   if (action == null || !context.mounted) return;
@@ -51,5 +56,7 @@ Future<void> showDesktopContextMenu({
       await Clipboard.setData(ClipboardData(text: word));
     case "readAloud":
       await playSoundOfWord(word, ref.read(audioModelProvider).mddAudioList);
+    case "translate":
+      openTranslateWithText?.call(word);
   }
 }
