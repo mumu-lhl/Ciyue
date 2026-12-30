@@ -189,6 +189,10 @@ class DictionaryEntryLinksTest(unittest.TestCase):
             name, sep, value = pair.partition("=")
             if sep and name == "gdanchor":
                 anchor = unquote(value)
+            elif sep and name == "word":
+                # Dot-only headwords travel in the query because a dot-only
+                # path segment is normalized away even when percent-encoded.
+                word = unquote(value)
         return word, anchor
 
     def word_of(self, url):
@@ -222,6 +226,21 @@ class DictionaryEntryLinksTest(unittest.TestCase):
                 self.assertFalse(self.targets)
             else:
                 self.assertEqual(unquote(self.targets[-1]), "ciyue-open-new-tab://localhost/?word=" + word)
+
+    def test_plain_click_dot_words_survive_url_normalization(self):
+        # A dot-only path segment (`.` / `..`) is normalized away by Chromium
+        # even when percent-encoded, so the headword rides in `?word=` and the
+        # *navigated* URL must still carry it. Assert on the CDP navigation
+        # event, not on get_attribute('href'), which is pre-normalization.
+        for word in (".", ".."):
+            self.targets.clear()
+            self.page.evaluate(
+                "w => document.body.innerHTML = '<a href=\"entry://' + w + '\">link</a>'",
+                word,
+            )
+            self.page.locator("a").click()
+            self.assertTrue(self.targets, word)
+            self.assertEqual(self.target_of(self.targets[-1]), (word, None))
 
     def test_issue_725_targets(self):
         # Minimal links from the three supplied MDX files. The visible text is

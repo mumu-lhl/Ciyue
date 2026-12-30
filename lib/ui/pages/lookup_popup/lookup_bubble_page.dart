@@ -104,7 +104,7 @@ class _LookupBubbleHostState extends State<LookupBubbleHost> {
         const FallbackWidgetsLocalizationsDelegate(),
         const FallbackCupertinoLocalizationsDelegate(),
       ],
-      supportedLocales: AppLocalizations.supportedLocales,
+      supportedLocales: appSupportedLocales,
       debugShowCheckedModeBanner: false,
       home: LookupBubblePage(onTap: widget.service.openLookup),
       builder: (context, child) {

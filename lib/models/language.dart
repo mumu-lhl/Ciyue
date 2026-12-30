@@ -21,6 +21,8 @@ const languageMap = {
   "fa": "فارسی",
   "bg": "Bulgarian",
   "vi": "Tiếng Việt",
+  "pt": "Portuguese",
+  "uk": "Ukrainian",
 };
 
 /// Exact aliases for the languages in [languageMap]. Each language covers

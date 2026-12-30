@@ -206,7 +206,12 @@ EntryLinkTarget wordFromEntryUrl(WebUri url) {
   }
 
   if (url.scheme == "gdlookup") {
-    final encodedWord = url.path.replaceFirst(RegExp(r"^/"), "");
+    final query = url.query;
+    // A dot-only headword lives in `?word=` because a dot-only path segment
+    // is normalized away by the URL parser even when percent-encoded.
+    final encodedWord = query.startsWith("word=")
+        ? query.substring(5).split("&").first
+        : url.path.replaceFirst(RegExp(r"^/"), "");
     String? anchor;
     try {
       anchor = url.queryParameters["gdanchor"];
