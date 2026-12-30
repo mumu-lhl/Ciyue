@@ -1,7 +1,7 @@
-import "dart:io";
 import "dart:async";
 
-import "package:ciyue/services/bergamot/language_packs.dart";
+import "package:ciyue/services/bergamot/language_packs.dart"
+    show installedPairs;
 import "package:ciyue/services/offline_translator.dart";
 import "package:ciyue/services/translation_sources.dart"
     show
@@ -11,12 +11,12 @@ import "package:ciyue/services/translation_sources.dart"
         setOfflineTranslationBackend;
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/language_names.dart";
-import "package:dio/dio.dart";
-import "package:file_selector/file_selector.dart";
+import "package:go_router/go_router.dart";
 import "package:material_ui/material_ui.dart";
 
-/// Manages Bergamot language packs (download, import, delete, progress).
-/// Reused by [PackPanel] and the entry-translation source panel.
+/// Shows installed Bergamot language packs and links to the Store where they
+/// are installed/uninstalled. Package downloads are handled entirely by the
+/// Store, so there is only one distribution pipeline.
 class BergamotPackConfig extends StatefulWidget {
   const BergamotPackConfig({super.key});
   @override
@@ -24,123 +24,48 @@ class BergamotPackConfig extends StatefulWidget {
 }
 
 class _BergamotPackConfigState extends State<BergamotPackConfig> {
-  CancelToken? token;
   Set<String> installed = {};
-  String? error;
-  double progress = 0;
 
   @override
   void initState() {
     super.initState();
-    unawaited(refresh());
+    unawaited(_refresh());
   }
 
-  @override
-  void dispose() {
-    token?.cancel();
-    super.dispose();
-  }
-
-  Future<void> refresh() async {
-    try {
-      final pairs = await installedPairs();
-      if (mounted) setState(() => installed = pairs);
-    } on FileSystemException {
-      if (mounted) setState(() => error = "");
-    }
-  }
-
-  Future<void> change(
-    String pair, {
-    bool remove = false,
-    bool manual = false,
-  }) async {
-    if (token != null) return;
-    final cancel = CancelToken();
-    setState(() {
-      token = cancel;
-      error = null;
-      progress = 0;
-    });
-    try {
-      if (remove) {
-        await removePair(pair);
-      } else {
-        final imports = manual ? await openFiles() : null;
-        if (!mounted || imports?.isEmpty == true) return;
-        await installPairs([pair], cancel, (i, total) {
-          if (mounted) setState(() => progress = i / total);
-        }, imports: imports);
-      }
-    } catch (_) {
-      if (mounted &&
-          (!cancel.isCancelled ||
-              cancel.cancelError?.error is PackSizeExceeded)) {
-        setState(() => error = pair);
-      }
-    } finally {
-      if (mounted) {
-        setState(() => token = null);
-        await refresh();
-      }
-    }
+  Future<void> _refresh() async {
+    final pairs = await installedPairs();
+    if (mounted) setState(() => installed = pairs);
   }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    String label(String code) =>
-        localizedLanguageName(code == "zh_hant" ? "zh_TW" : code, l);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (token != null) ...[
-          LinearProgressIndicator(value: progress == 0 ? null : progress),
-          TextButton(
-            onPressed: () => token?.cancel(),
-            child: Text(l.storeCancelDownload),
-          ),
-        ],
-        if (error != null) Text("${l.packFailed} $error"),
-        ExpansionTile(
+        ListTile(
           title: Text("${l.localModels} (${installed.length})"),
-          children: [
-            Text(l.packImportHelp),
-            for (final pair in modelCatalogue.keys)
-              ListTile(
-                title: Text(pair.split("-").map(label).join(" → ")),
-                subtitle: Text(
-                  "${(modelCatalogue[pair]!.fold<int>(0, (a, f) => a + f.bytes) / 1048576).toStringAsFixed(1)} MiB ${installed.contains(pair) ? l.storeInstalled : ""}",
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (installed.contains(pair))
-                      IconButton(
-                        tooltip: l.delete,
-                        onPressed: token == null
-                            ? () => change(pair, remove: true)
-                            : null,
-                        icon: const Icon(Icons.delete_outline),
+          subtitle: installed.isEmpty
+              ? null
+              : Text(
+                  installed
+                      .map(
+                        (pair) => pair
+                            .split("-")
+                            .map(
+                              (code) => localizedLanguageName(
+                                code == "zh_hant" ? "zh_TW" : code,
+                                l,
+                              ),
+                            )
+                            .join(" → "),
                       )
-                    else ...[
-                      IconButton(
-                        tooltip: l.storeOcrImportFiles,
-                        onPressed: token == null
-                            ? () => change(pair, manual: true)
-                            : null,
-                        icon: const Icon(Icons.file_open),
-                      ),
-                      IconButton(
-                        tooltip: l.storeDownload,
-                        onPressed: token == null ? () => change(pair) : null,
-                        icon: const Icon(Icons.download),
-                      ),
-                    ],
-                  ],
+                      .join("\n"),
                 ),
-              ),
-          ],
+          trailing: TextButton(
+            onPressed: () => context.go("/store?type=translation_model"),
+            child: Text(l.manageTranslationModels),
+          ),
         ),
       ],
     );
