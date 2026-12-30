@@ -72,9 +72,16 @@ def main():
               "-storepass:env", "VOICE_PASSWORD"]
     if not args.upload_existing:
         home.mkdir(mode=0o700)
-        subprocess.run(["keytool", "-genkeypair", *common, "-keyalg", "RSA", "-keysize",
-                        "4096", "-validity", "12000", "-dname", "CN=Ciyue Voice Companion"],
-                       env=env, check=True)
+        try:
+            subprocess.run(["keytool", "-genkeypair", *common, "-keyalg", "RSA", "-keysize",
+                            "4096", "-validity", "12000", "-dname", "CN=Ciyue Voice Companion"],
+                           env=env, check=True)
+        except (OSError, subprocess.CalledProcessError, KeyboardInterrupt):
+            try:
+                home.rmdir()  # Never remove a key or other partial output.
+            except OSError:
+                pass
+            raise
     cert = subprocess.check_output(["keytool", "-exportcert", *common], env=env)
     (home / "voice.cer").write_bytes(cert)
     print("Public SHA-256:", hashlib.sha256(cert).hexdigest())

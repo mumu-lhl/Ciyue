@@ -18,6 +18,20 @@ void main() {
     expect(companionLanguage("این یک متن فارسی است ۱۲"), "fa");
     expect(companionLanguage("English text ۱۲"), "en");
     expect(companionLanguage("سلام hi"), "fa");
+    expect(companionLanguage("تأثیر"), "fa");
+    expect(companionLanguage("تأثیر", detected: "ar"), isNull);
+    expect(
+      playbackTextFor(
+        isAndroid: true,
+        engine: stableCompanion,
+        language: companionPlaybackLanguage(
+          companionLanguage("یک hello text"),
+          "fa-IR",
+        ),
+        text: "یک hello text",
+      ),
+      "یِکْ hello text",
+    );
     expect(companionLanguage("۱۲۳!"), isNull);
     expect(companionLanguage("中文"), isNull);
     expect(companionLanguage("سلام https://example.com/hello"), "fa");

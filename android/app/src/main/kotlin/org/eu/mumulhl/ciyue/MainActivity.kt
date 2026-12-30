@@ -244,6 +244,7 @@ class MainActivity : FlutterActivity() {
                                 }
                             }
                             PackageInstaller.STATUS_SUCCESS -> finishVoice(true)
+                            PackageInstaller.STATUS_FAILURE_ABORTED -> finishVoice(null)
                             else -> finishVoice(false)
                         }
                     }
@@ -367,6 +368,7 @@ class MainActivity : FlutterActivity() {
             conversationExport?.complete(resultCode, data)
             return
         }
+        if (requestCode in 7302..7304 && voiceResult == null) return
         when (requestCode) {
             7304 -> {
                 stagedVoice?.delete()

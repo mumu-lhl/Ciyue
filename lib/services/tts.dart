@@ -83,12 +83,15 @@ String? companionLanguage(String text, {String? detected}) {
   var fa = 0, en = 0;
   for (final match in words) {
     final word = match[0]!;
+    if (RegExp(r"[پچژگکی]").hasMatch(word)) {
+      fa += 4;
+      continue;
+    }
     if (RegExp(r"[ةىأإؤ]|^(هذا|هذه|ذلك|الذي|التي|في|على|كيف|مرحبا|العربية)$")
         .hasMatch(word)) {
       return null;
     }
-    if (RegExp(r"[پچژگکی]|^(سلام|است|امروز|من|ما|از|را|در|به|با|خوب)$")
-        .hasMatch(word)) {
+    if (RegExp(r"^(سلام|است|امروز|من|ما|از|را|در|به|با|خوب)$").hasMatch(word)) {
       fa += 4;
     } else if (RegExp(r"^[ء-غف-يآ]+$").hasMatch(word)) {
       fa++;
@@ -145,7 +148,14 @@ Future<dynamic> speakWithVoice(
   if (isCancelled?.call() == true) return 0;
   if (await flutterTts.setLanguage(language) != 1) return 0;
   if (isCancelled?.call() == true) return 0;
-  return flutterTts.speak(language == "fa" ? persianSpeechText(text) : text);
+  return flutterTts.speak(
+    playbackTextFor(
+      isAndroid: true,
+      engine: settings.ttsEngine,
+      language: language,
+      text: text,
+    ),
+  );
 }
 
 /// Applies the user's TTS settings (engine, language, speech rate, pitch)
@@ -195,6 +205,15 @@ class TtsHelper {
 
   static String? _speaking;
   static int _generation = 0;
+
+  static Future<void> preview(String text, bool Function() mounted) async {
+    final engine = settings.ttsEngine;
+    final generation = ++_generation;
+    bool cancelled() =>
+        !mounted() || generation != _generation || engine != settings.ttsEngine;
+    await applyTtsSettings(flutterTts);
+    if (!cancelled()) await speakWithVoice(text, isCancelled: cancelled);
+  }
 
   /// Player shared by the Linux and Windows eSpeak fallbacks.
   static AudioPlayer? _wavPlayer;
@@ -276,7 +295,7 @@ class TtsHelper {
     String text, {
     bool stripMarkdown = true,
     void Function()? onUnavailable,
-    void Function()? onMissingPersianVoice,
+    void Function()? onMissingVoice,
   }) async {
     if (ttsDisabledByCommandLine) return;
     final clean = stripMarkdown ? TtsHelper.stripMarkdown(text) : text.trim();
@@ -297,18 +316,19 @@ class TtsHelper {
       }
       if (Platform.isWindows) {
         final language = settings.ttsLanguage;
-        if (language != null && isPersianVoice(language)) {
+        if (language != null && language.isNotEmpty) {
           _speaking = clean;
           final voices = await flutterTts.getLanguages as List;
           if (_generation != generation) return;
           if (windowsVoiceTag(language, voices) == null) {
             if (windowsEspeakPath() == null) {
               _speaking = null;
-              (onMissingPersianVoice ?? onUnavailable)?.call();
+              (onMissingVoice ?? onUnavailable)?.call();
               return;
             }
-            final wav = await windowsPersianSpeech(
+            final wav = await windowsEspeakSpeech(
               clean,
+              language: language,
               rate: settings.ttsSpeechRate,
               pitch: settings.ttsPitch,
             );

@@ -1093,20 +1093,20 @@ class TTSLanguages extends ConsumerWidget {
       children: [
         TitleText(locale.ttsLanguages),
         if (Platform.isWindows &&
-            isPersianVoice(settings.ttsLanguage) &&
+            settings.ttsLanguage != null &&
+            espeakSupportsLanguage(settings.ttsLanguage!) &&
             windowsEspeakPath() == null)
           FutureBuilder<dynamic>(
             future: flutterTts.getLanguages,
             builder: (context, snapshot) {
               final languages = snapshot.data;
               if (languages is! List ||
-                  windowsVoiceTag(settings.ttsLanguage ?? "fa", languages) !=
-                      null) {
+                  windowsVoiceTag(settings.ttsLanguage!, languages) != null) {
                 return const SizedBox.shrink();
               }
               return ListTile(
                 title: const Text("eSpeak NG"),
-                subtitle: Text(locale.windowsPersianVoiceMissing),
+                subtitle: Text(locale.windowsVoiceMissing),
                 trailing: const Icon(Icons.open_in_new),
                 onTap: () => launchUrl(
                   Uri.parse(
@@ -1238,8 +1238,10 @@ class TTSLanguages extends ConsumerWidget {
     // Keep setup-only options out of the installed voices used for defaults.
     final available = [
       ...ttsLanguages.whereType<String>(),
-      if (Platform.isWindows && windowsVoiceTag("fa-IR", ttsLanguages) == null)
-        "fa-IR",
+      if (Platform.isWindows)
+        ...windowsEspeakSetupLanguages.where(
+          (tag) => windowsVoiceTag(tag, ttsLanguages) == null,
+        ),
     ].where((item) => !currentFavorites.contains(item)).toList();
     if (available.isEmpty) return;
 
@@ -1368,8 +1370,7 @@ class _TTSSpeechControlsState extends State<TTSSpeechControls> {
                 await toggleSpeech(context, text);
                 return;
               }
-              await applyTtsSettings(flutterTts);
-              await speakWithVoice(text);
+              await TtsHelper.preview(text, () => mounted);
             },
           ),
         ),

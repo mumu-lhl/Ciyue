@@ -308,11 +308,9 @@ class AudioModel extends ChangeNotifier {
         }
         final native = windowsVoiceTag(language, voices);
         if (native == null) {
-          if (!isPersianVoice(language)) {
-            return PronunciationResult.unavailable;
-          }
-          final wav = await windowsPersianSpeech(
+          final wav = await windowsEspeakSpeech(
             word,
+            language: language,
             rate: settings.ttsSpeechRate,
             pitch: settings.ttsPitch,
           );
