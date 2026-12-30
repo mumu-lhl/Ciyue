@@ -7,6 +7,7 @@ import "package:ciyue/services/dictionary_lookup.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
 import "package:ciyue/ui/core/word_display/paging_buttons.dart";
+import "package:ciyue/ui/core/word_display/mobile_word_browser.dart";
 import "package:ciyue/ui/core/word_display/word_display.dart";
 import "package:ciyue/viewModels/home.dart";
 import "package:ciyue/viewModels/audio.dart";
@@ -67,11 +68,14 @@ void main() {
       ..port = 1;
     settings.dictionarySwitchStyle = DictionarySwitchStyle.tag;
     settings.aiExplainWord = false;
+    settings.eInkMode = false;
+    settings.screenPaging = false;
   });
 
   tearDown(() {
     dictManager.dicts.remove(dictId);
     settings.eInkMode = false;
+    settings.screenPaging = false;
     settings.refresh();
   });
 
@@ -82,7 +86,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    settings.eInkMode = true;
+    settings.screenPaging = true;
 
     final router = GoRouter(
       initialLocation: "/word/apple",
@@ -134,7 +138,8 @@ void main() {
     expect(find.byIcon(Icons.star_outline), findsNothing);
     expect(find.byIcon(Icons.chat_bubble_outline), findsNothing);
     expect(find.byIcon(Icons.copy), findsNothing);
-    // E-ink still pages the entry a screen at a time; reading mode keeps it.
+    // Screen paging still pages the entry a screen at a time; reading mode
+    // keeps it.
     expect(find.byType(PagingButton), findsNWidgets(2));
     expect(
       find.widgetWithIcon(IconButton, Icons.arrow_back_rounded),
@@ -154,10 +159,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final router = GoRouter(
+      initialLocation: "/word/hello",
       routes: [
         GoRoute(
-          path: "/",
-          builder: (_, _) => const WordDisplay(word: "hello"),
+          path: "/word/:word",
+          builder: (context, state) =>
+              MobileWordBrowser(initialWord: state.pathParameters["word"]!),
         ),
       ],
     );
@@ -198,8 +205,11 @@ void main() {
     expect(speaker, findsOneWidget);
     final last = find.text("suggestion-39");
     await tester.ensureVisible(last);
-    await tester.pumpAndSettle();
-    expect(tester.getRect(last).right, lessThan(tester.getRect(speaker).left));
+    await tester.pump();
+    expect(
+      tester.getRect(last).bottom,
+      lessThanOrEqualTo(tester.getRect(find.byType(MobileWordBottomBar)).top),
+    );
   });
 
   testWidgets("onlyDictId draws the entry even when the lookup is empty", (

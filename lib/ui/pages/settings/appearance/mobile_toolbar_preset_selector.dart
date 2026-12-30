@@ -3,9 +3,7 @@ import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/adaptive_segmented_button.dart";
 import "package:material_ui/material_ui.dart";
 
-/// Picks where the bookmark, pronunciation and paging buttons sit on a
-/// phone-sized entry page. The options are whole layouts rather than per
-/// button switches: a narrow bottom bar cannot hold every action at once.
+/// Picks how many rows the phone-sized entry bottom bar uses.
 class MobileToolbarPresetSelector extends StatefulWidget {
   const MobileToolbarPresetSelector({super.key});
 
@@ -28,11 +26,6 @@ class _MobileToolbarPresetSelectorState
         child: AdaptiveSegmentedButton<MobileToolbarPreset>(
           segments: [
             ButtonSegment(
-              value: MobileToolbarPreset.floating,
-              icon: const Icon(Icons.layers_outlined),
-              label: Text(locale.mobileToolbarPresetFloating),
-            ),
-            ButtonSegment(
               value: MobileToolbarPreset.bottomSingle,
               icon: const Icon(Icons.horizontal_rule),
               label: Text(locale.mobileToolbarPresetBottomSingle),
@@ -41,11 +34,6 @@ class _MobileToolbarPresetSelectorState
               value: MobileToolbarPreset.bottomDouble,
               icon: const Icon(Icons.drag_handle),
               label: Text(locale.mobileToolbarPresetBottomDouble),
-            ),
-            ButtonSegment(
-              value: MobileToolbarPreset.eInkPaging,
-              icon: const Icon(Icons.import_contacts_outlined),
-              label: Text(locale.mobileToolbarPresetEInkPaging),
             ),
           ],
           selected: {settings.mobileToolbarPreset},

@@ -76,8 +76,8 @@ void main() {
     expect(settings.contentScale, 1.2);
   });
 
-  test("defaults the mobile toolbar preset to floating", () {
-    expect(Settings().mobileToolbarPreset, MobileToolbarPreset.floating);
+  test("defaults the mobile toolbar preset to bottom single", () {
+    expect(Settings().mobileToolbarPreset, MobileToolbarPreset.bottomSingle);
   });
 
   test("persists the mobile toolbar preset", () async {
@@ -86,6 +86,109 @@ void main() {
 
     expect(settings.mobileToolbarPreset, MobileToolbarPreset.bottomDouble);
     expect(Settings().mobileToolbarPreset, MobileToolbarPreset.bottomDouble);
+  });
+
+  test("migrates the removed floating preset to bottom single", () async {
+    await otherIsolate().setString("mobileToolbarPreset", "floating");
+    await prefs.reloadCache();
+
+    final settings = Settings();
+    expect(settings.mobileToolbarPreset, MobileToolbarPreset.bottomSingle);
+    expect(settings.screenPaging, isFalse);
+  });
+
+  test("migrates eInkPaging to bottom single with screen paging on", () async {
+    await otherIsolate().setString("mobileToolbarPreset", "eInkPaging");
+    await prefs.reloadCache();
+
+    final settings = Settings();
+    expect(settings.mobileToolbarPreset, MobileToolbarPreset.bottomSingle);
+    expect(settings.screenPaging, isTrue);
+    expect(settings.eInkMode, isFalse);
+  });
+
+  test(
+    "migrates eInkMode to screen paging when the new key is absent",
+    () async {
+      await otherIsolate().setBool("eInkMode", true);
+      await prefs.reloadCache();
+
+      final settings = Settings();
+      expect(settings.eInkMode, isTrue);
+      expect(settings.screenPaging, isTrue);
+    },
+  );
+
+  test(
+    "an explicit screenPaging value wins over the e-ink migration",
+    () async {
+      await otherIsolate().setBool("eInkMode", true);
+      await otherIsolate().setBool("screenPaging", false);
+      await prefs.reloadCache();
+
+      final settings = Settings();
+      expect(settings.eInkMode, isTrue);
+      expect(settings.screenPaging, isFalse);
+    },
+  );
+
+  test(
+    "persists the migrated paging value so later e-ink changes keep it",
+    () async {
+      await otherIsolate().setBool("eInkMode", true);
+      await prefs.reloadCache();
+
+      final settings = Settings();
+      expect(settings.screenPaging, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(await otherIsolate().getBool("screenPaging"), isTrue);
+
+      await settings.setEInkMode(false);
+      await settings.reloadFromPrefs();
+
+      expect(settings.eInkMode, isFalse);
+      expect(settings.screenPaging, isTrue);
+    },
+  );
+
+  test(
+    "replacing a legacy eInkPaging preset keeps the migrated paging value",
+    () async {
+      await otherIsolate().setString("mobileToolbarPreset", "eInkPaging");
+      await prefs.reloadCache();
+
+      final settings = Settings();
+      expect(settings.screenPaging, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(await otherIsolate().getBool("screenPaging"), isTrue);
+
+      await settings.setMobileToolbarPreset(MobileToolbarPreset.bottomDouble);
+      await settings.reloadFromPrefs();
+
+      expect(settings.mobileToolbarPreset, MobileToolbarPreset.bottomDouble);
+      expect(settings.screenPaging, isTrue);
+    },
+  );
+
+  test("defaults bookmark placement to floating and persists", () async {
+    final settings = Settings();
+    expect(
+      settings.entrySecondaryActionsPlacement,
+      EntrySecondaryActionsPlacement.floating,
+    );
+
+    await settings.setEntrySecondaryActionsPlacement(
+      EntrySecondaryActionsPlacement.overflow,
+    );
+
+    expect(
+      settings.entrySecondaryActionsPlacement,
+      EntrySecondaryActionsPlacement.overflow,
+    );
+    expect(
+      Settings().entrySecondaryActionsPlacement,
+      EntrySecondaryActionsPlacement.overflow,
+    );
   });
 
   test("action button labels default to on and persist", () async {
