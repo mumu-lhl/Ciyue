@@ -1,3 +1,4 @@
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/app_initialization.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/models/dictionary_lookup.dart";
@@ -246,6 +247,57 @@ void main() {
       expect(dictionary.searchCalls, 2);
       expect(dictionary.lastQuery, "ａｐｐｌｅ");
       expect(find.text("Search in definitions: apple"), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "focus restored under suppression does not auto-open the suggestion view",
+    (tester) async {
+      final controller = SearchController();
+      addTearDown(controller.dispose);
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+      suppressSearchSuggestionAutoOpen = false;
+      searchSuggestionViewOpen = false;
+      addTearDown(() => suppressSearchSuggestionAutoOpen = false);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dictManagerModelProvider.overrideWith((ref) => DictManagerModel()),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: WordSearchBarWithSuggestions(
+                word: "apple",
+                controller: controller,
+                focusNode: focusNode,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // The ⋮ menu arms suppression when it opens, then returns focus to the
+      // search box on close; that focus gain must not open the suggestion view
+      // over the sheet the menu launched.
+      suppressSearchSuggestionAutoOpen = true;
+      focusNode.requestFocus();
+      await tester.pumpAndSettle();
+
+      expect(suppressSearchSuggestionAutoOpen, isFalse);
+      expect(controller.isOpen, isFalse);
+      expect(searchSuggestionViewOpen, isFalse);
+
+      // A later genuine focus gain still opens the view normally.
+      focusNode.unfocus();
+      await tester.pumpAndSettle();
+      focusNode.requestFocus();
+      await tester.pumpAndSettle();
+      expect(controller.isOpen, isTrue);
     },
   );
 }

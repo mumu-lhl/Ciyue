@@ -426,7 +426,13 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
         // Retry a failed membership read (and refresh any external change) when
         // the menu opens; the shared wordbookRevision listener keeps toggles
         // from the floating button in sync while this bar stays mounted.
-        onOpened: () => unawaited(_loadStar(invalidate: false)),
+        onOpened: () {
+          // Closing the menu returns focus to the entry's search box. Without
+          // this, _onFocusChanged auto-opens the suggestion view on top of any
+          // sheet/dialog launched by the menu (e.g. Translate entry).
+          suppressSearchSuggestionAutoOpen = true;
+          unawaited(_loadStar(invalidate: false));
+        },
         onSelected: (value) {
           switch (value) {
             case "retry_star":

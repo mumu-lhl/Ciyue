@@ -52,6 +52,12 @@ SearchController? activeSearchController;
 // the focus into the box instead. The view reports itself here.
 bool searchSuggestionViewOpen = false;
 
+// Set when a temporary overlay (e.g. the ⋮ overflow menu) takes focus so that
+// returning focus to the search box on close does not auto-open the suggestion
+// view over whatever the overlay launched (a bottom sheet, dialog, etc.).
+// Consumed once by the next focus gain in _onFocusChanged.
+bool suppressSearchSuggestionAutoOpen = false;
+
 // The search box the page on screen owns. The key bridge has no page context
 // of its own, so Esc from an entry has to reach the right box through this.
 FocusNode? pageSearchFocusNode;
