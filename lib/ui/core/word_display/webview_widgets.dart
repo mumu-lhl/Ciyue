@@ -928,6 +928,11 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         final pager = _entryPager;
         if (pager != null) unawaited(pager.syncPagingSetting());
         if (!widget.isExpansion) await _applyAnchor(controller);
+        // A word change reuses this WebView via loadData, so the active
+        // controller may be unchanged: re-probe the DOM for inserted translations.
+        if (identical(activeEntryTranslationController.value, controller)) {
+          unawaited(refreshEntryPageTranslated());
+        }
       },
       onWebViewCreated: (controller) async {
         _webViewController = controller;
@@ -1085,11 +1090,16 @@ class _WebviewDisplayDescriptionState
               valueListenable: _controller,
               builder: (context, controller, _) {
                 if (controller == null) return const SizedBox.shrink();
-                return IconButton(
-                  tooltip: AppLocalizations.of(context)!.translateEntry,
-                  icon: const Icon(Icons.translate),
-                  onPressed: () =>
-                      unawaited(showEntryTranslation(context, controller)),
+                return ValueListenableBuilder<bool>(
+                  valueListenable: entryPageTranslated,
+                  builder: (context, translated, _) => IconButton(
+                    tooltip: translated
+                        ? AppLocalizations.of(context)!.removeEntryTranslation
+                        : AppLocalizations.of(context)!.translateEntry,
+                    icon: const Icon(Icons.translate),
+                    onPressed: () =>
+                        unawaited(showEntryTranslation(context, controller)),
+                  ),
                 );
               },
             ),
@@ -1559,6 +1569,12 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
               unawaited(
                 controller.evaluateJavascript(source: textSelectionScript()),
               );
+              if (identical(
+                activeEntryTranslationController.value,
+                controller,
+              )) {
+                unawaited(refreshEntryPageTranslated());
+              }
               await _applyPendingAnchor(
                 controller,
                 ref,
@@ -1745,6 +1761,12 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
                       source: textSelectionScript(),
                     ),
                   );
+                  if (identical(
+                    activeEntryTranslationController.value,
+                    controller,
+                  )) {
+                    unawaited(refreshEntryPageTranslated());
+                  }
                   await _applyPendingAnchor(
                     controller,
                     ref,

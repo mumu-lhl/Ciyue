@@ -532,7 +532,11 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
                     children: [
                       const Icon(Icons.translate, size: 18),
                       const SizedBox(width: 8),
-                      Text(locale.translateEntry),
+                      Text(
+                        entryPageTranslated.value
+                            ? locale.removeEntryTranslation
+                            : locale.translateEntry,
+                      ),
                     ],
                   ),
                 ),

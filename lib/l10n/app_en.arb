@@ -142,6 +142,8 @@
   "@notSupport": {},
   "translateEntry": "Translate in page",
   "@translateEntry": {},
+  "removeEntryTranslation": "Remove in-page translation",
+  "@removeEntryTranslation": {},
   "restoreEntry": "Restore original",
   "@restoreEntry": {},
   "entrySelection": "Translate selected text only",

@@ -206,6 +206,48 @@ const detectEntryTranslationState = r"""
 }))()
 """;
 
+/// Whether the active entry WebView currently has inserted translations.
+/// Drives the "Translate in page" / "Remove in-page translation" toggle label.
+final entryPageTranslated = ValueNotifier<bool>(false);
+
+int _translationProbeGeneration = 0;
+
+/// Re-probes the active entry's DOM to keep [entryPageTranslated] in sync with
+/// page loads, word changes and active controller switches. A generation guard
+/// discards out-of-order results.
+Future<void> refreshEntryPageTranslated() async {
+  final controller = activeEntryTranslationController.value;
+  if (controller == null) {
+    entryPageTranslated.value = false;
+    return;
+  }
+  final gen = ++_translationProbeGeneration;
+  try {
+    final state = await controller.evaluateJavascript(
+      source: detectEntryTranslationState,
+    );
+    if (gen != _translationProbeGeneration) return;
+    entryPageTranslated.value = state is Map && state["translated"] == true;
+  } catch (_) {
+    if (gen == _translationProbeGeneration) {
+      entryPageTranslated.value = false;
+    }
+  }
+}
+
+void _onActiveEntryTranslationControllerChanged() =>
+    unawaited(refreshEntryPageTranslated());
+
+bool _activeEntryTranslationControllerListenerAttached = false;
+
+void _ensureActiveEntryTranslationControllerListener() {
+  if (_activeEntryTranslationControllerListenerAttached) return;
+  _activeEntryTranslationControllerListenerAttached = true;
+  activeEntryTranslationController.addListener(
+    _onActiveEntryTranslationControllerChanged,
+  );
+}
+
 /// Resolves the source language for entry translation using the same shared
 /// setting as AI word explanations ("fixed" including "auto", or "groupName").
 String resolveEntryTranslationSourceLanguage() {
@@ -249,6 +291,7 @@ Future<void> showEntryTranslation(
   InAppWebViewController controller,
 ) async {
   if (!context.mounted || _entryTranslationBusy) return;
+  _ensureActiveEntryTranslationControllerListener();
   final l = AppLocalizations.of(context)!;
   if (!hasEntryTranslationSource) {
     await Navigator.push<void>(
@@ -291,6 +334,7 @@ Future<void> showEntryTranslation(
     );
     if (action == EntryTranslationAction.restore) {
       await controller.evaluateJavascript(source: restoreEntryText);
+      entryPageTranslated.value = false;
       return;
     }
 
@@ -322,6 +366,7 @@ Future<void> showEntryTranslation(
           "window.__ciyueApplyTranslations && window.__ciyueApplyTranslations(${jsonEncode(values)})",
     );
     if (ok != true) throw StateError("Entry changed");
+    entryPageTranslated.value = true;
   } catch (_) {
     if (context.mounted) {
       unawaited(

@@ -290,6 +290,8 @@
   "@translate": {},
   "translateEntry": "页面内翻译",
   "@translateEntry": {},
+  "removeEntryTranslation": "页面内移除翻译",
+  "@removeEntryTranslation": {},
   "sourceLanguage": "源语言",
   "@sourceLanguage": {},
   "targetLanguage": "目标语言",
