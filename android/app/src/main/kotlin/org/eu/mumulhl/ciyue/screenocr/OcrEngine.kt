@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import java.io.Closeable
 import java.io.File
 import java.nio.FloatBuffer
+import java.nio.LongBuffer
 import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -20,9 +21,7 @@ import kotlin.math.roundToInt
  * Offline text recognition backed by PaddleOCR's PP-OCR models (Apache-2.0)
  * running on ONNX Runtime (MIT).
  *
- * The models are downloaded from the Resource Store and live in a directory
- * with `det.onnx`, `rec.onnx`, and `keys.txt`, so recognition works without a
- * network at capture time and the APK stays small. Detection is shared by
+ * Models come from the local Resource Store directory. Detection is shared by
  * every writing system; the recognition sessions of all enabled models run on
  * the same detected crops and the most confident line wins. This lets models
  * for different scripts work together on the same screenshot instead of
@@ -65,7 +64,12 @@ class OcrEngine(
         val inputName: String,
         val characters: List<String>,
         val scripts: Set<String>,
-    )
+    ) {
+        val ketab = KetabReaderContract.isKetabReader(
+            session.inputNames,
+            session.outputNames,
+        )
+    }
 
     private data class RecognizedLine(
         val line: OcrLine,
@@ -89,16 +93,16 @@ class OcrEngine(
                 try {
                     if (det == null) {
                         det = createSession(
-                            File(model.directory, DETECTION_FILE),
+                            model.open(DETECTION_FILE),
                             options,
                         )
                     }
                     rec = createSession(
-                        File(model.directory, RECOGNITION_FILE),
+                        model.open(RECOGNITION_FILE),
                         options,
                     )
-                    val characters = readCharacters(
-                        File(model.directory, KEYS_FILE),
+                    val characters = KetabReaderContract.readCharacters(
+                        File(model.directory, KetabReaderContract.KEYS_FILE),
                     )
                     loaded += Recognizer(
                         session = rec,
@@ -332,7 +336,11 @@ class OcrEngine(
         imageWidth: Int,
         imageHeight: Int,
     ): Pair<Float, RecognizedLine>? {
-        val output = run(recognizer.session, recognizer.inputName, input, shape)
+        val output = if (recognizer.ketab) {
+            runKetab(recognizer.session, input, shape[3].toInt())
+        } else {
+            run(recognizer.session, recognizer.inputName, input, shape)
+        }
         if (output.shape.size < 3) return null
         val timeSteps = output.shape[1].toInt()
         val classes = output.shape[2].toInt()
@@ -344,13 +352,27 @@ class OcrEngine(
             classes,
             recognizer.characters,
         )
-        val text = PaddlePostprocess.lineText(decoded)
+        val order = OcrTextScript.readingOrder(decoded.map { it.text }, recognizer.scripts)
+        val labels = decoded.map { it.text }.toMutableList()
+        // Mirrored delimiters in a visual RTL run face the other way in logical text.
+        if ("persian" in recognizer.scripts && labels.any { it in mirrored }) {
+            val visual = labels.joinToString("")
+            if (OcrTextScript.detect(visual) == "persian") {
+                val bidi = java.text.Bidi(visual, java.text.Bidi.DIRECTION_RIGHT_TO_LEFT)
+                var offset = 0
+                for ((index, label) in labels.withIndex()) {
+                    if (bidi.getLevelAt(offset) % 2 != 0) labels[index] = mirrored[label] ?: label
+                    offset += label.length
+                }
+            }
+        }
+        val text = order.joinToString("") { labels[it] }.trim()
         if (text.isBlank() || !OcrTextScript.hasWordCharacter(text)) return null
         val confidence = decoded.map { it.confidence }.average().toFloat()
         if (confidence < MIN_CONFIDENCE) return null
 
         val cells = PaddlePostprocess.charQuads(quad, decoded, timeSteps)
-        val elements = decoded.indices
+        val elements = order
             .filter { decoded[it].text.isNotBlank() }
             .map { index ->
                 val cell = cells.getOrNull(index)
@@ -364,7 +386,7 @@ class OcrEngine(
                     ).map { point -> clampPoint(point, imageWidth, imageHeight) }
                 }.orEmpty()
                 OcrElement(
-                    decoded[index].text,
+                    labels[index],
                     clampToImage(box, imageWidth, imageHeight),
                     polygon,
                 )
@@ -401,6 +423,37 @@ class OcrEngine(
         y = point.y.coerceIn(0f, imageHeight.toFloat()),
     )
 
+    // iw4p/ketab-ocr reader contract 1. Keep the original width separate
+    // from the padded stride so the trailing blank columns never get boxes.
+    private fun runKetab(session: OrtSession, rgb: FloatArray, width: Int): TensorOutput {
+        val stride = (width + 16 + 3) / 4 * 4
+        val area = width * RECOGNITION_HEIGHT
+        val ink = FloatArray(stride * RECOGNITION_HEIGHT)
+        for (i in 0 until area) {
+            val gray = 0.299f * rgb[i] + 0.587f * rgb[area + i] + 0.114f * rgb[2 * area + i]
+            ink[i / width * stride + i % width] = (1f - gray) * 0.5f
+        }
+        val shape = longArrayOf(1, 1, RECOGNITION_HEIGHT.toLong(), stride.toLong())
+        OnnxTensor.createTensor(environment, FloatBuffer.wrap(ink), shape).use { image ->
+            val widths = LongBuffer.wrap(longArrayOf(width.toLong()))
+            OnnxTensor.createTensor(environment, widths, longArrayOf(1)).use { sizes ->
+                session.run(mapOf("image" to image, "widths" to sizes)).use { outputs ->
+                    val scores = outputs.get("logprobs").get() as OnnxTensor
+                    val lengths = outputs.get("lengths").get() as OnnxTensor
+                    val dims = scores.info.shape.copyOf()
+                    require(dims.size == 3 && dims[0] == 1L && dims[2] > 0)
+                    val steps = lengths.longBuffer.get(0)
+                    require(steps in 0L..dims[1])
+                    dims[1] = steps
+                    val buffer = scores.floatBuffer
+                    val count = Math.toIntExact(steps * dims[2])
+                    val data = FloatArray(count) { kotlin.math.exp(buffer.get(it)) }
+                    return TensorOutput(data, dims)
+                }
+            }
+        }
+    }
+
     private fun run(
         session: OrtSession,
         inputName: String,
@@ -424,9 +477,12 @@ class OcrEngine(
     private data class TensorOutput(val data: FloatArray, val shape: LongArray)
 
     private companion object {
+        val mirrored = mapOf(
+            "(" to ")", ")" to "(", "[" to "]", "]" to "[", "{" to "}", "}" to "{",
+            "«" to "»", "»" to "«", "<" to ">", ">" to "<",
+        )
         const val DETECTION_FILE = "det.onnx"
         const val RECOGNITION_FILE = "rec.onnx"
-        const val KEYS_FILE = "keys.txt"
         const val DETECTION_MAX_SIDE = 1024
         const val RECOGNITION_HEIGHT = 48
         const val RECOGNITION_MAX_WIDTH = 3200
@@ -436,16 +492,11 @@ class OcrEngine(
             max(32, ((value + 16) / 32) * 32)
 
         fun createSession(
-            file: File,
+            input: java.io.InputStream,
             options: OrtSession.SessionOptions,
         ): OrtSession {
-            val bytes = file.readBytes()
+            val bytes = input.use { it.readBytes() }
             return OrtEnvironment.getEnvironment().createSession(bytes, options)
         }
-
-        fun readCharacters(file: File): List<String> =
-            file.bufferedReader(Charsets.UTF_8).use { reader ->
-                reader.readLines()
-            }
     }
 }

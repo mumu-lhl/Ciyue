@@ -52,6 +52,21 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
+# The runner sources are UTF-8, but they have no byte order mark, so MSVC
+# guesses their encoding from the system ANSI codepage. On a non-English
+# Windows (cp936, cp932, cp1251, ...) a single non-ASCII character in a
+# comment then trips C4819, and the /WX in APPLY_STANDARD_SETTINGS turns that
+# warning into C2220, failing the whole build. Read the sources as UTF-8.
+target_compile_options(${BINARY_NAME} PRIVATE /utf-8)
+
+
+# MSVC 14.51 (Visual Studio 2026) turns any use of <experimental/coroutine> into
+# a hard STL1011 error instead of the former deprecation warning.
+# flutter_inappwebview_windows still reaches that header through WebView2 and
+# C++/WinRT, so every target declared from here on opts out with the documented
+# macro until the upstream plugin moves to the C++20 <coroutine> header.
+# Defining it is a no-op on toolchains that predate the error.
+add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
 
 include(flutter/generated_plugins.cmake)
 

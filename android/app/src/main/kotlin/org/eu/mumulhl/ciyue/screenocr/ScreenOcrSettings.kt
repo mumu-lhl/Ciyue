@@ -29,6 +29,7 @@ object ScreenOcrSettings {
         CHINESE("chinese"),
         JAPANESE("japanese"),
         KOREAN("korean"),
+        PERSIAN("persian"),
         DEVANAGARI("devanagari");
 
         companion object {
@@ -38,7 +39,9 @@ object ScreenOcrSettings {
     }
 
     /** A downloaded OCR model directory and the scripts it recognizes. */
-    data class ActiveModel(val directory: File, val scripts: Set<String>)
+    data class ActiveModel(val directory: File, val scripts: Set<String>) {
+        fun open(name: String) = File(directory, name).inputStream()
+    }
 
     private val REQUIRED_MODEL_FILES = listOf("det.onnx", "rec.onnx", "keys.txt")
 

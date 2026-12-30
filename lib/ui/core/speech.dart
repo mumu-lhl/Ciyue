@@ -9,7 +9,7 @@ Future<void> toggleSpeech(BuildContext context, String text) async {
   await TtsHelper.toggleSpeak(
     text,
     onUnavailable: () => unavailable = true,
-    onMissingPersianVoice: () {
+    onMissingVoice: () {
       missingVoice = true;
       unavailable = true;
     },
@@ -17,7 +17,7 @@ Future<void> toggleSpeech(BuildContext context, String text) async {
   if (unavailable && context.mounted) {
     await ToastService.show(
       missingVoice
-          ? AppLocalizations.of(context)!.windowsPersianVoiceMissing
+          ? AppLocalizations.of(context)!.windowsVoiceMissing
           : AppLocalizations.of(context)!.pronunciationUnavailable,
       context,
       type: ToastType.info,

@@ -11,11 +11,33 @@ import java.util.Locale
  * the device language. Kept free of Android types for JVM tests.
  */
 internal object OcrTextScript {
+    // Arabic PP-OCR emits visual order. Reorder indices, not the CTC
+    // timesteps, so each tappable character keeps its original image box.
+    fun readingOrder(labels: List<String>, scripts: Set<String>): List<Int> {
+        val indices = labels.indices.toList()
+        if ("persian" !in scripts || labels.isEmpty()) return indices
+        val visual = labels.joinToString("")
+        if (visual.codePoints().noneMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.ARABIC }) {
+            return indices
+        }
+        val bidi = java.text.Bidi(visual, java.text.Bidi.DIRECTION_RIGHT_TO_LEFT)
+        val order = indices.toTypedArray()
+        var offset = 0
+        val levels = ByteArray(labels.size) { index ->
+            val level = bidi.getLevelAt(offset).toByte()
+            offset += labels[index].length
+            level
+        }
+        java.text.Bidi.reorderVisually(levels, 0, order, 0, order.size)
+        return order.toList()
+    }
+
     fun detect(text: String): String {
         var hasJapanese = false
         var hasKorean = false
         var hasDevanagari = false
         var hasCyrillic = false
+        var hasPersian = false
         var hasHan = false
         var index = 0
         while (index < text.length) {
@@ -26,6 +48,7 @@ internal object OcrTextScript {
                 Character.UnicodeScript.HANGUL -> hasKorean = true
                 Character.UnicodeScript.DEVANAGARI -> hasDevanagari = true
                 Character.UnicodeScript.CYRILLIC -> hasCyrillic = true
+                Character.UnicodeScript.ARABIC -> hasPersian = true
                 Character.UnicodeScript.HAN -> hasHan = true
                 else -> Unit
             }
@@ -36,6 +59,7 @@ internal object OcrTextScript {
             hasKorean -> "korean"
             hasDevanagari -> "devanagari"
             hasCyrillic -> "cyrillic"
+            hasPersian -> "persian"
             hasHan -> "chinese"
             else -> "latin"
         }
@@ -90,6 +114,7 @@ internal object OcrTextScript {
     }
 
     fun localeForScript(script: String): Locale = when (script) {
+        "persian" -> Locale.forLanguageTag("fa-IR")
         "cyrillic" -> Locale.forLanguageTag("ru-RU")
         "chinese" -> Locale.CHINESE
         "japanese" -> Locale.JAPANESE

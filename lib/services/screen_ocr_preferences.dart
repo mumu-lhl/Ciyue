@@ -16,6 +16,7 @@ enum ScreenOcrScript {
   chinese("chinese"),
   japanese("japanese"),
   korean("korean"),
+  persian("persian"),
   devanagari("devanagari");
 
   const ScreenOcrScript(this.value);

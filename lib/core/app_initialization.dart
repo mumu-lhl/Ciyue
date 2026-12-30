@@ -585,6 +585,10 @@ Future<void> restartLookupBubble({
 }
 
 const preferencesAllowList = <String>{
+  "conversationWhisper",
+  "conversationExternal",
+  "conversationShenava",
+  "conversationShenavaFull",
   "currentDictionaryGroupId",
   "exportDirectory",
   "autoExport",
@@ -598,6 +602,7 @@ const preferencesAllowList = <String>{
   "enableDynamicColor",
   "pureBlackDarkMode",
   "eInkMode",
+  "screenPaging",
   "themeSeedColor",
   "dictionaryCustomCss",
   "dictionaryBackgroundColor",
@@ -681,6 +686,12 @@ const preferencesAllowList = <String>{
   "panelHeaderStyle",
   "panelHeaderAlignment",
   "mobileToolbarPreset",
+  "entrySecondaryActionsPlacement",
+  "entryFloatingStarPosition",
+  "entryFloatingTranslatePosition",
+  "entryFloatingAiRefreshPosition",
+  "entryFloatingAiEditPosition",
+  "entryFloatingPronouncePosition",
   "rockerGestureAction",
   "wheelGestureAction",
   "translationProvider",

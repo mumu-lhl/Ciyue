@@ -17,6 +17,11 @@ void main() {
     );
   });
 
+  setUp(() async {
+    await SharedPreferencesAsync().clear();
+    await prefs.reloadCache();
+  });
+
   test("e-ink mode is off by default", () {
     expect(Settings().eInkMode, isFalse);
   });
@@ -40,5 +45,21 @@ void main() {
 
     await settings.setEInkMode(true);
     expect(notified, 1);
+  });
+
+  test("screen paging is off by default and persists on its own", () async {
+    final settings = Settings();
+    expect(settings.screenPaging, isFalse);
+
+    await settings.setScreenPaging(true);
+
+    expect(settings.screenPaging, isTrue);
+    expect(settings.eInkMode, isFalse);
+    expect(prefs.getBool("screenPaging"), isTrue);
+    expect(Settings().screenPaging, isTrue);
+    expect(Settings().eInkMode, isFalse);
+
+    await settings.setScreenPaging(false);
+    expect(prefs.getBool("screenPaging"), isFalse);
   });
 }

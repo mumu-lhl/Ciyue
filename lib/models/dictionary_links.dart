@@ -89,12 +89,17 @@ String _percentEncodeAll(String value) {
 /// before the navigation handler ever sees it.
 String entryLinkHref(EntryLinkTarget target) {
   if (target.word.isEmpty) return "";
+  // A dot-only path segment ("." or "..") is normalized away by the URL
+  // parser even when percent-encoded, so carry those headwords in the query.
+  final dotOnly = target.word == "." || target.word == "..";
   final href = StringBuffer(
-    "gdlookup://localhost/${_percentEncodeAll(target.word)}",
+    dotOnly
+        ? "gdlookup://localhost/?word=${_percentEncodeAll(target.word)}"
+        : "gdlookup://localhost/${_percentEncodeAll(target.word)}",
   );
   final anchor = target.anchor;
   if (anchor != null && anchor.isNotEmpty) {
-    href.write("?gdanchor=${_percentEncodeAll(anchor)}");
+    href.write("${dotOnly ? "&" : "?"}gdanchor=${_percentEncodeAll(anchor)}");
   }
   return href.toString();
 }

@@ -23,6 +23,9 @@ import "package:material_ui/material_ui.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:go_router/go_router.dart";
 
+/// Height of the word search bar; floating overlays below it reserve this.
+const double wordSearchBarHeight = 42;
+
 /// Icon for each search mode, shown on the search bar's cycling button.
 IconData _searchModeIcon(SearchMode mode) => switch (mode) {
   SearchMode.prefix => Icons.first_page,
@@ -559,8 +562,8 @@ class _WordSearchBarWithSuggestionsState
               controller: controller,
               hintText: AppLocalizations.of(context)!.search,
               constraints: const BoxConstraints(
-                maxHeight: 42,
-                minHeight: 42,
+                maxHeight: wordSearchBarHeight,
+                minHeight: wordSearchBarHeight,
                 maxWidth: 500,
               ),
               onTap: () {

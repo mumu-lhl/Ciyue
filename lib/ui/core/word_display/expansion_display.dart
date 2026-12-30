@@ -10,7 +10,8 @@ import "package:ciyue/ui/core/word_display/ai_widgets.dart";
 import "package:ciyue/ui/core/word_display/audio_waveform.dart";
 import "package:ciyue/ui/core/word_display/buttons.dart";
 import "package:ciyue/ui/core/word_display/entry_actions.dart";
-import "package:ciyue/ui/core/word_display/entry_safe_area.dart";
+import "package:ciyue/ui/core/word_display/entry_appbar_actions.dart";
+import "package:ciyue/ui/core/word_display/entry_floating_actions.dart";
 import "package:ciyue/ui/core/word_display/entry_pager.dart";
 import "package:ciyue/ui/core/word_display/pager_context.dart";
 import "package:ciyue/ui/core/word_display/paging_buttons.dart";
@@ -251,12 +252,37 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
     final isAIExplainTabSelected =
         showAIExplain && _isExpanded.isNotEmpty && _isExpanded[0];
     publishEntryAIActions(isAIExplainTabSelected && !widget.inLookupPopup);
-    final floatingEntryActions =
-        settings.mobileToolbarPreset == MobileToolbarPreset.floating;
+
+    // Collapsed dict panels dispose their WebViews, so translation follows the
+    // expanded panels in order and lets the layer pick the first one with a
+    // registered WebView translation target.
+    final aiPanelOffset = showAIExplain ? 1 : 0;
+    final expandedDictIds = <int>[];
+    for (var i = 0; i < widget.validDictIds.length; i++) {
+      final panel = aiPanelOffset + i;
+      if (panel < _isExpanded.length && _isExpanded[panel]) {
+        expandedDictIds.add(widget.validDictIds[i]);
+      }
+    }
 
     final searchBar = _buildSearchBar(settings);
     final isDesktopScreen = app_utils.isLargeScreen(context);
     final customActions = widget.customEntryActions;
+    final useOverflow =
+        !isDesktopScreen && !customActions && !widget.inLookupPopup;
+    final showGroupSelector =
+        !customActions &&
+        !widget.inLookupPopup &&
+        settings.showSidebarIcon &&
+        widget.showBackButton &&
+        dictManager.groups.isNotEmpty;
+    final leadingWithGroup = !isDesktopScreen && showGroupSelector;
+    final leadingBackButton = widget.showBackButton
+        ? IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => _goBack(context),
+          )
+        : null;
 
     final locale = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
@@ -280,13 +306,19 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
     );
     return Scaffold(
       appBar: AppBar(
-        leading: widget.showBackButton
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () => _goBack(context),
+        leading: leadingWithGroup && leadingBackButton != null
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const GroupSelectorButton(compact: true),
+                  leadingBackButton,
+                ],
               )
+            : leadingBackButton,
+        leadingWidth: leadingWithGroup && leadingBackButton != null
+            ? entryLeadingWithGroupWidth
             : null,
-        automaticallyImplyLeading: widget.showBackButton,
+        automaticallyImplyLeading: false,
         title: settings.searchBarInAppBar
             ? (searchBar ?? Text(widget.word, overflow: TextOverflow.ellipsis))
             : (widget.pagerInfo != null
@@ -309,9 +341,12 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
                   : Text(widget.word, overflow: TextOverflow.ellipsis)),
         actions: [
           ...widget.appBarActions,
-          if (!customActions &&
-              settings.showSidebarIcon &&
-              widget.showBackButton)
+          if (!useOverflow && !customActions && !widget.inLookupPopup)
+            EntryDirectionMenuButton(
+              direction: settings.entryDirection,
+              onSelected: settings.setEntryDirection,
+            ),
+          if (!useOverflow && showGroupSelector)
             GroupSelectorButton(compact: !isDesktopScreen),
           if (settings.searchBarInAppBar &&
               widget.pagerInfo != null &&
@@ -342,6 +377,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           if (!customActions && isDesktopScreen) ...[
             WordPronounceIconButton(word: widget.word),
             WordStarIconButton(word: widget.word),
+            WordTranslateIconButton(dictIds: expandedDictIds),
             // The AI edit button pushes a route, which the popup has none
             // of, so no AI buttons are shown there at all.
             if (isAIExplainTabSelected && !widget.inLookupPopup) ...[
@@ -351,7 +387,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           ],
           // The chat button pushes "/chat?...": hidden in the popup, which
           // has no router to push onto.
-          if (!customActions && !widget.inLookupPopup)
+          if (!useOverflow && !customActions && !widget.inLookupPopup)
             IconButton(
               tooltip: locale.aiChat,
               icon: const Icon(Icons.chat_bubble_outline),
@@ -359,7 +395,7 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
                 "/chat?word=${Uri.encodeComponent(widget.word)}",
               ),
             ),
-          if (!customActions)
+          if (!useOverflow && !customActions)
             IconButton(
               tooltip: locale.copy,
               icon: const Icon(Icons.copy),
@@ -368,10 +404,20 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           // Far right of the bar, matching the tab layout's entry page.
           // Reading mode needs these too: its jump bar pages entries, not the
           // WebView screen.
-          if (settings.eInkMode && isDesktopScreen) ...[
+          if (settings.screenPaging && isDesktopScreen) ...[
             const PagingButton(screens: -1),
             const PagingButton(screens: 1),
           ],
+          if (useOverflow)
+            EntryOverflowButton(
+              word: widget.word,
+              direction: settings.entryDirection,
+              onDirectionSelected: settings.setEntryDirection,
+              onChat: () => context.push(
+                "/chat?word=${Uri.encodeComponent(widget.word)}",
+              ),
+              onCopy: () => app_utils.addToClipboard(context, widget.word),
+            ),
         ],
       ),
       bottomNavigationBar:
@@ -379,42 +425,41 @@ class _ExpansionWordDisplayState extends ConsumerState<ExpansionWordDisplay> {
           ((!settings.searchBarInAppBar && searchBar != null)
               ? BottomAppBar(child: searchBar)
               : null),
-      floatingActionButton: isDesktopScreen
-          ? null
-          : Button(
-              word: widget.word,
-              showAIButtons:
-                  isAIExplainTabSelected &&
-                  !widget.inLookupPopup &&
-                  floatingEntryActions,
-              showWordButtons: floatingEntryActions,
-            ),
-      body: EntrySafeArea(
-        hasFloatingActions: !isDesktopScreen && floatingEntryActions,
-        child: Stack(
-          children: [
-            SingleChildScrollView(
-              controller: _scrollController,
-              child: tintedHeader
-                  ? Theme(
-                      data: Theme.of(context).copyWith(
-                        iconButtonTheme: IconButtonThemeData(
-                          style: IconButton.styleFrom(
-                            backgroundColor: scheme.secondaryContainer,
+      body: SafeArea(
+        top: false,
+        child: EntryFloatingActionsLayer(
+          enabled:
+              !isDesktopScreen &&
+              !customActions &&
+              widget.word.trim().isNotEmpty,
+          word: widget.word,
+          dictIds: expandedDictIds,
+          hasBottomBar: widget.bottomNavigationBar != null,
+          child: Stack(
+            children: [
+              SingleChildScrollView(
+                controller: _scrollController,
+                child: tintedHeader
+                    ? Theme(
+                        data: Theme.of(context).copyWith(
+                          iconButtonTheme: IconButtonThemeData(
+                            style: IconButton.styleFrom(
+                              backgroundColor: scheme.secondaryContainer,
+                            ),
                           ),
                         ),
-                      ),
-                      child: panelList,
-                    )
-                  : panelList,
-            ),
-            const Positioned(
-              left: 16,
-              right: 16,
-              bottom: 16,
-              child: FloatingAudioIndicator(),
-            ),
-          ],
+                        child: panelList,
+                      )
+                    : panelList,
+              ),
+              const Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: FloatingAudioIndicator(),
+              ),
+            ],
+          ),
         ),
       ),
     );

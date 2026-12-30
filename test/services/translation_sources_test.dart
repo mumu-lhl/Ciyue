@@ -26,6 +26,7 @@ void main() {
       expect(deeplTargetLang("zh"), "ZH");
       expect(deeplTargetLang("zh_TW"), "ZH");
       expect(deeplTargetLang("en"), "EN-US");
+      expect(deeplTargetLang("pt"), "PT-BR");
       expect(deeplTargetLang("de"), "DE");
       expect(deeplSourceLang("auto"), "");
       expect(deeplSourceLang("en"), "EN");
@@ -51,6 +52,7 @@ void main() {
       expect(deeplOfficialTargetLang("zh_TW"), "ZH-HANT");
       expect(deeplOfficialTargetLang("zh_HK"), "ZH-HANT");
       expect(deeplOfficialTargetLang("en"), "EN-US");
+      expect(deeplOfficialTargetLang("pt"), "PT-BR");
       expect(deeplOfficialSourceLang("auto"), "");
       expect(deeplOfficialSourceLang("zh"), "ZH-HANS");
       expect(deeplOfficialSourceLang("zh_TW"), "ZH-HANT");
