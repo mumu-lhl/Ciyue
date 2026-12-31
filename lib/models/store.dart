@@ -18,7 +18,8 @@ enum StoreItemType {
   dictionary,
   hunspell,
   audio,
-  ocrModel;
+  ocrModel,
+  translationModel;
 
   static StoreItemType? tryParse(String? value) {
     return switch (value?.trim().toLowerCase()) {
@@ -26,6 +27,8 @@ enum StoreItemType {
       "hunspell" => StoreItemType.hunspell,
       "audio" => StoreItemType.audio,
       "ocr_model" || "ocrmodel" => StoreItemType.ocrModel,
+      "translation_model" ||
+      "translationmodel" => StoreItemType.translationModel,
       _ => null,
     };
   }
@@ -68,7 +71,8 @@ enum StoreItemFormat {
   audioMdd,
   audioZip,
   audioZips,
-  ppocr;
+  ppocr,
+  bergamot;
 
   static StoreItemFormat? tryParse(String? value) {
     return switch (value?.trim().toLowerCase()) {
@@ -80,6 +84,7 @@ enum StoreItemFormat {
       "audio_zip" => StoreItemFormat.audioZip,
       "audio_zips" => StoreItemFormat.audioZips,
       "ppocr" => StoreItemFormat.ppocr,
+      "bergamot" => StoreItemFormat.bergamot,
       _ => null,
     };
   }
@@ -89,7 +94,19 @@ class StoreDirectFile {
   final String url;
   final String filename;
 
-  const StoreDirectFile({required this.url, required this.filename});
+  /// Optional SHA-256 of the decoded file (used by Bergamot language packs).
+  final String? sha256;
+
+  /// Optional uncompressed byte limit (used by Bergamot language packs to
+  /// bound gzip decompression).
+  final int? bytes;
+
+  const StoreDirectFile({
+    required this.url,
+    required this.filename,
+    this.sha256,
+    this.bytes,
+  });
 }
 
 class StoreSourceConfig {
@@ -455,7 +472,8 @@ class StoreCatalogParser {
       StoreItemFormat.mdx ||
       StoreItemFormat.stardict ||
       StoreItemFormat.hunspell ||
-      StoreItemFormat.ppocr => false,
+      StoreItemFormat.ppocr ||
+      StoreItemFormat.bergamot => false,
     };
     final extract = _asBool(raw["extract"]) ?? defaultExtract;
     final recommended = _asBool(raw["recommended"]) ?? false;
@@ -635,7 +653,14 @@ class StoreCatalogParser {
                   (uri.pathSegments.isNotEmpty
                       ? uri.pathSegments.last
                       : "download");
-              directFiles.add(StoreDirectFile(url: url, filename: filename));
+              directFiles.add(
+                StoreDirectFile(
+                  url: url,
+                  filename: filename,
+                  sha256: _nonEmptyString(entry["sha256"]),
+                  bytes: _asInt(entry["bytes"]),
+                ),
+              );
             }
           }
         } else if (_nonEmptyString(raw["url"]) != null) {

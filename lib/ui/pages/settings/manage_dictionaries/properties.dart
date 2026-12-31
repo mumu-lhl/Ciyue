@@ -50,6 +50,10 @@ class _PropertiesDictionaryPageState extends State<PropertiesDictionaryPage> {
           return Container(
             constraints: const BoxConstraints(maxWidth: 500),
             child: ListView(
+              // See the Hunspell page: keep the last row clear of the navigation bar.
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewPaddingOf(context).bottom,
+              ),
               children: [
                 ListTile(
                   title: Text(AppLocalizations.of(context)!.title),

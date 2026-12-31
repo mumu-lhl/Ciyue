@@ -4,6 +4,7 @@ import "dart:io";
 import "dart:isolate";
 
 import "package:archive/archive_io.dart";
+import "package:crypto/crypto.dart";
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/http_client.dart";
 import "package:ciyue/database/app/app.dart";
@@ -13,6 +14,8 @@ import "package:ciyue/repositories/dictionary.dart";
 import "package:ciyue/repositories/hunspell.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/audio.dart";
+import "package:ciyue/services/bergamot/language_packs.dart"
+    show bergamotRuntimeFiles;
 import "package:ciyue/services/hunspell.dart";
 import "package:ciyue/services/mdd_reader_pool.dart";
 import "package:ciyue/services/screen_ocr_preferences.dart";
@@ -573,6 +576,7 @@ class StoreService {
       StoreItemType.hunspell => "hunspell",
       StoreItemType.audio => "audio",
       StoreItemType.ocrModel => "ocr_models",
+      StoreItemType.translationModel => "translation_models",
     };
     final dirName = _safeStorageDirName(storageKey ?? item.id);
     return Directory(p.join(supportDir.path, "store", category, dirName));
@@ -881,6 +885,7 @@ class StoreService {
           }
         }
       case StoreItemType.ocrModel:
+      case StoreItemType.translationModel:
         break;
     }
   }
@@ -899,6 +904,8 @@ class StoreService {
         return _registerAudioPacks(item, targetDir, existingTargetIds);
       case StoreItemType.ocrModel:
         return _registerOcrModel(item, targetDir, existingTargetIds);
+      case StoreItemType.translationModel:
+        return _registerTranslationModel(item, targetDir);
     }
   }
 
@@ -1132,6 +1139,75 @@ class StoreService {
       ),
     );
     return const [];
+  }
+
+  /// Decompresses downloaded Bergamot model/runtime files and verifies each
+  /// decoded file against the catalog's SHA-256 digest and byte limit. Model
+  /// files are single-member `.gz`; the runtime is a `.tgz` tar archive whose
+  /// `package/worker/*` entries are flattened to root names.
+  Future<List<int>> _registerTranslationModel(
+    StoreItem item,
+    Directory targetDir,
+  ) async {
+    final specs = item.source.directFiles;
+    for (final spec in specs) {
+      final downloaded = File(p.join(targetDir.path, spec.filename));
+      if (!await downloaded.exists()) {
+        throw FileSystemException(
+          "Missing downloaded Bergamot file ${spec.filename}",
+          downloaded.path,
+        );
+      }
+      final isRuntime = spec.filename.endsWith(".tgz");
+      final decodedName = spec.filename.endsWith(".gz")
+          ? spec.filename.substring(0, spec.filename.length - 3)
+          : spec.filename;
+      if (isRuntime) {
+        // The runtime digest covers the compressed `.tgz` itself.
+        final raw = await downloaded.readAsBytes();
+        if (spec.sha256 != null &&
+            sha256.convert(raw).toString().toLowerCase() !=
+                spec.sha256!.toLowerCase()) {
+          throw FormatException("SHA-256 mismatch for ${spec.filename}");
+        }
+        // Runtime archive: extract package/worker/* to root filenames.
+        final archive = TarDecoder().decodeBytes(gzip.decode(raw));
+        final runtimeEntries = {
+          for (final entry in archive.files)
+            if (entry.isFile && entry.name.startsWith("package/worker/"))
+              p.basename(entry.name): entry.content,
+        };
+        for (final name in bergamotRuntimeFiles) {
+          final content = runtimeEntries[name];
+          if (content == null) {
+            throw FormatException("Runtime archive missing $name");
+          }
+          await File(p.join(targetDir.path, name)).writeAsBytes(content);
+        }
+        await downloaded.delete();
+      } else {
+        final bytes = await _gunzipBounded(downloaded, spec.bytes);
+        if (spec.sha256 != null &&
+            sha256.convert(bytes).toString().toLowerCase() !=
+                spec.sha256!.toLowerCase()) {
+          throw FormatException("SHA-256 mismatch for $decodedName");
+        }
+        await File(p.join(targetDir.path, decodedName)).writeAsBytes(bytes);
+        await downloaded.delete();
+      }
+    }
+    return const [];
+  }
+
+  Future<List<int>> _gunzipBounded(File source, int? byteLimit) async {
+    final output = <int>[];
+    await for (final chunk in source.openRead().transform(gzip.decoder)) {
+      output.addAll(chunk);
+      if (byteLimit != null && output.length > byteLimit) {
+        throw const FormatException("Decompressed Bergamot file exceeds limit");
+      }
+    }
+    return output;
   }
 
   Future<void> _moveOcrModelFileToRoot(File source, File destination) async {
@@ -1667,6 +1743,10 @@ class StoreService {
         await ScreenOcrPreferences().clearActiveModelIfDirectory(
           installed.installDir,
         );
+      case StoreItemType.translationModel:
+        // Model files live in the item's own install directory; the generic
+        // directory removal below cleans them up.
+        break;
       case null:
         break;
     }

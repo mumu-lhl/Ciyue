@@ -40,4 +40,46 @@ void main() {
       expect(calls, 3);
     },
   );
+  test("translation cache separates source languages", () async {
+    final cache = EntryTranslationCache();
+    var calls = 0;
+    Future<String> run(String text, String from, String to) async {
+      calls++;
+      return "$from>$to";
+    }
+
+    expect(
+      await cache.translate("word", "fa", source: "en", run: run),
+      "en>fa",
+    );
+    expect(
+      await cache.translate("word", "fa", source: "auto", run: run),
+      "auto>fa",
+    );
+    expect(
+      await cache.translate("word", "fa", source: "en", run: run),
+      "en>fa",
+    );
+    expect(calls, 2);
+  });
+  test(
+    "eviction accounts for the text length of the three-field key",
+    () async {
+      final cache = EntryTranslationCache();
+      Future<String> run(String text, String from, String to) async => text;
+
+      // Nine distinct 32,000-char inputs with equally sized outputs push _units
+      // past the 256,000 limit repeatedly. If eviction subtracted the language
+      // length instead of the text length, _units stayed inflated and a later
+      // eviction hit _items.keys.first on an empty cache.
+      for (var i = 0; i < 9; i++) {
+        final text = "$i".padRight(32000, "x");
+        expect(await cache.translate(text, "fa", source: "en", run: run), text);
+      }
+      expect(
+        await cache.translate("fresh", "fa", source: "en", run: run),
+        "fresh",
+      );
+    },
+  );
 }
