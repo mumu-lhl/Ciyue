@@ -1,9 +1,12 @@
+import "package:ciyue/ui/core/word_display/entry_translation.dart"
+    show resolveEntryTranslationSourceLanguage;
+import "package:ciyue/ui/pages/translate/translate_settings_page.dart";
 import "package:ciyue/viewModels/translate_view_model.dart"
     show resolveTranslateTargetDefault;
 import "package:ciyue/services/translation_sources.dart";
-import "package:ciyue/services/bergamot/pack_panel.dart";
-import "package:ciyue/services/entry_translation_cache.dart";
-import "package:ciyue/services/offline_translator.dart";
+import "package:ciyue/services/offline_translation.dart";
+import "package:ciyue/ui/core/word_display/entry_translation_source_panel.dart";
+import "package:ciyue/services/offline_translator.dart" show OfflineLanguage;
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:material_ui/material_ui.dart";
 import "package:xml/xml.dart";
@@ -48,11 +51,23 @@ class NativeEntryTranslation extends StatefulWidget {
 }
 
 class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
-  bool external = false;
-  String sourceLanguage = "auto";
   String? target;
   bool busy = false, failed = false;
   String output = "";
+
+  @override
+  void initState() {
+    super.initState();
+    entryTranslationSource.addListener(_onBackendChanged);
+  }
+
+  @override
+  void dispose() {
+    entryTranslationSource.removeListener(_onBackendChanged);
+    super.dispose();
+  }
+
+  void _onBackendChanged() => setState(() {});
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -62,17 +77,8 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
       children: [
         AbsorbPointer(
           absorbing: busy,
-          child: PackPanel(
-            external: external,
-            onChanged: (v) => setState(() => external = v),
-          ),
+          child: const EntryTranslationSourcePanel(),
         ),
-        if (!external && !busy)
-          OfflineLanguage(
-            sourceLanguage,
-            (v) => setState(() => sourceLanguage = v),
-            source: true,
-          ),
         if (busy)
           const LinearProgressIndicator()
         else
@@ -88,21 +94,29 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
               ),
               TextButton(
                 onPressed: () async {
+                  // The picker shows "Not set" while translateEntryWithSource
+                  // would otherwise guess the shared backend. Guide to settings
+                  // instead, matching showEntryTranslation.
+                  if (!hasEntryTranslationSource) {
+                    await Navigator.push<void>(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AiTranslateSettingsPage(),
+                      ),
+                    );
+                    return;
+                  }
                   setState(() {
                     busy = true;
                     failed = false;
                   });
                   try {
-                    final result = !external
-                        ? (await offlineSource.batch(
-                            [widget.text],
-                            sourceLanguage,
-                            language,
-                          )).single
-                        : await entryTranslations.translate(
-                            widget.text,
-                            language,
-                          );
+                    final result = (await translateEntryWithSource(
+                      context,
+                      [widget.text],
+                      resolveEntryTranslationSourceLanguage(),
+                      language,
+                    )).single;
                     if (mounted) setState(() => output = result);
                   } catch (_) {
                     if (mounted) setState(() => failed = true);

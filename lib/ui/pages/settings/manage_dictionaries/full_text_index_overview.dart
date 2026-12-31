@@ -35,6 +35,10 @@ class FullTextIndexOverviewPage extends ConsumerWidget {
                 return Center(child: Text(l10n.empty));
               }
               return ListView(
+                // See the Hunspell page: keep the last row clear of the navigation bar.
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewPaddingOf(context).bottom,
+                ),
                 children: [
                   for (final dictionary in dicts)
                     FullTextIndexSection(

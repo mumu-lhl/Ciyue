@@ -239,19 +239,27 @@ class WordTranslateFloatingButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final locale = AppLocalizations.of(context)!;
-    return Semantics(
-      button: true,
-      label: locale.translateEntry,
-      child: FloatingActionButton.small(
-        heroTag: null,
-        foregroundColor: colorScheme.primary,
-        backgroundColor: colorScheme.primaryContainer,
-        onPressed: () async {
-          final target = controller ?? activeEntryTranslationController.value;
-          if (target == null) return;
-          await showEntryTranslation(context, target);
-        },
-        child: const Icon(Icons.translate),
+    return ValueListenableBuilder(
+      valueListenable: entryPageTranslated,
+      builder: (context, _, _) => Semantics(
+        button: true,
+        label:
+            isEntryPageTranslated(
+              controller ?? activeEntryTranslationController.value,
+            )
+            ? locale.removeEntryTranslation
+            : locale.translateEntry,
+        child: FloatingActionButton.small(
+          heroTag: null,
+          foregroundColor: colorScheme.primary,
+          backgroundColor: colorScheme.primaryContainer,
+          onPressed: () async {
+            final target = controller ?? activeEntryTranslationController.value;
+            if (target == null) return;
+            await showEntryTranslation(context, target);
+          },
+          child: const Icon(Icons.translate),
+        ),
       ),
     );
   }
@@ -271,10 +279,15 @@ class WordTranslateIconButton extends StatelessWidget {
     InAppWebViewController? controller,
   ) {
     if (controller == null) return const SizedBox.shrink();
-    return IconButton(
-      tooltip: AppLocalizations.of(context)!.translateEntry,
-      icon: const Icon(Icons.translate),
-      onPressed: () => unawaited(showEntryTranslation(context, controller)),
+    return ValueListenableBuilder(
+      valueListenable: entryPageTranslated,
+      builder: (context, _, _) => IconButton(
+        tooltip: isEntryPageTranslated(controller)
+            ? AppLocalizations.of(context)!.removeEntryTranslation
+            : AppLocalizations.of(context)!.translateEntry,
+        icon: const Icon(Icons.translate),
+        onPressed: () => unawaited(showEntryTranslation(context, controller)),
+      ),
     );
   }
 
@@ -401,7 +414,14 @@ class WordEntryOverflowFloatingButton extends ConsumerWidget {
           if (showTranslate)
             PopupMenuItem(
               value: "translate_entry",
-              child: Text(locale.translateEntry),
+              child: Text(
+                isEntryPageTranslated(
+                      translationController ??
+                          activeEntryTranslationController.value,
+                    )
+                    ? locale.removeEntryTranslation
+                    : locale.translateEntry,
+              ),
             ),
           if (showAIActions) ...[
             PopupMenuItem(value: "refresh_ai", child: Text(locale.update)),

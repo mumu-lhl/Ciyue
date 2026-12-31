@@ -1,3 +1,4 @@
+import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/translation_sources.dart";
 import "package:material_ui/material_ui.dart";
@@ -39,6 +40,25 @@ class AiTranslateSettingsViewModel extends ChangeNotifier {
   String get translationProvider => settings.translationProvider;
   bool get isRichOutput => settings.isRichOutput;
   bool get enableTranslationHistory => settings.enableTranslationHistory;
+
+  /// Shared with AI word explanations: "fixed" (including "auto") or
+  /// "groupName" (infer from the active dictionary group name).
+  String get sourceLanguageMode => settings.aiExplainSourceLanguageMode;
+  String get sourceLanguage => settings.aiExplainSourceLanguage;
+
+  Future<void> setSourceLanguageMode(String value) async {
+    settings.aiExplainSourceLanguageMode = value;
+    await prefs.setString("aiExplainSourceLanguageMode", value);
+    settings.refresh();
+    notifyListeners();
+  }
+
+  Future<void> setSourceLanguage(String value) async {
+    settings.aiExplainSourceLanguage = value;
+    await prefs.setString("aiExplainSourceLanguage", value);
+    settings.refresh();
+    notifyListeners();
+  }
 
   /// Re-read the (live) source configuration state, e.g. after
   /// returning from AI Settings where a provider's model/key changed.

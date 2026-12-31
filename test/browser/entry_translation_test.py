@@ -8,7 +8,7 @@ class EntryTranslationTest(unittest.TestCase):
     def test_bilingual_entry(self):
         source = (Path(__file__).resolve().parents[2] /
                   'lib/ui/core/word_display/entry_translation.dart').read_text()
-        collect, restore = re.findall('r"""(.*?)"""', source, re.S)
+        collect, restore = re.findall('r"""(.*?)"""', source, re.S)[:2]
         with sync_playwright() as playwright:
             import shutil
             browser = playwright.chromium.launch(executable_path=shutil.which('chromium') if Path('/usr/lib/chromium/chromium').exists() else None)
@@ -32,7 +32,7 @@ class EntryTranslationTest(unittest.TestCase):
     def test_long_entry_and_symbols(self):
         source = (Path(__file__).resolve().parents[2] /
                   'lib/ui/core/word_display/entry_translation.dart').read_text()
-        collect, restore = re.findall('r"""(.*?)"""', source, re.S)
+        collect, restore = re.findall('r"""(.*?)"""', source, re.S)[:2]
         with sync_playwright() as playwright:
             import shutil
             browser = playwright.chromium.launch(executable_path=shutil.which('chromium') if Path('/usr/lib/chromium/chromium').exists() else None)
