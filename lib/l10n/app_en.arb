@@ -13,8 +13,6 @@
   "@listUpdated": {},
   "listUpdateError": "Update failed. Previous rules retained.",
   "@listUpdateError": {},
-  "searchModeFuzzy": "Fuzzy",
-  "@searchModeFuzzy": {},
   "dnsUnavailable": "DNS unavailable · local filter only",
   "@dnsUnavailable": {},
   "blockedRequests": "Blocked requests",

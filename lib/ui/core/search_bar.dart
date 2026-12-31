@@ -32,7 +32,6 @@ IconData _searchModeIcon(SearchMode mode) => switch (mode) {
   SearchMode.suffix => Icons.last_page,
   SearchMode.multiWord => Icons.link,
   SearchMode.wildcard => Icons.pattern,
-  SearchMode.fuzzy => Icons.spellcheck,
   SearchMode.fullText => Icons.find_in_page,
 };
 
@@ -43,7 +42,6 @@ String _searchModeLabel(AppLocalizations l10n, SearchMode mode) =>
       SearchMode.suffix => l10n.searchModeSuffix,
       SearchMode.multiWord => l10n.searchModeMultiWord,
       SearchMode.wildcard => l10n.searchModeWildcard,
-      SearchMode.fuzzy => l10n.searchModeFuzzy,
       SearchMode.fullText => l10n.searchModeFullText,
     };
 
@@ -609,9 +607,9 @@ class _WordSearchBarWithSuggestionsState
               leading: const Icon(Icons.search),
               // The bar is 42px high and ~500 wide, so there is no room
               // for a dropdown: one small button cycles prefix -> suffix
-              // -> multi-word -> full text on tap, and a long-press opens
-              // the mode list to pick one directly. Submitting still opens
-              // the exact headword in every mode.
+              // -> multi-word -> full text -> wildcard on tap, and a
+              // long-press opens the mode list to pick one directly.
+              // Submitting still opens the exact headword in every mode.
               trailing: [
                 _SearchModeButton(
                   mode: searchMode,

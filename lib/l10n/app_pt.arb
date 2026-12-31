@@ -7,7 +7,6 @@
     "updateLocalAds": "Atualizar lista local",
     "listUpdated": "Lista local atualizada",
     "listUpdateError": "Atualização falhou. Regras anteriores mantidas.",
-    "searchModeFuzzy": "Difusa",
     "dnsUnavailable": "DNS indisponível · somente filtro local",
     "blockedRequests": "Requisições bloqueadas",
     "unfilteredBrowser": "Abrir no navegador sem filtragem",

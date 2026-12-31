@@ -78,8 +78,8 @@ class DictionarySearchSuggestions {
 
   /// Worst full-text index status across the active dictionaries. Only
   /// meaningful for the modes that need the index ([SearchMode.suffix],
-  /// [SearchMode.multiWord], [SearchMode.fullText]); prefix mode leaves
-  /// it at [FullTextIndexStatus.ready].
+  /// [SearchMode.multiWord], [SearchMode.fullText], [SearchMode.wildcard]);
+  /// prefix mode leaves it at [FullTextIndexStatus.ready].
   final FullTextIndexStatus fullTextIndexStatus;
 
   const DictionarySearchSuggestions({
@@ -354,8 +354,8 @@ class DictionaryLookup {
     // still reach its half-width headwords.
     final byWord = <String, FullTextHit>{};
     final generation = isCurrent == null ? ++_indexedGen : null;
-    final variants = mode == SearchMode.fuzzy || mode == SearchMode.wildcard
-        ? sqlLikeVariants(query, wildcard: mode == SearchMode.wildcard)
+    final variants = mode == SearchMode.wildcard
+        ? sqlLikeVariants(query)
         : widthVariants(query);
     for (final variant in variants) {
       final variantHits = switch (mode) {
@@ -366,12 +366,6 @@ class DictionaryLookup {
           isCurrent: isCurrent,
         ),
         SearchMode.multiWord => await fullText.searchHeadwordAnd(
-          variant,
-          limit: limit,
-          browseOrder: browseOrder,
-          isCurrent: isCurrent,
-        ),
-        SearchMode.fuzzy => await fullText.searchFuzzy(
           variant,
           limit: limit,
           browseOrder: browseOrder,
@@ -392,11 +386,7 @@ class DictionaryLookup {
       // and supersede the user's newer query.
       if (!(isCurrent?.call() ?? (generation == _indexedGen))) break;
       for (final hit in variantHits) {
-        final previous = byWord[hit.headword];
-        if (previous == null ||
-            (mode == SearchMode.fuzzy && hit.rank < previous.rank)) {
-          byWord[hit.headword] = hit;
-        }
+        byWord.putIfAbsent(hit.headword, () => hit);
       }
     }
     final hits = byWord.values.toList();
@@ -412,16 +402,11 @@ class DictionaryLookup {
               reverseHeadword(b.headword),
             ),
           );
-        case SearchMode.multiWord || SearchMode.wildcard || SearchMode.fuzzy:
+        case SearchMode.multiWord || SearchMode.wildcard:
           hits.sort((a, b) => compareHeadwords(a.headword, b.headword));
         case SearchMode.prefix || SearchMode.fullText:
           break;
       }
-    } else if (mode == SearchMode.fuzzy) {
-      hits.sort((a, b) {
-        final order = a.rank.compareTo(b.rank);
-        return order != 0 ? order : compareHeadwords(a.headword, b.headword);
-      });
     }
     final status = await fullText.indexStatus();
     if (mode == SearchMode.fullText) {
