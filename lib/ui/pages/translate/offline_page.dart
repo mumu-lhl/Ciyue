@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:ciyue/services/tinytranslate/packs.dart";
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/services/bergamot/pack_panel.dart";
@@ -41,11 +43,25 @@ class OfflinePage extends StatefulWidget {
 class _OfflinePageState extends State<OfflinePage> {
   late String from = widget.source, to = widget.target;
   String input = "", output = "";
-  bool external = false;
+  bool get external => offlineTranslationBackend.value == companionAppSource.id;
   String? damaged;
   bool busy = false, pivot = false, failed = false;
 
   int revision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    offlineTranslationBackend.addListener(_onBackendChanged);
+  }
+
+  @override
+  void dispose() {
+    offlineTranslationBackend.removeListener(_onBackendChanged);
+    super.dispose();
+  }
+
+  void _onBackendChanged() => change(() {});
 
   void change(void Function() update) => setState(() {
     revision++;
@@ -96,15 +112,15 @@ class _OfflinePageState extends State<OfflinePage> {
     return Scaffold(
       appBar: AppBar(title: Text(l.offlineTranslate)),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 16,
+          // See the Hunspell page: keep the last row clear of the navigation bar.
+          bottom: 16 + MediaQuery.viewPaddingOf(context).bottom,
+        ),
         children: [
-          AbsorbPointer(
-            absorbing: busy,
-            child: PackPanel(
-              external: external,
-              onChanged: (v) => change(() => external = v),
-            ),
-          ),
+          AbsorbPointer(absorbing: busy, child: const PackPanel()),
           AbsorbPointer(
             absorbing: busy,
             child: Column(

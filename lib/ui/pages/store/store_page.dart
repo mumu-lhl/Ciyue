@@ -653,6 +653,15 @@ class _StorePageState extends ConsumerState<StorePage> {
                             onSelected: (_) =>
                                 _selectType(StoreItemType.ocrModel),
                           ),
+                          const SizedBox(width: 8),
+                          FilterChip(
+                            key: _filterKeys[StoreItemType.translationModel],
+                            label: Text(l10n.storeFilterTranslationModels),
+                            selected:
+                                _selectedType == StoreItemType.translationModel,
+                            onSelected: (_) =>
+                                _selectType(StoreItemType.translationModel),
+                          ),
                         ],
                       ),
                     ),
@@ -959,6 +968,7 @@ class _StoreItemCard extends StatelessWidget {
       StoreItemType.hunspell => l10n.storeFilterHunspell,
       StoreItemType.audio => l10n.storeFilterAudio,
       StoreItemType.ocrModel => l10n.storeFilterOcrModels,
+      StoreItemType.translationModel => l10n.storeFilterTranslationModels,
     };
   }
 

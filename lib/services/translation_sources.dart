@@ -11,11 +11,11 @@ import "package:ciyue/models/translation_result.dart";
 import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/services/ai.dart"
     show ModelProviderManager, isAiProviderConfigured;
+import "package:ciyue/services/offline_translator.dart" show offlineText;
 import "package:ciyue/services/translation.dart";
 import "package:material_ui/material_ui.dart";
 
-/// Only this source is invoked by private offline and dictionary views.
-/// The multi-source page runs it only when explicitly enabled.
+/// Local Bergamot WASM engine, running inside this app on Android.
 class OfflineTranslatorSource extends TranslationSource {
   const OfflineTranslatorSource();
   @override
@@ -26,6 +26,8 @@ class OfflineTranslatorSource extends TranslationSource {
   bool get requiresConfig => false;
   @override
   bool get isConfigured => Platform.isAndroid;
+  @override
+  bool get isOnDevice => true;
 
   Future<List<String>> batch(List<String> texts, String from, String to) =>
       translateLocally(texts, from, to);
@@ -59,6 +61,212 @@ class OfflineTranslatorSource extends TranslationSource {
 
 const offlineSource = OfflineTranslatorSource();
 
+/// External `dev.davidv.translator` companion app, reached over AIDL.
+/// The text leaves this app's process but stays on the same device (offline,
+/// no per-use fee), so it is on-device in the [TranslationSource.isOnDevice]
+/// sense.
+class CompanionAppSource extends TranslationSource {
+  const CompanionAppSource();
+  @override
+  String get id => "davidv";
+  @override
+  String get name => "Offline Translator (davidv)";
+  @override
+  bool get requiresConfig => false;
+  @override
+  bool get isConfigured => Platform.isAndroid;
+  @override
+  bool get isOnDevice => true;
+
+  @override
+  Future<TranslationResult> translate(
+    BuildContext context, {
+    required String text,
+    required String sourceLanguage,
+    required String targetLanguage,
+  }) async {
+    if (text.trim().isEmpty) return TranslationResult(text: text);
+    return TranslationResult(
+      text: await offlineText(text, sourceLanguage, targetLanguage),
+    );
+  }
+}
+
+const companionAppSource = CompanionAppSource();
+
+/// Unified preference for the on-device offline translation backend.
+const offlineTranslationBackendKey = "offlineTranslationBackend";
+const legacyConversationExternalKey = "conversationExternal";
+
+/// Explicitly chosen off-device source for entry translation, or absent to
+/// follow [offlineTranslationBackend]. Only non-on-device sources are stored
+/// here; choosing an on-device source delegates to [setOfflineTranslationBackend].
+const entryTranslationSourceKey = "entryTranslationSource";
+
+/// Set when the user explicitly chooses "Not set" as the default entry
+/// translation source. Kept separate from [offlineTranslationBackendKey] so
+/// clearing the entry default does not reset the shared on-device backend used
+/// by the offline and conversation pages.
+const entryTranslationSourceClearedKey = "entryTranslationSourceCleared";
+
+/// Set once the user accepts the first-time off-device consent prompt.
+const entryTranslationConsentKey = "entryTranslationOffDeviceConsent";
+
+/// Shared selection of which on-device backend the offline translation UIs
+/// use: [offlineSource.id] (Bergamot) or [companionAppSource.id] (davidv).
+/// Centralizing it removes the four independent `external` booleans that used
+/// to drift between entry translation, the offline page and conversation.
+final offlineTranslationBackend = ValueNotifier<String>(offlineSource.id);
+
+/// Resolves the backend from prefs, migrating the legacy `conversationExternal`
+/// boolean (which was the only persisted toggle and defaulted to true in the
+/// conversation page). Call once after `initPrefs()`.
+void loadOfflineTranslationBackend() {
+  final stored = prefs.getString(offlineTranslationBackendKey);
+  if (stored != null &&
+      (stored == companionAppSource.id || stored == offlineSource.id)) {
+    offlineTranslationBackend.value = stored;
+    return;
+  }
+  final legacy = prefs.getBool(legacyConversationExternalKey);
+  offlineTranslationBackend.value = legacy == true
+      ? companionAppSource.id
+      : offlineSource.id;
+}
+
+/// Sentinel for "the user has not chosen a default entry translation source
+/// yet". Distinct from any real source id so a fresh install can be told apart
+/// from an explicit choice of Bergamot (the on-device default).
+const entryTranslationSourceUnset = "";
+
+/// Effective source for entry translation: either an explicit off-device
+/// source (persisted in [entryTranslationSourceKey]), the shared on-device
+/// backend, or [entryTranslationSourceUnset] when the user has never chosen
+/// one. Lives here so switching the on-device backend keeps entry translation
+/// in sync when no off-device source is selected.
+final entryTranslationSource = ValueNotifier<String>(
+  entryTranslationSourceUnset,
+);
+
+/// Serializes writes to the entry-source / shared-backend preferences. A single
+/// token cannot satisfy both "a backend change must not cancel an in-flight
+/// 'Not set' clear" and "a stale selection must not clobber a newer backend",
+/// so run all three operations in arrival order without interleaving awaits.
+/// When nothing is in flight, [write] starts synchronously (important for
+/// callers that do not await the returned future).
+Future<void>? _activeTranslationSourceWrite;
+
+Future<void> _serializeTranslationSourceWrite(
+  Future<void> Function() write,
+) async {
+  while (_activeTranslationSourceWrite != null) {
+    try {
+      await _activeTranslationSourceWrite;
+    } catch (_) {}
+  }
+  final done = write();
+  _activeTranslationSourceWrite = done;
+  try {
+    await done;
+  } finally {
+    _activeTranslationSourceWrite = null;
+  }
+}
+
+/// Whether the user has an explicitly chosen, currently usable default entry
+/// translation source. A stored off-device source whose key was later removed
+/// does not count, so the one-tap gate guides the user to settings instead of
+/// silently dispatching the shared backend. Legacy `conversationExternal`
+/// migration sets [offlineTranslationBackend] in memory without writing a
+/// preference, so those users are still guided to pick a source once.
+bool get hasEntryTranslationSource {
+  if (prefs.getBool(entryTranslationSourceClearedKey) == true) return false;
+  final stored = prefs.getString(entryTranslationSourceKey);
+  if (stored != null) {
+    return translationSourceById(stored)?.isConfigured == true;
+  }
+  return prefs.getString(offlineTranslationBackendKey) != null;
+}
+
+void loadEntryTranslationSource() {
+  final stored = prefs.getString(entryTranslationSourceKey);
+  if (stored != null && translationSourceById(stored)?.isConfigured == true) {
+    entryTranslationSource.value = stored;
+  } else if (prefs.getBool(entryTranslationSourceClearedKey) == true) {
+    entryTranslationSource.value = entryTranslationSourceUnset;
+  } else if (prefs.getString(offlineTranslationBackendKey) != null) {
+    entryTranslationSource.value = offlineTranslationBackend.value;
+  } else {
+    entryTranslationSource.value = entryTranslationSourceUnset;
+  }
+}
+
+/// Switches entry translation to [id]. On-device ids delegate to the shared
+/// backend (clearing any off-device override); off-device ids are persisted
+/// explicitly and require prior consent from the caller.
+Future<void> setEntryTranslationSource(String id) =>
+    _serializeTranslationSourceWrite(() => _writeEntryTranslationSource(id));
+
+Future<void> _writeEntryTranslationSource(String id) async {
+  await prefs.remove(entryTranslationSourceClearedKey);
+  // The two on-device backends are Android-only and absent from the registry
+  // on desktop, but remain valid targets for the shared backend.
+  if (id == offlineSource.id ||
+      id == companionAppSource.id ||
+      (translationSourceById(id)?.isOnDevice ?? false)) {
+    await prefs.remove(entryTranslationSourceKey);
+    await _writeOfflineTranslationBackend(id);
+    entryTranslationSource.value = id;
+    return;
+  }
+  assert(translationSourceById(id)?.isConfigured == true);
+  await prefs.setString(entryTranslationSourceKey, id);
+  entryTranslationSource.value = id;
+}
+
+/// Returns entry translation to the unset state (fresh-install behaviour)
+/// without changing the shared on-device backend used by other pages.
+Future<void> clearEntryTranslationSource() =>
+    _serializeTranslationSourceWrite(_writeClearEntryTranslationSource);
+
+Future<void> _writeClearEntryTranslationSource() async {
+  await prefs.remove(entryTranslationSourceKey);
+  await prefs.setBool(entryTranslationSourceClearedKey, true);
+  entryTranslationSource.value = entryTranslationSourceUnset;
+}
+
+Future<void> setOfflineTranslationBackend(String id) =>
+    _serializeTranslationSourceWrite(() => _writeOfflineTranslationBackend(id));
+
+Future<void> _writeOfflineTranslationBackend(String id) async {
+  assert(id == offlineSource.id || id == companionAppSource.id);
+  offlineTranslationBackend.value = id;
+  await prefs.setString(offlineTranslationBackendKey, id);
+  // Follow the on-device backend unless an off-device source is active or an
+  // explicit "Not set" choice is in effect.
+  if (prefs.getBool(entryTranslationSourceClearedKey) != true &&
+      (translationSourceById(entryTranslationSource.value)?.isOnDevice ??
+          true)) {
+    entryTranslationSource.value = id;
+  }
+}
+
+bool get entryTranslationConsentAcknowledged =>
+    prefs.getBool(entryTranslationConsentKey) ?? false;
+
+Future<void> acknowledgeEntryTranslationConsent() async =>
+    prefs.setBool(entryTranslationConsentKey, true);
+
+/// Sources offered in the entry-translation source picker: all configured
+/// sources, on-device first.
+List<TranslationSource> availableEntryTranslationSources() {
+  final all = allTranslationSources.where((s) => s.isConfigured).toList();
+  return [
+    ...all.where((s) => s.isOnDevice),
+    ...all.where((s) => !s.isOnDevice),
+  ];
+}
+
 /// A single translation source in the multi-source system.
 ///
 /// Implementations are protocol adapters ported from kiss-translator
@@ -78,6 +286,12 @@ abstract class TranslationSource {
 
   /// Whether this is an AI provider source (renders markdown output).
   bool get isAi => id.startsWith("ai:");
+
+  /// Whether the text stays on this device (cross-process calls to a local
+  /// companion app are still on-device: no network, no per-use fee).
+  /// Used as the single criterion for offline availability and the first-time
+  /// consent prompt before sending entry text off the device.
+  bool get isOnDevice => false;
 
   bool get isConfigured;
 
@@ -888,6 +1102,7 @@ List<TranslationSource> get allTranslationSources => [
   const VolcengineFreeSource(),
   const YandexFreeSource(),
   if (Platform.isAndroid) offlineSource,
+  if (Platform.isAndroid) companionAppSource,
   for (final providerId in ModelProviderManager.modelProviders.keys)
     AiProviderSource(providerId),
   const DeepLXSource(),
@@ -915,10 +1130,27 @@ class TranslationSourcesConfig {
   static const _orderKey = "translationSourceOrder";
   static const _enabledKey = "translationSourcesEnabled";
 
+  /// Sources surfaced first in the default display order so a fresh install
+  /// can activate the reliable / on-device ones without scrolling. Only ids
+  /// present in [registry] are included (Bergamot and the companion app are
+  /// Android-only).
+  static const _preferredDefaults = ["bergamot", "davidv", "yandexFree"];
+
+  /// Default display order for all known sources: preferred ones first, then
+  /// the rest in registry declaration order.
+  static List<String> defaultOrder({List<TranslationSource>? registry}) {
+    final ids = (registry ?? allTranslationSources).map((s) => s.id).toList();
+    final preferred = <String>[
+      for (final id in _preferredDefaults)
+        if (ids.contains(id)) id,
+    ];
+    return [...preferred, ...ids.where((id) => !preferred.contains(id))];
+  }
+
   /// Source ids in display order (all known sources).
   static List<String> loadOrder({List<TranslationSource>? registry}) {
     final sources = registry ?? allTranslationSources;
-    final defaults = sources.map((s) => s.id).toList();
+    final defaults = defaultOrder(registry: registry);
     try {
       final raw = prefs.getString(_orderKey);
       if (raw == null) return defaults;
@@ -941,11 +1173,17 @@ class TranslationSourcesConfig {
       // new free-first default instead of freezing the old layout.
       // Sources added after the order was saved are appended above, so
       // compare only the saved ids against the legacy layout. AI providers and
-      // the Android-only Bergamot source may have been added since then.
+      // the Android-only on-device sources (Bergamot, companion app) may have
+      // been added since then.
       final savedSet = saved.toSet();
       final onlyNewSourcesMissing = defaults
           .where((id) => !savedSet.contains(id))
-          .every((id) => id.startsWith("ai:") || id == offlineSource.id);
+          .every(
+            (id) =>
+                id.startsWith("ai:") ||
+                id == offlineSource.id ||
+                id == companionAppSource.id,
+          );
       if (onlyNewSourcesMissing &&
           _sameOrder(
             ordered.where(savedSet.contains).toList(),

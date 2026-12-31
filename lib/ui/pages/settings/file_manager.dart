@@ -86,7 +86,13 @@ class _FileManagerPageState extends State<FileManagerPage> {
             return Center(child: Text(_viewModel.errorMessage!));
           }
           return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 12,
+              // See the Hunspell page: keep the last row clear of the navigation bar.
+              bottom: 12 + MediaQuery.viewPaddingOf(context).bottom,
+            ),
             child: Card(
               elevation: 0,
               color: theme.colorScheme.surfaceContainerLow,

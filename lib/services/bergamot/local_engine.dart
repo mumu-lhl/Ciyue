@@ -141,11 +141,12 @@ Future<List<String>> _runLocal(
     var result = texts;
     for (final pair in route) {
       final codes = pair.split("-");
-      final files = <String, String>{
-        if (tiny == null)
-          for (final f in modelCatalogue[pair]!)
-            f.name.split(".").first: f.name,
-      };
+      final files = tiny == null
+          ? await modelFilesForPair(pair)
+          : <String, String>{};
+      if (tiny == null && files.isEmpty) {
+        throw StateError("Missing Bergamot model for $pair");
+      }
       final answer = await controller
           .callAsyncJavaScript(
             functionBody: "return await window.runModel(source, target, sentences, files);",

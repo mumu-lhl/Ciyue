@@ -307,6 +307,10 @@ class _WordSearchBarWithSuggestionsState
   void _onFocusChanged() {
     final node = widget.focusNode;
     if (node == null || !node.hasFocus) return;
+    // A menu/dialog that just closed hands focus back to this box. Don't let
+    // that reopen the suggestion view over the sheet the menu launched.
+    final skipOpen = suppressSearchSuggestionAutoOpen;
+    suppressSearchSuggestionAutoOpen = false;
     activeSearchFocusNode = node;
     final controller = _effectiveController;
     if (controller != null) activeSearchController = controller;
@@ -314,7 +318,8 @@ class _WordSearchBarWithSuggestionsState
     // look up another word, so it opens as soon as it takes the focus: the
     // text they type has to land where they can see it. The box of the home
     // page keeps its own behaviour and only opens when it is tapped.
-    if (!widget.isHome &&
+    if (!skipOpen &&
+        !widget.isHome &&
         !widget.inlineResults &&
         controller != null &&
         !controller.isOpen &&

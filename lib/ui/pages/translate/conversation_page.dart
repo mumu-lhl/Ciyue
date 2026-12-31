@@ -44,7 +44,8 @@ class _ConversationPageState extends State<ConversationPage>
       code: TextEditingController(),
   };
   final translations = <String, String>{};
-  bool externalTranslator = prefs.getBool("conversationExternal") ?? true;
+  bool get externalTranslator =>
+      offlineTranslationBackend.value == companionAppSource.id;
 
   Future<String> translateLocal(String text, String from, String to) async {
     if (externalTranslator) return offlineText(text, from, to);
@@ -474,6 +475,7 @@ class _ConversationPageState extends State<ConversationPage>
   @override
   void initState() {
     super.initState();
+    offlineTranslationBackend.addListener(_onBackendChanged);
     WidgetsBinding.instance.addObserver(this);
     channel.setMethodCallHandler((call) async {
       if (mounted && call.method == "peer") {
@@ -517,8 +519,11 @@ class _ConversationPageState extends State<ConversationPage>
 
   void stop() => setState(cancel);
 
+  void _onBackendChanged() => setState(() {});
+
   @override
   void dispose() {
+    offlineTranslationBackend.removeListener(_onBackendChanged);
     _releaseSpeech();
     WidgetsBinding.instance.removeObserver(this);
     channel.setMethodCallHandler(null);
@@ -1239,17 +1244,7 @@ class _ConversationPageState extends State<ConversationPage>
                 child: Text(l.conversationCheck),
               ),
             ],
-            if (local)
-              IgnorePointer(
-                ignoring: busy,
-                child: PackPanel(
-                  external: externalTranslator,
-                  onChanged: (value) {
-                    setState(() => externalTranslator = value);
-                    unawaited(prefs.setBool("conversationExternal", value));
-                  },
-                ),
-              ),
+            if (local) IgnorePointer(ignoring: busy, child: const PackPanel()),
           ],
         ),
       ),
