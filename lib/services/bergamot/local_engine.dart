@@ -3,7 +3,7 @@ import "dart:convert";
 import "dart:io";
 import "dart:math";
 
-import "package:flutter/foundation.dart" show mapEquals, visibleForTesting;
+import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:flutter/services.dart";
 import "package:ciyue/core/app_globals.dart" show storeInstalledItemDao, talker;
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
@@ -156,8 +156,13 @@ Future<_BergamotSession> _ensureBergamotSession(List<String> route) async {
       }
     }
     final marks = await _installationMarks(route);
-    final updated = !mapEquals(marks, existing.installationMarks);
-    if (!intact || updated) {
+    // Only items already recorded on the session can invalidate it: a route
+    // switch to a different pair adds new keys but the worker reloads models
+    // by itself, so the WebView must be kept.
+    final changed = existing.installationMarks.entries.any(
+      (entry) => marks[entry.key] != entry.value,
+    );
+    if (!intact || changed) {
       // A pack update overwrites the same paths, so the worker may still hold
       // the old model: reuse is unsafe either way.
       await _discardBergamotSession(existing);
@@ -266,9 +271,13 @@ Future<_BergamotSession> _startBergamotSession(List<String> route) async {
   });
   final sw = Stopwatch()..start();
   InAppWebViewController controller;
+  Map<String, DateTime> marks;
   try {
     await view.run().timeout(const Duration(seconds: 20));
     controller = await ready.future.timeout(const Duration(seconds: 20));
+    // Inside the cleanup boundary: a database failure here must release the
+    // server and WebView above.
+    marks = await _installationMarks(route);
   } catch (_) {
     // The session object does not exist yet; release the raw resources so
     // repeated failures cannot leak servers or WebViews.
@@ -277,13 +286,7 @@ Future<_BergamotSession> _startBergamotSession(List<String> route) async {
     rethrow;
   }
   talker.info("Bergamot: webview ready in ${sw.elapsedMilliseconds}ms");
-  final session = _BergamotSession(
-    server,
-    view,
-    controller,
-    assets,
-    await _installationMarks(route),
-  );
+  final session = _BergamotSession(server, view, controller, assets, marks);
   _activeBergamotSession = session;
   _scheduleIdleTeardown(session);
   return session;
