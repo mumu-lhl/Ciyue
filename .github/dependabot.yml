@@ -36,6 +36,10 @@ updates:
     directory: "/android/app"
     schedule:
       interval: "weekly"
+    # Pinned to 1.21.1 in build.gradle.kts: 1.24+ adds ~22 MB of unused
+    # GenAI/WebGPU code for the CPU-only OCR pipeline.
+    ignore:
+      - dependency-name: "com.microsoft.onnxruntime:onnxruntime-android"
     groups:
       all-dependencies:
         patterns:
