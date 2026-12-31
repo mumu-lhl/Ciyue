@@ -251,6 +251,65 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    "hidden tab controls keep a tab overview entry in the overflow menu",
+    (tester) async {
+      usePhoneSurface(tester);
+      settings.showMobileTabControls = false;
+
+      final homeModel = HomeModel();
+      homeModel.openWordInNewTab("apple");
+      homeModel.openWordInNewTab("banana");
+
+      await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text("Tabs"), findsOneWidget);
+      await tester.tap(find.text("Tabs"));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(MobileTabOverview), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    "tab overview entry stays out of the menu with visible controls or one tab",
+    (tester) async {
+      usePhoneSurface(tester);
+      final homeModel = HomeModel();
+      await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Visible controls already offer the tab count button.
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text("Tabs"), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Hidden controls with a single tab have nothing to switch between.
+      settings.showMobileTabControls = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text("Tabs"), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets("screen paging adds the two paging buttons without overflowing", (
     tester,
   ) async {

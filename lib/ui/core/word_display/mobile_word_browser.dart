@@ -392,8 +392,10 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
         onPressed: homeModel.canGoForward ? () => homeModel.goForward() : null,
       ),
       // The tab controls are a matter of taste, not state: lookups reuse the
-      // current tab and nothing else on a phone-sized screen opens another
-      // one, so readers who want a single-tab bar turn them off in settings.
+      // current tab, so readers who want a single-tab bar turn them off in
+      // settings. A modified click from an external keyboard or mouse can
+      // still open another tab, so the overflow menu offers the tab overview
+      // once more than one tab exists.
       if (showTabControls) ...[
         IconButton(
           tooltip: locale.newTab,
@@ -479,6 +481,9 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
               break;
             case "edit_ai":
               editAIExplanation(context, ref, word);
+              break;
+            case "tab_overview":
+              homeModel.toggleTabOverview();
               break;
             case "close_tab":
               homeModel.closeTab(homeModel.activeTabIndex);
@@ -576,6 +581,17 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
                 ),
               ),
             ],
+            if (!showTabControls && homeModel.tabs.length > 1)
+              PopupMenuItem(
+                value: "tab_overview",
+                child: Row(
+                  children: [
+                    const Icon(Icons.tab_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(locale.tabs),
+                  ],
+                ),
+              ),
             PopupMenuItem(
               value: "close_tab",
               child: Row(
