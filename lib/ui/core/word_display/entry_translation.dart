@@ -2,16 +2,23 @@ import "dart:async";
 import "dart:convert";
 
 import "package:ciyue/core/app_globals.dart";
-import "package:ciyue/services/bergamot/pack_panel.dart";
-import "package:ciyue/services/entry_translation_cache.dart";
-import "package:ciyue/services/offline_translator.dart";
+import "package:ciyue/models/language.dart" show languageCodeFromGroupName;
+import "package:ciyue/repositories/dictionary.dart" show dictManager;
+import "package:ciyue/repositories/settings.dart" show settings;
+import "package:ciyue/services/offline_translation.dart";
+import "package:ciyue/services/toast.dart";
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/word_display/entry_pager.dart";
+import "package:ciyue/ui/pages/translate/translate_settings_page.dart";
 import "package:ciyue/viewModels/translate_view_model.dart"
     show resolveTranslateTargetDefault;
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
+import "package:flutter_smart_dialog/flutter_smart_dialog.dart";
 import "package:material_ui/material_ui.dart";
+
+export "package:ciyue/services/offline_translation.dart"
+    show translateEntrySnippets;
 
 const collectEntryText = r"""
 (selected => {
@@ -164,6 +171,13 @@ void unregisterEntryTranslationTarget(Object owner) {
   }
 }
 
+/// Whether the entry page [context] belongs to is still in the navigator stack
+/// (not popped). Uses `isActive` rather than `isCurrent` so temporary overlays
+/// (popup menus, bottom sheets, dialogs) pushing a route on top do not make the
+/// entry's WebView appear unavailable and clear its translation controller.
+bool isEntryRouteActive(BuildContext context) =>
+    ModalRoute.of(context)?.isActive ?? false;
+
 /// Resolves the WebView controller for [dictId] on the current route, or null
 /// when that dictionary has no WebView entry to translate. A hidden sibling
 /// dictionary's retained WebView must never be translated in place of the
@@ -183,188 +197,221 @@ void _recomputeActiveEntryTranslationController() {
   }
 }
 
+/// Reports whether the WebView has a non-collapsed selection and whether it
+/// already carries inserted entry translations.
+const detectEntryTranslationState = r"""
+(() => ({
+  selection: (window.getSelection()?.toString().trim().length ?? 0) > 0,
+  translated: document.querySelectorAll('bdi[data-ciyue-translation="1"]').length > 0,
+}))()
+""";
+
+/// Which WebView currently has inserted translations, and whether it does.
+/// Keyed by controller so a translation finishing on an old entry (or on a
+/// description page) cannot flip the label of a different WebView.
+final entryPageTranslated =
+    ValueNotifier<({InAppWebViewController controller, bool translated})?>(
+      null,
+    );
+
+/// Whether [controller] currently has inserted translations.
+bool isEntryPageTranslated(InAppWebViewController? controller) {
+  final state = entryPageTranslated.value;
+  return controller != null &&
+      state != null &&
+      identical(state.controller, controller) &&
+      state.translated;
+}
+
+int _translationProbeGeneration = 0;
+
+/// Publishes a translated state for [controller] and invalidates any in-flight
+/// probe so a stale result cannot overwrite it.
+void _publishEntryPageTranslated(
+  InAppWebViewController controller,
+  bool translated,
+) {
+  _translationProbeGeneration++;
+  entryPageTranslated.value = (controller: controller, translated: translated);
+}
+
+/// Re-probes the active entry's DOM to keep [entryPageTranslated] in sync with
+/// page loads, word changes and active controller switches. A generation guard
+/// discards out-of-order results.
+Future<void> refreshEntryPageTranslated() async {
+  final controller = activeEntryTranslationController.value;
+  if (controller == null) {
+    // Invalidate pending probes so a late result cannot resurrect a state for
+    // an entry that is no longer active.
+    _translationProbeGeneration++;
+    entryPageTranslated.value = null;
+    return;
+  }
+  final gen = ++_translationProbeGeneration;
+  try {
+    final state = await controller.evaluateJavascript(
+      source: detectEntryTranslationState,
+    );
+    if (gen != _translationProbeGeneration) return;
+    entryPageTranslated.value = (
+      controller: controller,
+      translated: state is Map && state["translated"] == true,
+    );
+  } catch (_) {
+    if (gen == _translationProbeGeneration) {
+      entryPageTranslated.value = null;
+    }
+  }
+}
+
+void _onActiveEntryTranslationControllerChanged() =>
+    unawaited(refreshEntryPageTranslated());
+
+bool _activeEntryTranslationControllerListenerAttached = false;
+
+void _ensureActiveEntryTranslationControllerListener() {
+  if (_activeEntryTranslationControllerListenerAttached) return;
+  _activeEntryTranslationControllerListenerAttached = true;
+  activeEntryTranslationController.addListener(
+    _onActiveEntryTranslationControllerChanged,
+  );
+}
+
+/// Resolves the source language for entry translation using the same shared
+/// setting as AI word explanations ("fixed" including "auto", or "groupName").
+String resolveEntryTranslationSourceLanguage() {
+  if (settings.aiExplainSourceLanguageMode != "groupName") {
+    return settings.aiExplainSourceLanguage;
+  }
+  final groupName = dictManager.groups
+      .where((group) => group.id == dictManager.groupId)
+      .map((group) => group.name)
+      .firstOrNull;
+  if (groupName == null || groupName == "Default") return "auto";
+  return languageCodeFromGroupName(groupName) ?? "auto";
+}
+
+enum EntryTranslationAction { translateSelection, translateFull, restore }
+
+/// One-tap decision: a selection always wins (translate just that text);
+/// otherwise an already-translated entry restores, and a clean entry translates
+/// in full.
+EntryTranslationAction entryTranslationAction({
+  required bool hasSelection,
+  required bool translated,
+}) {
+  if (hasSelection) return EntryTranslationAction.translateSelection;
+  if (translated) return EntryTranslationAction.restore;
+  return EntryTranslationAction.translateFull;
+}
+
+bool _entryTranslationBusy = false;
+
+/// One-tap entry translation. All entry translation buttons (floating,
+/// overflow menu, app bar, reading mode) funnel through here:
+///
+/// - No selection, already translated: restore the original entry text (no
+///   source required, so translations are always removable).
+/// - No default source configured yet: guide the reader to translate settings
+///   to pick one, so a fresh install never silently guesses a backend.
+/// - Active selection: translate just the selected text and insert it in place.
+/// - No selection, not translated: translate the whole entry.
 Future<void> showEntryTranslation(
   BuildContext context,
   InAppWebViewController controller,
 ) async {
-  if (!context.mounted) return;
-  await showModalBottomSheet<void>(
-    context: context,
-    builder: (_) => EntryTranslation(controller),
-  );
-}
+  if (!context.mounted || _entryTranslationBusy) return;
+  _ensureActiveEntryTranslationControllerListener();
+  final l = AppLocalizations.of(context)!;
 
-Future<void> showActiveEntryTranslation(BuildContext context) async {
-  final controller = activeEntryTranslationController.value;
-  if (controller == null) return;
-  await showEntryTranslation(context, controller);
-}
+  _entryTranslationBusy = true;
+  try {
+    final state = await controller.evaluateJavascript(
+      source: detectEntryTranslationState,
+    );
+    final hasSelection = state is Map && state["selection"] == true;
+    final translated = state is Map && state["translated"] == true;
+    if (!context.mounted) return;
 
-/// Translate [texts] one by one through [translate], tolerating individual
-/// refusals while bounding the total failure window to [deadline]. Once the
-/// window expires, remaining positions are padded with empty strings so
-/// translations already collected still reach __ciyueApplyTranslations. If
-/// every snippet fails, throw so the caller shows a failure. [shouldCancel] is
-/// checked before each request so dismissal stops further native bindings.
-Future<List<String>> translateEntrySnippets(
-  List<String> texts,
-  String target, {
-  Future<String> Function(String, String)? translate,
-  DateTime Function()? now,
-  bool Function()? shouldCancel,
-  Duration deadline = const Duration(seconds: 60),
-}) async {
-  final run = translate ?? entryTranslations.translate;
-  final clock = now ?? DateTime.now;
-  final values = <String>[];
-  // Native companion calls each have a 60s timeout and report every failure as
-  // "unavailable", so a hung companion would otherwise start a fresh 60s
-  // request for every remaining snippet. Bound the total failure window so
-  // refusal recovery stays, but an unresponsive companion fails fast.
-  final failureDeadline = clock().add(deadline);
-  var stopped = false;
-  for (final text in texts) {
-    if (shouldCancel?.call() ?? false) return values;
-    if (stopped) {
-      values.add("");
-      continue;
+    final action = entryTranslationAction(
+      hasSelection: hasSelection,
+      translated: translated,
+    );
+    // Restoring only removes inserted nodes; it must work even after the user
+    // has cleared the default source. Only translation actions need a source.
+    if (action != EntryTranslationAction.restore &&
+        !hasEntryTranslationSource) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => const AiTranslateSettingsPage(),
+        ),
+      );
+      return;
     }
-    try {
-      values.add(await run(text, target));
-    } catch (_) {
-      // Empty value means "no translation" to __ciyueApplyTranslations:
-      // one refused snippet must not discard the whole entry. Once the failure
-      // window expires, pad remaining positions with empty values so
-      // already-collected translations still get applied.
-      if (clock().isAfter(failureDeadline)) stopped = true;
-      values.add("");
-    }
-  }
-  if (values.every((value) => value.isEmpty)) {
-    throw StateError("Entry translation failed");
-  }
-  return values;
-}
 
-class EntryTranslation extends StatefulWidget {
-  const EntryTranslation(this.controller, {super.key});
-  final InAppWebViewController controller;
-  @override
-  State<EntryTranslation> createState() => _EntryTranslationState();
-}
-
-class _EntryTranslationState extends State<EntryTranslation> {
-  bool external = false;
-  String sourceLanguage = "auto";
-  String? chosenLanguage;
-  String get language => chosenLanguage ?? resolveTranslateTargetDefault();
-  bool selected = false, busy = false, failed = false;
-  Future<void> apply(bool restore) async {
-    setState(() {
-      busy = true;
-      failed = false;
-    });
-    try {
-      final web = widget.controller;
-      if (restore) {
-        await web.evaluateJavascript(source: restoreEntryText);
-      } else {
-        final texts = await web.evaluateJavascript(
-          source: "$collectEntryText($selected)",
-        );
-        if (texts is! List || texts.isEmpty || texts.length > 200) {
-          throw StateError("No entry text");
-        }
-        final target = language;
-        final List<String> values;
-        if (external) {
-          values = await translateEntrySnippets(
-            texts.cast<String>(),
-            target,
-            shouldCancel: () => !mounted,
-          );
-        } else {
-          var remaining = 32000;
-          for (final text in texts.cast<String>()) {
-            remaining -= text.length;
-            if (!mounted) return;
-            if (remaining < 0) throw StateError("Entry too long");
-          }
-          values = await offlineSource.batch(
-            texts.cast<String>(),
-            sourceLanguage,
-            target,
-          );
-        }
-        if (!mounted) return;
-        final ok = await web.evaluateJavascript(
-          source:
-              "window.__ciyueApplyTranslations && window.__ciyueApplyTranslations(${jsonEncode(values)})",
-        );
-        if (ok != true) throw StateError("Entry changed");
-      }
-      if (mounted) Navigator.pop(context);
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          busy = false;
-          failed = true;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AbsorbPointer(
-              absorbing: busy,
-              child: PackPanel(
-                external: external,
-                onChanged: (v) => setState(() => external = v),
-              ),
-            ),
-            if (!external && !busy)
-              OfflineLanguage(
-                sourceLanguage,
-                (v) => setState(() => sourceLanguage = v),
-                source: true,
-              ),
-            if (busy)
-              const LinearProgressIndicator()
-            else ...[
-              OfflineLanguage(
-                language,
-                (v) => setState(() => chosenLanguage = v),
-              ),
-              CheckboxListTile(
-                value: selected,
-                onChanged: (v) => setState(() => selected = v ?? false),
-                title: Text(l.entrySelection),
-              ),
-              if (failed) Text(l.translationFailed),
-              Wrap(
-                children: [
-                  TextButton(
-                    onPressed: () => apply(true),
-                    child: Text(l.restoreEntry),
-                  ),
-                  FilledButton(
-                    onPressed: () => apply(false),
-                    child: Text(l.translateEntry),
-                  ),
-                ],
-              ),
-            ],
-          ],
+    unawaited(
+      SmartDialog.showLoading<void>(
+        alignment: Alignment.bottomCenter,
+        maskColor: Colors.transparent,
+        usePenetrate: true,
+        animationType: SmartAnimationType.fade,
+        builder: (dialogContext) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewPaddingOf(dialogContext).bottom,
+          ),
+          child: const SizedBox(
+            width: double.infinity,
+            height: 4,
+            child: LinearProgressIndicator(),
+          ),
         ),
       ),
     );
+
+    if (action == EntryTranslationAction.restore) {
+      await controller.evaluateJavascript(source: restoreEntryText);
+      _publishEntryPageTranslated(controller, false);
+      return;
+    }
+
+    final texts = await controller.evaluateJavascript(
+      source:
+          "$collectEntryText(${action == EntryTranslationAction.translateSelection})",
+    );
+    if (texts is! List || texts.isEmpty || texts.length > 200) {
+      throw StateError("No entry text");
+    }
+    final target = resolveTranslateTargetDefault();
+    var remaining = 32000;
+    for (final text in texts.cast<String>()) {
+      remaining -= text.length;
+      if (!context.mounted) return;
+      if (remaining < 0) throw StateError("Entry too long");
+    }
+    if (!context.mounted) return;
+    final values = await translateEntryWithSource(
+      context,
+      texts.cast<String>(),
+      resolveEntryTranslationSourceLanguage(),
+      target,
+      shouldCancel: () => !context.mounted,
+    );
+    if (!context.mounted) return;
+    final ok = await controller.evaluateJavascript(
+      source:
+          "window.__ciyueApplyTranslations && window.__ciyueApplyTranslations(${jsonEncode(values)})",
+    );
+    if (ok != true) throw StateError("Entry changed");
+    _publishEntryPageTranslated(controller, true);
+  } catch (_) {
+    if (context.mounted) {
+      unawaited(
+        ToastService.show(l.translationFailed, context, type: ToastType.error),
+      );
+    }
+  } finally {
+    unawaited(SmartDialog.dismiss());
+    _entryTranslationBusy = false;
   }
 }

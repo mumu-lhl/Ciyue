@@ -36,6 +36,10 @@ class MainPage {
   static void Function(int)? _setScreenIndex;
   static void Function({int? dictId, String? word})? _openReading;
 
+  /// Text handed over by the entry context menu ("Translate"): the translate
+  /// tab listens and fills its input box when this changes.
+  static final pendingTranslateText = ValueNotifier<String?>(null);
+
   static void Function(int) get setScreenIndex => _setScreenIndex!;
   static set setScreenIndex(void Function(int) callback) =>
       _setScreenIndex = callback;
@@ -413,6 +417,27 @@ class _HomeState extends ConsumerState<Home> {
       });
     };
 
+    openTranslateWithText = (String text) {
+      // Closing the entry's context menu (native on Android, popup on desktop)
+      // hands focus back to its search box; suppress the suggestion view so it
+      // does not cover the translate tab we are switching to.
+      suppressSearchSuggestionAutoOpen = true;
+      // On small screens a lookup pushes /word/:word above the shell; changing
+      // the Home tab index alone leaves that covering route visible. Return to
+      // the shell first (as the notification handler does), then select the
+      // translate tab once the Home widget is back on screen.
+      final wasOnShell = router.state.matchedLocation == "/";
+      if (!wasOnShell) router.go("/");
+      MainPage.pendingTranslateText.value = text;
+      if (wasOnShell) {
+        _selectDestination(1);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) MainPage.setScreenIndex(1);
+        });
+      }
+    };
+
     if (Platform.isAndroid) {
       unawaited(
         HomeWidget.initiallyLaunchedFromHomeWidget().then(_handleWidgetClick),
@@ -425,6 +450,8 @@ class _HomeState extends ConsumerState<Home> {
 
   @override
   void dispose() {
+    openTranslateWithText = null;
+    MainPage.pendingTranslateText.value = null;
     unawaited(_widgetClickSubscription?.cancel());
     super.dispose();
   }

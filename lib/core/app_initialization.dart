@@ -21,6 +21,8 @@ import "package:ciyue/services/selection_text_provider.dart";
 import "package:ciyue/services/selection_watcher.dart";
 import "package:ciyue/services/selection_watcher_x11.dart";
 import "package:ciyue/services/startup.dart";
+import "package:ciyue/services/translation_sources.dart"
+    show loadEntryTranslationSource, loadOfflineTranslationBackend;
 import "package:ciyue/services/tts.dart";
 import "package:ciyue/services/updater.dart";
 import "package:ciyue/services/web_server_service.dart";
@@ -592,6 +594,10 @@ const preferencesAllowList = <String>{
   "conversationTiny",
   "conversationWhisper",
   "conversationExternal",
+  "offlineTranslationBackend",
+  "entryTranslationSource",
+  "entryTranslationSourceCleared",
+  "entryTranslationOffDeviceConsent",
   "conversationShenava",
   "conversationShenavaFull",
   "currentDictionaryGroupId",
@@ -736,6 +742,11 @@ Future<void> initPrefs() async {
       allowList: preferencesAllowList,
     ),
   );
+
+  // Migrate/load the shared on-device translation backend and entry source
+  // before UI builds.
+  loadOfflineTranslationBackend();
+  loadEntryTranslationSource();
 
   talker.info("Shared preferences initialized successfully.");
 }

@@ -72,6 +72,10 @@ class _BodyState extends ConsumerState<_Body> {
     }
 
     return ListView(
+      // See the Hunspell page: keep the last row clear of the navigation bar.
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewPaddingOf(context).bottom,
+      ),
       children: [
         ListTile(
           leading: Icon(Icons.font_download),

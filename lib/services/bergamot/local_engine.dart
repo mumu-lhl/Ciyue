@@ -153,18 +153,20 @@ Future<List<String>> translateLocally(
     var result = texts;
     for (final pair in route) {
       final codes = pair.split("-");
-      final files = {
-        for (final f in modelCatalogue[pair]!) f.name.split(".").first: f.name,
-      };
+      final files = await modelFilesForPair(pair);
+      if (files.isEmpty) throw StateError("Missing Bergamot model for $pair");
       final answer = await controller
           .callAsyncJavaScript(
             functionBody: "return await window.runModel(source, target, sentences, files);",
             arguments: {
               "source": codes.first,
               "target": codes.last,
-              "sentences": [
-                for (final text in result) prepareBergamotInput(text, pair),
-              ],
+              "sentences": files.isEmpty
+                  ? result
+                  : [
+                      for (final text in result)
+                        prepareBergamotInput(text, pair),
+                    ],
               "files": files,
             },
           )

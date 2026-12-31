@@ -33,6 +33,10 @@ class ChatSessionsPage extends StatelessWidget {
             builder: (context, _) {
               final sessions = viewModel.sessions;
               return ListView.builder(
+                // See the Hunspell page: keep the last row clear of the navigation bar.
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewPaddingOf(context).bottom,
+                ),
                 itemCount: sessions.length,
                 itemBuilder: (context, index) {
                   final session = sessions[index];

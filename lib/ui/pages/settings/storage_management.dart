@@ -92,7 +92,13 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
             );
           }
           return ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 12,
+              // See the Hunspell page: keep the last row clear of the navigation bar.
+              bottom: 12 + MediaQuery.viewPaddingOf(context).bottom,
+            ),
             children: [
               _buildDonutSection(theme, locale),
               const SizedBox(height: 12),

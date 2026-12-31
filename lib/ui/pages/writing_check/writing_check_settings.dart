@@ -39,6 +39,10 @@ class _WritingCheckSettingsPageState extends State<WritingCheckSettingsPage> {
             listenable: _viewModel,
             builder: (context, child) {
               return ListView(
+                // See the Hunspell page: keep the last row clear of the navigation bar.
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewPaddingOf(context).bottom,
+                ),
                 children: [
                   SwitchListTile(
                     title: Text(l10n.enableWritingCheckHistory),

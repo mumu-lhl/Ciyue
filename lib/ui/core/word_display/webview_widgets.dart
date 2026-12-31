@@ -851,13 +851,27 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
               }
             },
           ),
+          ContextMenuItem(
+            id: 4,
+            title: locale.translate,
+            action: () {
+              final text = _selectedText.trim();
+              if (text.isNotEmpty) openTranslateWithText?.call(text);
+            },
+          ),
         ],
         onCreateContextMenu: (hitTestResult) async {
           final selected = await _webViewController?.getSelectedText() ?? "";
-          // The right click word is captured in JS as well, because the native
-          // menu can clear the selection before this runs. Keep it until the
-          // next right click replaces it.
-          _selectedText = _contextWord.isNotEmpty ? _contextWord : selected;
+          // A non-empty selection means a long-press selection menu: prefer it
+          // over a stale _contextWord left by an earlier right click, and clear
+          // that fallback so Lookup also uses the current selection. A right
+          // click normally has no selection and relies on onContextWord.
+          if (selected.isNotEmpty) {
+            _contextWord = "";
+            _selectedText = selected;
+          } else {
+            _selectedText = _contextWord;
+          }
         },
       );
       _cachedContextMenu = contextMenu;
@@ -920,6 +934,14 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         final pager = _entryPager;
         if (pager != null) unawaited(pager.syncPagingSetting());
         if (!widget.isExpansion) await _applyAnchor(controller);
+        // A word change reuses this WebView via loadData, so the active
+        // controller may be unchanged: re-probe the DOM for inserted
+        // translations. Compare .platform because callbacks can wrap the same
+        // Android controller in different Dart objects.
+        if (activeEntryTranslationController.value?.platform ==
+            controller.platform) {
+          unawaited(refreshEntryPageTranslated());
+        }
       },
       onWebViewCreated: (controller) async {
         _webViewController = controller;
@@ -970,7 +992,7 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         registerEntryTranslationTarget(
           this,
           dictId: () => widget.dictId,
-          isCurrent: () => ModalRoute.of(context)?.isCurrent ?? false,
+          isCurrent: () => isEntryRouteActive(context),
           controller: () => _webViewController,
         );
         if (!widget.isExpansion) {
@@ -1077,11 +1099,16 @@ class _WebviewDisplayDescriptionState
               valueListenable: _controller,
               builder: (context, controller, _) {
                 if (controller == null) return const SizedBox.shrink();
-                return IconButton(
-                  tooltip: AppLocalizations.of(context)!.translateEntry,
-                  icon: const Icon(Icons.translate),
-                  onPressed: () =>
-                      unawaited(showEntryTranslation(context, controller)),
+                return ValueListenableBuilder(
+                  valueListenable: entryPageTranslated,
+                  builder: (context, _, _) => IconButton(
+                    tooltip: isEntryPageTranslated(controller)
+                        ? AppLocalizations.of(context)!.removeEntryTranslation
+                        : AppLocalizations.of(context)!.translateEntry,
+                    icon: const Icon(Icons.translate),
+                    onPressed: () =>
+                        unawaited(showEntryTranslation(context, controller)),
+                  ),
                 );
               },
             ),
@@ -1551,6 +1578,10 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
               unawaited(
                 controller.evaluateJavascript(source: textSelectionScript()),
               );
+              if (activeEntryTranslationController.value?.platform ==
+                  controller.platform) {
+                unawaited(refreshEntryPageTranslated());
+              }
               await _applyPendingAnchor(
                 controller,
                 ref,
@@ -1737,6 +1768,10 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
                       source: textSelectionScript(),
                     ),
                   );
+                  if (activeEntryTranslationController.value?.platform ==
+                      controller.platform) {
+                    unawaited(refreshEntryPageTranslated());
+                  }
                   await _applyPendingAnchor(
                     controller,
                     ref,

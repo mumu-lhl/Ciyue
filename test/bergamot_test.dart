@@ -1,9 +1,8 @@
 import "dart:io";
 
-import "package:crypto/crypto.dart";
-import "package:ciyue/services/translation_sources.dart";
-import "package:ciyue/services/bergamot/local_engine.dart";
 import "package:ciyue/services/bergamot/language_packs.dart";
+import "package:ciyue/services/bergamot/local_engine.dart";
+import "package:ciyue/services/translation_sources.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
@@ -29,19 +28,6 @@ void main() {
     expect(prepareBergamotInput(physical, "fa-en"), physical);
   });
 
-  test("damaged runtime and models remain repairable", () async {
-    final dir = await Directory.systemTemp.createTemp();
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File("${dir.path}/pack");
-    final expected = {
-      "pack": sha256.convert([1]).toString(),
-    };
-    expect(await validPackFiles(dir, expected), isFalse);
-    await file.writeAsBytes([2]);
-    expect(await validPackFiles(dir, expected), isFalse);
-    await file.writeAsBytes([1]);
-    expect(await validPackFiles(dir, expected), isTrue);
-  });
   test(
     "offline source preserves equivalent languages without invoking Android",
     () async {
@@ -51,21 +37,43 @@ void main() {
       ]);
     },
   );
+
   test("route via English only when necessary", () {
     expect(translationRoute("fa-IR", "fa"), isEmpty);
     expect(translationRoute("en", "fa"), ["en-fa"]);
     expect(translationRoute("fa", "zh_TW"), ["fa-en", "en-zh_hant"]);
   });
-  test("catalogue has a reverse route and pinned model assets", () {
-    final names = <String>{};
-    for (final entry in modelCatalogue.entries) {
-      expect(modelCatalogue, contains(entry.key.split("-").reversed.join("-")));
-      for (final f in entry.value) {
-        expect(names.add(f.name), isTrue);
-        expect(f.digest, matches(RegExp(r"^[a-f0-9]{64}$")));
-        expect(f.url, startsWith("https://"));
-        expect(f.bytes, greaterThan(0));
-      }
-    }
+
+  group("pair file layout", () {
+    late Directory root;
+
+    setUp(() async {
+      root = await Directory.systemTemp.createTemp();
+    });
+
+    tearDown(() async {
+      if (await root.exists()) await root.delete(recursive: true);
+    });
+
+    test("pairFilesComplete requires model, lex and vocab", () async {
+      expect(await pairFilesComplete(root.path), isFalse);
+      await File("${root.path}/model.enfa.intgemm.alphas.bin")
+          .writeAsBytes([1]);
+      await File("${root.path}/lex.50.50.enfa.s2t.bin").writeAsBytes([2]);
+      expect(await pairFilesComplete(root.path), isFalse);
+      await File("${root.path}/vocab.enfa.spm").writeAsBytes([3]);
+      expect(await pairFilesComplete(root.path), isTrue);
+    });
+
+    test("pairFileNames maps stem to filename", () async {
+      await File("${root.path}/model.enfa.intgemm.alphas.bin")
+          .writeAsBytes([1]);
+      await File("${root.path}/lex.50.50.enfa.s2t.bin").writeAsBytes([2]);
+      await File("${root.path}/vocab.enfa.spm").writeAsBytes([3]);
+      final names = await pairFileNames(root.path);
+      expect(names["model"], "model.enfa.intgemm.alphas.bin");
+      expect(names["lex"], "lex.50.50.enfa.s2t.bin");
+      expect(names["vocab"], "vocab.enfa.spm");
+    });
   });
 }
