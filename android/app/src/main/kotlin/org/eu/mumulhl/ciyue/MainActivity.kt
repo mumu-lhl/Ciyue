@@ -34,8 +34,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private lateinit var configurator: EngineConfigurator
-    private var conversation: ConversationAudio? = null
-    private var conversationExport: ConversationExport? = null
 
     private fun enableEdgeToEdge() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -131,11 +129,6 @@ class MainActivity : FlutterActivity() {
         requestCode: Int, resultCode: Int, data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == ConversationExport.REQUEST) {
-            conversationExport?.complete(resultCode, data)
-            return
-        }
-
         // Handled separately from the copy flows below: cancellation must
         // also complete the pending MethodChannel result (with null), so
         // this branch runs for every result code, not just RESULT_OK.
@@ -253,8 +246,6 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        conversation?.dispose()
-        conversationExport?.dispose()
         if (::configurator.isInitialized) {
             configurator.dispose()
         }
@@ -265,10 +256,6 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         ensureConfigurator()
         configurator.configure(flutterEngine)
-        conversation?.dispose()
-        conversationExport?.dispose()
-        conversation = ConversationAudio(this, flutterEngine.dartExecutor.binaryMessenger)
-        conversationExport = ConversationExport(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
