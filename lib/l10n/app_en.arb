@@ -2122,6 +2122,8 @@
   "@storeMirrorNone": {},
   "storeMirrorCustom": "Custom Proxy Prefix",
   "@storeMirrorCustom": {},
+  "storeMirrorJsdelivr": "CN mirror (jsDelivr + hf-mirror)",
+  "@storeMirrorJsdelivr": {},
   "storeCustomMirrorPrefix": "Custom Mirror Prefix",
   "@storeCustomMirrorPrefix": {},
   "storeOfficialSource": "Official",

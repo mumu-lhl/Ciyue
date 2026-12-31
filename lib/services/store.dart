@@ -36,7 +36,9 @@ typedef StoreDownloadProgressCallback = void Function(
 /// settings.
 ///
 /// `api.github.com` is never rewritten because third-party file/CDN mirrors
-/// generally do not proxy GitHub's REST API.
+/// generally do not proxy GitHub's REST API. The jsDelivr (CN) mode also
+/// rewrites `huggingface.co` to the `hf-mirror.com` mirror, which serves the
+/// same `/<org>/<repo>/resolve/<ref>/<file>` paths.
 String applyStoreMirror(
   String url, {
   StoreMirrorMode? mode,
@@ -64,6 +66,9 @@ String applyStoreMirror(
         final branch = uri.pathSegments[2];
         final filePath = uri.pathSegments.sublist(3).join("/");
         return "https://cdn.jsdelivr.net/gh/$owner/$repo@$branch/$filePath";
+      }
+      if (uri.host == "huggingface.co" || uri.host == "www.huggingface.co") {
+        return uri.replace(host: "hf-mirror.com", scheme: "https").toString();
       }
       return url;
     case StoreMirrorMode.custom:

@@ -613,6 +613,40 @@ items:
         apiUrl,
       );
     });
+
+    test("rewrites huggingface.co to hf-mirror.com in CN mirror mode only", () {
+      const url =
+          "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx";
+      expect(
+        applyStoreMirror(url, mode: StoreMirrorMode.jsdelivr),
+        "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx",
+      );
+      expect(applyStoreMirror(url, mode: StoreMirrorMode.none), url);
+      expect(
+        applyStoreMirror(
+          url,
+          mode: StoreMirrorMode.custom,
+          customPrefix: "https://gh-proxy.com",
+        ),
+        url,
+      );
+    });
+
+    test("covers the www.huggingface.co host and upgrades HTTP to HTTPS", () {
+      const wwwUrl =
+          "https://www.huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx";
+      expect(
+        applyStoreMirror(wwwUrl, mode: StoreMirrorMode.jsdelivr),
+        "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx",
+      );
+
+      const httpUrl =
+          "http://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx";
+      expect(
+        applyStoreMirror(httpUrl, mode: StoreMirrorMode.jsdelivr),
+        "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx",
+      );
+    });
   });
 
   group("matchStoreAssetPattern", () {

@@ -1314,9 +1314,9 @@ class _StoreSettingsDialogState extends State<StoreSettingsDialog> {
                     value: StoreMirrorMode.none,
                     child: Text(l10n.storeMirrorNone),
                   ),
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: StoreMirrorMode.jsdelivr,
-                    child: Text("jsDelivr (GitHub Raw)"),
+                    child: Text(l10n.storeMirrorJsdelivr),
                   ),
                   DropdownMenuItem(
                     value: StoreMirrorMode.custom,
