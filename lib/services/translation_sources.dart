@@ -221,13 +221,15 @@ Future<void> clearEntryTranslationSource() async {
 
 Future<void> setOfflineTranslationBackend(String id, {int? token}) async {
   assert(id == offlineSource.id || id == companionAppSource.id);
-  final effectiveToken = token ?? ++_entryTranslationSelectionToken;
+  // Do not bump _entryTranslationSelectionToken: changing the on-device backend
+  // is orthogonal to an in-flight entry-source selection/clear and must not
+  // cancel an explicit "Not set" clear whose preference removal is pending.
   offlineTranslationBackend.value = id;
   await prefs.setString(offlineTranslationBackendKey, id);
   // Follow the on-device backend unless an off-device source is active, an
   // explicit "Not set" choice is in effect, or a newer selection superseded
   // this call.
-  if (effectiveToken == _entryTranslationSelectionToken &&
+  if ((token == null || token == _entryTranslationSelectionToken) &&
       prefs.getBool(entryTranslationSourceClearedKey) != true &&
       (translationSourceById(entryTranslationSource.value)?.isOnDevice ??
           true)) {

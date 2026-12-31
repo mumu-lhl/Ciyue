@@ -1,4 +1,5 @@
 import "package:ciyue/core/app_globals.dart";
+import "package:ciyue/core/app_initialization.dart" show preferencesAllowList;
 import "package:ciyue/services/bergamot/pack_panel.dart";
 import "package:ciyue/services/translation_sources.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
@@ -15,8 +16,8 @@ void main() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     prefs = await SharedPreferencesWithCache.create(
-      cacheOptions: const SharedPreferencesWithCacheOptions(
-        allowList: {offlineTranslationBackendKey},
+      cacheOptions: SharedPreferencesWithCacheOptions(
+        allowList: preferencesAllowList,
       ),
     );
   });

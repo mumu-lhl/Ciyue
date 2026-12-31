@@ -181,6 +181,19 @@ void main() {
     },
   );
 
+  test(
+    "a concurrent backend change does not cancel an entry-source clear",
+    () async {
+      await setEntryTranslationSource("google");
+      final clear = clearEntryTranslationSource();
+      await setOfflineTranslationBackend(companionAppSource.id);
+      await clear;
+      expect(entryTranslationSource.value, entryTranslationSourceUnset);
+      expect(hasEntryTranslationSource, isFalse);
+      expect(offlineTranslationBackend.value, companionAppSource.id);
+    },
+  );
+
   test("consent acknowledgement persists", () async {
     expect(entryTranslationConsentAcknowledged, isFalse);
     await acknowledgeEntryTranslationConsent();
