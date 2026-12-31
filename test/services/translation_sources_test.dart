@@ -108,9 +108,9 @@ void main() {
       await prefs.remove("translationSourcesEnabled");
     });
 
-    test("default order contains all 29 sources", () {
+    test("default order contains all 30 sources", () {
       final order = TranslationSourcesConfig.loadOrder();
-      expect(order.length, 29);
+      expect(order.length, 30);
       expect(order.first, "yandexFree");
       expect(
         order,
@@ -123,6 +123,7 @@ void main() {
           "ai:martllm",
           "ai:trustedrouter",
           "ai:anubisrouter",
+          "ai:aiapi-network",
           "ai:gmicloud",
           "ai:ollama",
           "google",
@@ -154,8 +155,8 @@ void main() {
         "tencent",
         "volcengine",
       ]);
-      expect(order.sublist(7, 24).every((id) => id.startsWith("ai:")), isTrue);
-      expect(order.sublist(24), [
+      expect(order.sublist(7, 25).every((id) => id.startsWith("ai:")), isTrue);
+      expect(order.sublist(25), [
         "deeplx",
         "deepl",
         "googleCloud",
@@ -287,6 +288,7 @@ void main() {
         "ai:martllm",
         "ai:trustedrouter",
         "ai:anubisrouter",
+        "ai:aiapi-network",
         "ai:gmicloud",
       ]);
     });
@@ -296,7 +298,7 @@ void main() {
       final order = TranslationSourcesConfig.loadOrder();
       expect(order.first, "baidu");
       expect(order[1], "google");
-      expect(order.length, 29);
+      expect(order.length, 30);
     });
 
     test("round-trip enabled list", () async {
@@ -393,7 +395,7 @@ void main() {
 
     test("each AI provider is its own source", () {
       final aiSources = allTranslationSources.where((s) => s.isAi).toList();
-      expect(aiSources.length, 17);
+      expect(aiSources.length, 18);
       expect(aiSources.first.id, "ai:openai");
       expect(translationSourceById("ai:deepseek")!.name, contains("DeepSeek"));
       expect(translationSourceById("ai:agnes")!.name, contains("Agnes AI"));
@@ -406,6 +408,10 @@ void main() {
       expect(
         translationSourceById("ai:anubisrouter")!.name,
         contains("Anubis Router"),
+      );
+      expect(
+        translationSourceById("ai:aiapi-network")!.name,
+        contains("AI API (aiapi.network)"),
       );
       expect(translationSourceById("ai:gmicloud")!.name, contains("GMI Cloud"));
       for (final s in aiSources) {
