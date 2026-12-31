@@ -45,10 +45,10 @@ packages:
     dependency: "direct main"
     description:
       name: archive
-      sha256: "2fda90592c0afd219c5e285618a98da835cd10df38372666093d25dfe457a2d0"
+      sha256: "391f231752160a87b9952569cbc03a4001a7bd8782fa9429ea6c4bde077af9b9"
       url: "https://pub.dev"
     source: hosted
-    version: "4.7.1"
+    version: "4.8.3"
   args:
     dependency: "direct main"
     description:
@@ -261,10 +261,10 @@ packages:
     dependency: transitive
     description:
       name: cnativeapi
-      sha256: "7b613385dc74dac10025854848317b8eff61b933e407d2f2dd9cad9e0a43e879"
+      sha256: "90bacc85253ff161313648910bb3f5ee06176fc60fe9809fe5eb0b43d7106bbe"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.3"
+    version: "0.6.4"
   code_assets:
     dependency: transitive
     description:
@@ -430,10 +430,10 @@ packages:
     dependency: "direct main"
     description:
       name: dio
-      sha256: "852ec3b48cc431ac04fff978413c541502b67ffc3e26921e74e3d994694192c1"
+      sha256: "3db13cc43fac8a1c83bab6e6a66772115f9c764395e83bf034df5f84913deecd"
       url: "https://pub.dev"
     source: hosted
-    version: "5.11.1"
+    version: "5.12.0"
   dio_web_adapter:
     dependency: transitive
     description:
@@ -887,14 +887,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.2"
-  group_button:
-    dependency: transitive
-    description:
-      name: group_button
-      sha256: "0610fcf28ed122bfb4b410fce161a390f7f2531d55d1d65c5375982001415940"
-      url: "https://pub.dev"
-    source: hosted
-    version: "5.3.4"
   handlebars_dart:
     dependency: transitive
     description:
@@ -1270,10 +1262,10 @@ packages:
     dependency: "direct main"
     description:
       name: nativeapi
-      sha256: "0b27c3f31b3e41ba4e2d5484df5e7c5fc53f5e4836698d2643a3e41edd851b04"
+      sha256: "8703d6038e2195dfe32c68a0479f68572c8dc387c8a3890ca7b569c0770ec2ed"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.3"
+    version: "0.6.4"
   nativeapi_flutter:
     dependency: transitive
     description:
@@ -1438,10 +1430,10 @@ packages:
     dependency: transitive
     description:
       name: petitparser
-      sha256: e26319313eacfffd9bd6050936e8f737348774320a1413df686c5568abfa14f8
+      sha256: c57b021ad4ce3cb6a3bb9b8d7dbd204b4d4326456c06557255dc11d454ed2db5
       url: "https://pub.dev"
     source: hosted
-    version: "7.3.0"
+    version: "7.4.0"
   pinenacl:
     dependency: transitive
     description:
@@ -1898,34 +1890,34 @@ packages:
     dependency: "direct main"
     description:
       name: talker
-      sha256: "749e3fe1a2605e7a62f00a014fdfa994a65dff74972f19d9424c01b5823108f3"
+      sha256: b0a277387c505b50160afe3e73efe5ac0aa3b903d5312793fd8ac26c3f5a5b65
       url: "https://pub.dev"
     source: hosted
-    version: "5.3.0"
+    version: "5.4.4"
   talker_dio_logger:
     dependency: "direct main"
     description:
       name: talker_dio_logger
-      sha256: "21e7faa6901ccdc9a65b103508eeee38b34f66d25826b05855312b86f5a7655c"
+      sha256: f23dcc50e07faced31a7b2c0daacafc28eec825e382d565e99ced7b2b566786f
       url: "https://pub.dev"
     source: hosted
-    version: "5.3.0"
+    version: "5.4.4"
   talker_flutter:
     dependency: "direct main"
     description:
       name: talker_flutter
-      sha256: e573365691cc3249d682e2a2e0de535aabb4f164500d002612f3cf2e63b4c9cb
+      sha256: "4d7277ce84f74f3712a49e6cdba10247899cc1ca2c70b5e4073262c17c09815f"
       url: "https://pub.dev"
     source: hosted
-    version: "5.3.0"
+    version: "5.4.4"
   talker_logger:
     dependency: transitive
     description:
       name: talker_logger
-      sha256: "1317a1358b41d20ccb0b87e26be3cf1bbb4d4d215d4cc22e2068599d9292fe67"
+      sha256: "0c0f081d54c92c00ace21039d5c9383abf79ae2dc9b3da0a14a72a052d3bec8d"
       url: "https://pub.dev"
     source: hosted
-    version: "5.3.0"
+    version: "5.4.4"
   term_glyph:
     dependency: transitive
     description:
@@ -2210,10 +2202,10 @@ packages:
     dependency: "direct main"
     description:
       name: xml
-      sha256: e50aca797a31e0cc84de6fad87088c28adc6ea9f0cc41528c4218024e2253f59
+      sha256: cf6694fa75b6b9c360a29240471fd6395ce4516fec8fc9666fed7ab9918ee32b
       url: "https://pub.dev"
     source: hosted
-    version: "7.2.0"
+    version: "7.4.0"
   yaml:
     dependency: "direct main"
     description:
