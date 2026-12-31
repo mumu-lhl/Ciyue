@@ -789,6 +789,17 @@ class ModelProviderManager {
       ],
       allowCustomModel: true,
     ),
+    "aiapi-network": ModelProvider(
+      name: "aiapi-network",
+      displayedName: "AI API (aiapi.network)",
+      apiUrl: "https://api.aiapi.network/v1/chat/completions",
+      models: [
+        ModelInfo("deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
+        ModelInfo("glm-5.3-flash", "GLM 5.3 Flash"),
+        ModelInfo("gpt-6.1-terra", "GPT-6.1 Terra"),
+      ],
+      allowCustomModel: true,
+    ),
     "gmicloud": ModelProvider(
       name: "gmicloud",
       displayedName: "GMI Cloud",
@@ -1128,6 +1139,11 @@ class ModelProviderManager {
           throw Exception("API key is required to fetch Anubis Router models");
         }
         url = "https://api.anubisrouter.com/v1/models";
+      case "aiapi-network":
+        if (trimmedKey.isEmpty) {
+          throw Exception("API key is required to fetch AI API models");
+        }
+        url = "https://api.aiapi.network/v1/models";
       case "openai_compatible":
         final base = (customApiUrl != null && customApiUrl.isNotEmpty)
             ? customApiUrl
@@ -1152,6 +1168,8 @@ class ModelProviderManager {
     final rawModels = data["data"] as List? ?? [];
     final result = <ModelInfo>[];
     for (final m in rawModels) {
+      // AI API also lists image, video, audio and embedding models.
+      if (provider == "aiapi-network" && m["type"] != "text") continue;
       final id = m["id"] as String? ?? "";
       final name = m["name"] as String? ?? id;
       if (id.isNotEmpty) {
