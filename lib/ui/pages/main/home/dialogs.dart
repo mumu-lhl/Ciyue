@@ -1,7 +1,6 @@
 import "package:ciyue/core/app_globals.dart";
 import "package:ciyue/core/providers.dart";
 import "package:ciyue/database/app/app.dart";
-import "package:ciyue/repositories/settings.dart";
 import "package:ciyue/src/generated/i18n/app_localizations.dart";
 import "package:ciyue/ui/core/tags_list.dart";
 import "package:material_ui/material_ui.dart";
@@ -82,69 +81,6 @@ class AddHistoryToWordbookDialog extends ConsumerWidget {
               context.pop(true);
             }
           },
-        ),
-      ],
-    );
-  }
-}
-
-class MoreOptionsDialog extends ConsumerStatefulWidget {
-  const MoreOptionsDialog({super.key});
-
-  @override
-  ConsumerState<MoreOptionsDialog> createState() => _MoreOptionsDialogState();
-}
-
-class _MoreOptionsDialogState extends ConsumerState<MoreOptionsDialog> {
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return AlertDialog(
-      title: Text(l10n.more),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SwitchListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            value: settings.autoRemoveSearchWord,
-            onChanged: (value) async {
-              settings.autoRemoveSearchWord = value;
-              await prefs.setBool("autoRemoveSearchWord", value);
-              if (mounted) ref.read(homeModelProvider).update();
-              setState(() {});
-            },
-            title: Text(l10n.autoRemoveSearchWord),
-          ),
-          SwitchListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            value: ref.watch(settingsProvider.select((s) => s.tapToLookup)),
-            onChanged: settings.setTapToLookup,
-            title: Text(l10n.tapToLookup),
-          ),
-          const SizedBox(height: 4),
-          SwitchListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            value: settings.autoFocusSearch,
-            onChanged: (value) async {
-              settings.autoFocusSearch = value;
-              await prefs.setBool("autoFocusSearch", value);
-              if (mounted) ref.read(homeModelProvider).update();
-              setState(() {});
-            },
-            title: Text(l10n.autoFocusSearch),
-          ),
-        ],
-      ),
-      actions: [
-        FilledButton.tonal(
-          onPressed: () => context.pop(),
-          child: Text(l10n.close),
         ),
       ],
     );
