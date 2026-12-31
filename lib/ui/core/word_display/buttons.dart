@@ -415,7 +415,10 @@ class WordEntryOverflowFloatingButton extends ConsumerWidget {
             PopupMenuItem(
               value: "translate_entry",
               child: Text(
-                isEntryPageTranslated(activeEntryTranslationController.value)
+                isEntryPageTranslated(
+                      translationController ??
+                          activeEntryTranslationController.value,
+                    )
                     ? locale.removeEntryTranslation
                     : locale.translateEntry,
               ),

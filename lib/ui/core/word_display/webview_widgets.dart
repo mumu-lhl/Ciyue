@@ -862,10 +862,16 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         ],
         onCreateContextMenu: (hitTestResult) async {
           final selected = await _webViewController?.getSelectedText() ?? "";
-          // The right click word is captured in JS as well, because the native
-          // menu can clear the selection before this runs. Keep it until the
-          // next right click replaces it.
-          _selectedText = _contextWord.isNotEmpty ? _contextWord : selected;
+          // A non-empty selection means a long-press selection menu: prefer it
+          // over a stale _contextWord left by an earlier right click, and clear
+          // that fallback so Lookup also uses the current selection. A right
+          // click normally has no selection and relies on onContextWord.
+          if (selected.isNotEmpty) {
+            _contextWord = "";
+            _selectedText = selected;
+          } else {
+            _selectedText = _contextWord;
+          }
         },
       );
       _cachedContextMenu = contextMenu;
@@ -929,8 +935,11 @@ class _WebviewAndroidState extends ConsumerState<WebviewAndroid> {
         if (pager != null) unawaited(pager.syncPagingSetting());
         if (!widget.isExpansion) await _applyAnchor(controller);
         // A word change reuses this WebView via loadData, so the active
-        // controller may be unchanged: re-probe the DOM for inserted translations.
-        if (identical(activeEntryTranslationController.value, controller)) {
+        // controller may be unchanged: re-probe the DOM for inserted
+        // translations. Compare .platform because callbacks can wrap the same
+        // Android controller in different Dart objects.
+        if (activeEntryTranslationController.value?.platform ==
+            controller.platform) {
           unawaited(refreshEntryPageTranslated());
         }
       },
@@ -1569,10 +1578,8 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
               unawaited(
                 controller.evaluateJavascript(source: textSelectionScript()),
               );
-              if (identical(
-                activeEntryTranslationController.value,
-                controller,
-              )) {
+              if (activeEntryTranslationController.value?.platform ==
+                  controller.platform) {
                 unawaited(refreshEntryPageTranslated());
               }
               await _applyPendingAnchor(
@@ -1761,10 +1768,8 @@ class _WebviewWindowsState extends ConsumerState<WebviewWindows> {
                       source: textSelectionScript(),
                     ),
                   );
-                  if (identical(
-                    activeEntryTranslationController.value,
-                    controller,
-                  )) {
+                  if (activeEntryTranslationController.value?.platform ==
+                      controller.platform) {
                     unawaited(refreshEntryPageTranslated());
                   }
                   await _applyPendingAnchor(

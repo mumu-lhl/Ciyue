@@ -22,9 +22,9 @@ class EntryTranslationCache {
     if (previous != null) _units -= text.length + previous.length;
     _items[key] = value;
     _units += text.length + value.length;
-    while (_items.length > 512 || _units > 256000) {
+    while (_items.isNotEmpty && (_items.length > 512 || _units > 256000)) {
       final oldest = _items.keys.first;
-      _units -= oldest.$2.length + _items.remove(oldest)!.length;
+      _units -= oldest.$3.length + _items.remove(oldest)!.length;
     }
     return value;
   }

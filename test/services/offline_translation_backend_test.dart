@@ -159,6 +159,28 @@ void main() {
     },
   );
 
+  test("a superseded clear does not re-arm the cleared flag", () async {
+    final slow = clearEntryTranslationSource();
+    final fast = setEntryTranslationSource("google");
+    await Future.wait([slow, fast]);
+    expect(entryTranslationSource.value, "google");
+    expect(prefs.getBool(entryTranslationSourceClearedKey), isNull);
+    expect(hasEntryTranslationSource, isTrue);
+    loadEntryTranslationSource();
+    expect(entryTranslationSource.value, "google");
+  });
+
+  test(
+    "changing the shared backend keeps an explicitly cleared entry unset",
+    () async {
+      await setEntryTranslationSource("google");
+      await clearEntryTranslationSource();
+      await setOfflineTranslationBackend(companionAppSource.id);
+      expect(entryTranslationSource.value, entryTranslationSourceUnset);
+      expect(hasEntryTranslationSource, isFalse);
+    },
+  );
+
   test("consent acknowledgement persists", () async {
     expect(entryTranslationConsentAcknowledged, isFalse);
     await acknowledgeEntryTranslationConsent();

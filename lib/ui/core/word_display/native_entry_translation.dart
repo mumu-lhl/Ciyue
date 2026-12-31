@@ -1,5 +1,6 @@
 import "package:ciyue/ui/core/word_display/entry_translation.dart"
     show resolveEntryTranslationSourceLanguage;
+import "package:ciyue/ui/pages/translate/translate_settings_page.dart";
 import "package:ciyue/viewModels/translate_view_model.dart"
     show resolveTranslateTargetDefault;
 import "package:ciyue/services/translation_sources.dart";
@@ -93,6 +94,18 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
               ),
               TextButton(
                 onPressed: () async {
+                  // The picker shows "Not set" while translateEntryWithSource
+                  // would otherwise guess the shared backend. Guide to settings
+                  // instead, matching showEntryTranslation.
+                  if (!hasEntryTranslationSource) {
+                    await Navigator.push<void>(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AiTranslateSettingsPage(),
+                      ),
+                    );
+                    return;
+                  }
                   setState(() {
                     busy = true;
                     failed = false;

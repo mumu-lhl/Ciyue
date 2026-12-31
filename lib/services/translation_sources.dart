@@ -186,12 +186,14 @@ void loadEntryTranslationSource() {
 Future<void> setEntryTranslationSource(String id) async {
   final token = ++_entryTranslationSelectionToken;
   await prefs.remove(entryTranslationSourceClearedKey);
+  if (token != _entryTranslationSelectionToken) return;
   // The two on-device backends are Android-only and absent from the registry
   // on desktop, but remain valid targets for the shared backend.
   if (id == offlineSource.id ||
       id == companionAppSource.id ||
       (translationSourceById(id)?.isOnDevice ?? false)) {
     await prefs.remove(entryTranslationSourceKey);
+    if (token != _entryTranslationSelectionToken) return;
     await setOfflineTranslationBackend(id, token: token);
     if (token == _entryTranslationSelectionToken) {
       entryTranslationSource.value = id;
@@ -208,10 +210,13 @@ Future<void> setEntryTranslationSource(String id) async {
 /// Returns entry translation to the unset state (fresh-install behaviour)
 /// without changing the shared on-device backend used by other pages.
 Future<void> clearEntryTranslationSource() async {
-  _entryTranslationSelectionToken++;
+  final token = ++_entryTranslationSelectionToken;
   await prefs.remove(entryTranslationSourceKey);
+  if (token != _entryTranslationSelectionToken) return;
   await prefs.setBool(entryTranslationSourceClearedKey, true);
-  entryTranslationSource.value = entryTranslationSourceUnset;
+  if (token == _entryTranslationSelectionToken) {
+    entryTranslationSource.value = entryTranslationSourceUnset;
+  }
 }
 
 Future<void> setOfflineTranslationBackend(String id, {int? token}) async {
@@ -219,9 +224,11 @@ Future<void> setOfflineTranslationBackend(String id, {int? token}) async {
   final effectiveToken = token ?? ++_entryTranslationSelectionToken;
   offlineTranslationBackend.value = id;
   await prefs.setString(offlineTranslationBackendKey, id);
-  // Follow the on-device backend unless an off-device source is active, and
-  // only if no newer selection has superseded this call.
+  // Follow the on-device backend unless an off-device source is active, an
+  // explicit "Not set" choice is in effect, or a newer selection superseded
+  // this call.
   if (effectiveToken == _entryTranslationSelectionToken &&
+      prefs.getBool(entryTranslationSourceClearedKey) != true &&
       (translationSourceById(entryTranslationSource.value)?.isOnDevice ??
           true)) {
     entryTranslationSource.value = id;

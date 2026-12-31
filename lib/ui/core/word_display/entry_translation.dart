@@ -310,10 +310,11 @@ bool _entryTranslationBusy = false;
 /// One-tap entry translation. All entry translation buttons (floating,
 /// overflow menu, app bar, reading mode) funnel through here:
 ///
+/// - No selection, already translated: restore the original entry text (no
+///   source required, so translations are always removable).
 /// - No default source configured yet: guide the reader to translate settings
 ///   to pick one, so a fresh install never silently guesses a backend.
 /// - Active selection: translate just the selected text and insert it in place.
-/// - No selection, already translated: restore the original entry text.
 /// - No selection, not translated: translate the whole entry.
 Future<void> showEntryTranslation(
   BuildContext context,
@@ -322,33 +323,8 @@ Future<void> showEntryTranslation(
   if (!context.mounted || _entryTranslationBusy) return;
   _ensureActiveEntryTranslationControllerListener();
   final l = AppLocalizations.of(context)!;
-  if (!hasEntryTranslationSource) {
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute<void>(builder: (_) => const AiTranslateSettingsPage()),
-    );
-    return;
-  }
 
   _entryTranslationBusy = true;
-  unawaited(
-    SmartDialog.showLoading<void>(
-      alignment: Alignment.bottomCenter,
-      maskColor: Colors.transparent,
-      usePenetrate: true,
-      animationType: SmartAnimationType.fade,
-      builder: (dialogContext) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewPaddingOf(dialogContext).bottom,
-        ),
-        child: const SizedBox(
-          width: double.infinity,
-          height: 4,
-          child: LinearProgressIndicator(),
-        ),
-      ),
-    ),
-  );
   try {
     final state = await controller.evaluateJavascript(
       source: detectEntryTranslationState,
@@ -361,6 +337,38 @@ Future<void> showEntryTranslation(
       hasSelection: hasSelection,
       translated: translated,
     );
+    // Restoring only removes inserted nodes; it must work even after the user
+    // has cleared the default source. Only translation actions need a source.
+    if (action != EntryTranslationAction.restore &&
+        !hasEntryTranslationSource) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => const AiTranslateSettingsPage(),
+        ),
+      );
+      return;
+    }
+
+    unawaited(
+      SmartDialog.showLoading<void>(
+        alignment: Alignment.bottomCenter,
+        maskColor: Colors.transparent,
+        usePenetrate: true,
+        animationType: SmartAnimationType.fade,
+        builder: (dialogContext) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewPaddingOf(dialogContext).bottom,
+          ),
+          child: const SizedBox(
+            width: double.infinity,
+            height: 4,
+            child: LinearProgressIndicator(),
+          ),
+        ),
+      ),
+    );
+
     if (action == EntryTranslationAction.restore) {
       await controller.evaluateJavascript(source: restoreEntryText);
       _publishEntryPageTranslated(controller, false);
