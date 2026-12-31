@@ -23,9 +23,10 @@ void main() {
     await prefs.remove(offlineTranslationBackendKey);
     await prefs.remove(legacyConversationExternalKey);
     await prefs.remove(entryTranslationSourceKey);
+    await prefs.remove(entryTranslationSourceClearedKey);
     await prefs.remove(entryTranslationConsentKey);
     offlineTranslationBackend.value = offlineSource.id;
-    entryTranslationSource.value = offlineSource.id;
+    entryTranslationSource.value = entryTranslationSourceUnset;
   });
 
   test("defaults to Bergamot when no preference exists", () {
@@ -86,14 +87,39 @@ void main() {
     expect(entryTranslationSource.value, companionAppSource.id);
   });
 
-  test("clearing the entry source returns to the unset state", () async {
+  test("clearing the entry source keeps the shared backend", () async {
     await setOfflineTranslationBackend(companionAppSource.id);
     expect(hasEntryTranslationSource, isTrue);
     await clearEntryTranslationSource();
     expect(entryTranslationSource.value, entryTranslationSourceUnset);
     expect(hasEntryTranslationSource, isFalse);
+    // The offline/conversation pages must keep their backend.
+    expect(
+      prefs.getString(offlineTranslationBackendKey),
+      companionAppSource.id,
+    );
+    loadOfflineTranslationBackend();
+    loadEntryTranslationSource();
+    expect(offlineTranslationBackend.value, companionAppSource.id);
+    expect(entryTranslationSource.value, entryTranslationSourceUnset);
+  });
+
+  test("an unconfigured stored source is equivalent to unset", () async {
+    await prefs.setString(entryTranslationSourceKey, "deepl");
+    expect(hasEntryTranslationSource, isFalse);
     loadEntryTranslationSource();
     expect(entryTranslationSource.value, entryTranslationSourceUnset);
+  });
+
+  test("choosing after clearing marks the source configured again", () async {
+    await setOfflineTranslationBackend(companionAppSource.id);
+    await clearEntryTranslationSource();
+    expect(hasEntryTranslationSource, isFalse);
+    await setEntryTranslationSource("google");
+    expect(hasEntryTranslationSource, isTrue);
+    expect(prefs.getBool(entryTranslationSourceClearedKey), isNull);
+    loadEntryTranslationSource();
+    expect(entryTranslationSource.value, "google");
   });
 
   test(
@@ -119,6 +145,19 @@ void main() {
     expect(prefs.getString(entryTranslationSourceKey), isNull);
     expect(offlineTranslationBackend.value, companionAppSource.id);
   });
+
+  test(
+    "a superseded on-device selection does not overwrite a newer choice",
+    () async {
+      final slow = setEntryTranslationSource(companionAppSource.id);
+      final fast = setEntryTranslationSource("google");
+      await Future.wait([slow, fast]);
+      expect(entryTranslationSource.value, "google");
+      expect(prefs.getString(entryTranslationSourceKey), "google");
+      loadEntryTranslationSource();
+      expect(entryTranslationSource.value, "google");
+    },
+  );
 
   test("consent acknowledgement persists", () async {
     expect(entryTranslationConsentAcknowledged, isFalse);

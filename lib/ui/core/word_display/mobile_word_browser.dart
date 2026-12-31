@@ -533,7 +533,9 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
                       const Icon(Icons.translate, size: 18),
                       const SizedBox(width: 8),
                       Text(
-                        entryPageTranslated.value
+                        isEntryPageTranslated(
+                              activeEntryTranslationController.value,
+                            )
                             ? locale.removeEntryTranslation
                             : locale.translateEntry,
                       ),

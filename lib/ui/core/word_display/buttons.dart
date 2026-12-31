@@ -239,11 +239,14 @@ class WordTranslateFloatingButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final locale = AppLocalizations.of(context)!;
-    return ValueListenableBuilder<bool>(
+    return ValueListenableBuilder(
       valueListenable: entryPageTranslated,
-      builder: (context, translated, _) => Semantics(
+      builder: (context, _, _) => Semantics(
         button: true,
-        label: translated
+        label:
+            isEntryPageTranslated(
+              controller ?? activeEntryTranslationController.value,
+            )
             ? locale.removeEntryTranslation
             : locale.translateEntry,
         child: FloatingActionButton.small(
@@ -276,10 +279,10 @@ class WordTranslateIconButton extends StatelessWidget {
     InAppWebViewController? controller,
   ) {
     if (controller == null) return const SizedBox.shrink();
-    return ValueListenableBuilder<bool>(
+    return ValueListenableBuilder(
       valueListenable: entryPageTranslated,
-      builder: (context, translated, _) => IconButton(
-        tooltip: translated
+      builder: (context, _, _) => IconButton(
+        tooltip: isEntryPageTranslated(controller)
             ? AppLocalizations.of(context)!.removeEntryTranslation
             : AppLocalizations.of(context)!.translateEntry,
         icon: const Icon(Icons.translate),
@@ -412,7 +415,7 @@ class WordEntryOverflowFloatingButton extends ConsumerWidget {
             PopupMenuItem(
               value: "translate_entry",
               child: Text(
-                entryPageTranslated.value
+                isEntryPageTranslated(activeEntryTranslationController.value)
                     ? locale.removeEntryTranslation
                     : locale.translateEntry,
               ),

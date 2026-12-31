@@ -103,6 +103,12 @@ const legacyConversationExternalKey = "conversationExternal";
 /// here; choosing an on-device source delegates to [setOfflineTranslationBackend].
 const entryTranslationSourceKey = "entryTranslationSource";
 
+/// Set when the user explicitly chooses "Not set" as the default entry
+/// translation source. Kept separate from [offlineTranslationBackendKey] so
+/// clearing the entry default does not reset the shared on-device backend used
+/// by the offline and conversation pages.
+const entryTranslationSourceClearedKey = "entryTranslationSourceCleared";
+
 /// Set once the user accepts the first-time off-device consent prompt.
 const entryTranslationConsentKey = "entryTranslationOffDeviceConsent";
 
@@ -142,18 +148,31 @@ final entryTranslationSource = ValueNotifier<String>(
   entryTranslationSourceUnset,
 );
 
-/// Whether the user has explicitly chosen a default entry translation source.
-/// Persisted keys are the source of truth: legacy `conversationExternal`
+/// Monotonic token used to discard out-of-order [setEntryTranslationSource]
+/// calls so a slow on-device selection cannot overwrite a newer choice.
+int _entryTranslationSelectionToken = 0;
+
+/// Whether the user has an explicitly chosen, currently usable default entry
+/// translation source. A stored off-device source whose key was later removed
+/// does not count, so the one-tap gate guides the user to settings instead of
+/// silently dispatching the shared backend. Legacy `conversationExternal`
 /// migration sets [offlineTranslationBackend] in memory without writing a
 /// preference, so those users are still guided to pick a source once.
-bool get hasEntryTranslationSource =>
-    prefs.getString(entryTranslationSourceKey) != null ||
-    prefs.getString(offlineTranslationBackendKey) != null;
+bool get hasEntryTranslationSource {
+  if (prefs.getBool(entryTranslationSourceClearedKey) == true) return false;
+  final stored = prefs.getString(entryTranslationSourceKey);
+  if (stored != null) {
+    return translationSourceById(stored)?.isConfigured == true;
+  }
+  return prefs.getString(offlineTranslationBackendKey) != null;
+}
 
 void loadEntryTranslationSource() {
   final stored = prefs.getString(entryTranslationSourceKey);
   if (stored != null && translationSourceById(stored)?.isConfigured == true) {
     entryTranslationSource.value = stored;
+  } else if (prefs.getBool(entryTranslationSourceClearedKey) == true) {
+    entryTranslationSource.value = entryTranslationSourceUnset;
   } else if (prefs.getString(offlineTranslationBackendKey) != null) {
     entryTranslationSource.value = offlineTranslationBackend.value;
   } else {
@@ -165,34 +184,46 @@ void loadEntryTranslationSource() {
 /// backend (clearing any off-device override); off-device ids are persisted
 /// explicitly and require prior consent from the caller.
 Future<void> setEntryTranslationSource(String id) async {
+  final token = ++_entryTranslationSelectionToken;
+  await prefs.remove(entryTranslationSourceClearedKey);
   // The two on-device backends are Android-only and absent from the registry
   // on desktop, but remain valid targets for the shared backend.
   if (id == offlineSource.id ||
       id == companionAppSource.id ||
       (translationSourceById(id)?.isOnDevice ?? false)) {
     await prefs.remove(entryTranslationSourceKey);
-    await setOfflineTranslationBackend(id);
-    entryTranslationSource.value = id;
+    await setOfflineTranslationBackend(id, token: token);
+    if (token == _entryTranslationSelectionToken) {
+      entryTranslationSource.value = id;
+    }
     return;
   }
   assert(translationSourceById(id)?.isConfigured == true);
-  entryTranslationSource.value = id;
   await prefs.setString(entryTranslationSourceKey, id);
+  if (token == _entryTranslationSelectionToken) {
+    entryTranslationSource.value = id;
+  }
 }
 
-/// Returns entry translation to the unset state (fresh-install behaviour).
+/// Returns entry translation to the unset state (fresh-install behaviour)
+/// without changing the shared on-device backend used by other pages.
 Future<void> clearEntryTranslationSource() async {
+  _entryTranslationSelectionToken++;
   await prefs.remove(entryTranslationSourceKey);
-  await prefs.remove(offlineTranslationBackendKey);
+  await prefs.setBool(entryTranslationSourceClearedKey, true);
   entryTranslationSource.value = entryTranslationSourceUnset;
 }
 
-Future<void> setOfflineTranslationBackend(String id) async {
+Future<void> setOfflineTranslationBackend(String id, {int? token}) async {
   assert(id == offlineSource.id || id == companionAppSource.id);
+  final effectiveToken = token ?? ++_entryTranslationSelectionToken;
   offlineTranslationBackend.value = id;
   await prefs.setString(offlineTranslationBackendKey, id);
-  // Follow the on-device backend unless an off-device source is active.
-  if (translationSourceById(entryTranslationSource.value)?.isOnDevice ?? true) {
+  // Follow the on-device backend unless an off-device source is active, and
+  // only if no newer selection has superseded this call.
+  if (effectiveToken == _entryTranslationSelectionToken &&
+      (translationSourceById(entryTranslationSource.value)?.isOnDevice ??
+          true)) {
     entryTranslationSource.value = id;
   }
 }

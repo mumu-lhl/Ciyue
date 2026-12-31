@@ -415,8 +415,20 @@ class _HomeState extends ConsumerState<Home> {
       // hands focus back to its search box; suppress the suggestion view so it
       // does not cover the translate tab we are switching to.
       suppressSearchSuggestionAutoOpen = true;
+      // On small screens a lookup pushes /word/:word above the shell; changing
+      // the Home tab index alone leaves that covering route visible. Return to
+      // the shell first (as the notification handler does), then select the
+      // translate tab once the Home widget is back on screen.
+      final wasOnShell = router.state.matchedLocation == "/";
+      if (!wasOnShell) router.go("/");
       MainPage.pendingTranslateText.value = text;
-      _selectDestination(1);
+      if (wasOnShell) {
+        _selectDestination(1);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) MainPage.setScreenIndex(1);
+        });
+      }
     };
 
     if (Platform.isAndroid) {

@@ -40,4 +40,26 @@ void main() {
       expect(calls, 3);
     },
   );
+  test("translation cache separates source languages", () async {
+    final cache = EntryTranslationCache();
+    var calls = 0;
+    Future<String> run(String text, String from, String to) async {
+      calls++;
+      return "$from>$to";
+    }
+
+    expect(
+      await cache.translate("word", "fa", source: "en", run: run),
+      "en>fa",
+    );
+    expect(
+      await cache.translate("word", "fa", source: "auto", run: run),
+      "auto>fa",
+    );
+    expect(
+      await cache.translate("word", "fa", source: "en", run: run),
+      "en>fa",
+    );
+    expect(calls, 2);
+  });
 }

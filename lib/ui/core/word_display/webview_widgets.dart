@@ -1090,10 +1090,10 @@ class _WebviewDisplayDescriptionState
               valueListenable: _controller,
               builder: (context, controller, _) {
                 if (controller == null) return const SizedBox.shrink();
-                return ValueListenableBuilder<bool>(
+                return ValueListenableBuilder(
                   valueListenable: entryPageTranslated,
-                  builder: (context, translated, _) => IconButton(
-                    tooltip: translated
+                  builder: (context, _, _) => IconButton(
+                    tooltip: isEntryPageTranslated(controller)
                         ? AppLocalizations.of(context)!.removeEntryTranslation
                         : AppLocalizations.of(context)!.translateEntry,
                     icon: const Icon(Icons.translate),

@@ -49,12 +49,14 @@ class AiTranslateSettingsViewModel extends ChangeNotifier {
   Future<void> setSourceLanguageMode(String value) async {
     settings.aiExplainSourceLanguageMode = value;
     await prefs.setString("aiExplainSourceLanguageMode", value);
+    settings.refresh();
     notifyListeners();
   }
 
   Future<void> setSourceLanguage(String value) async {
     settings.aiExplainSourceLanguage = value;
     await prefs.setString("aiExplainSourceLanguage", value);
+    settings.refresh();
     notifyListeners();
   }
 

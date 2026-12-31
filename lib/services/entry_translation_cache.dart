@@ -2,21 +2,22 @@ import "package:ciyue/services/offline_translator.dart";
 
 /// Memoize repeated snippets across entries without writing lookup history.
 class EntryTranslationCache {
-  final _items = <(String, String), String>{};
+  final _items = <(String, String, String), String>{};
   int _units = 0;
 
   Future<String> translate(
     String text,
     String language, {
+    String source = "auto",
     Future<String> Function(String, String, String) run = offlineText,
   }) async {
-    final key = (language, text);
+    final key = (source, language, text);
     final hit = _items.remove(key);
     if (hit != null) {
       _items[key] = hit;
       return hit;
     }
-    final value = await run(text, "auto", language);
+    final value = await run(text, source, language);
     final previous = _items.remove(key);
     if (previous != null) _units -= text.length + previous.length;
     _items[key] = value;

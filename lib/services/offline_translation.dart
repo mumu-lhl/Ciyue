@@ -11,12 +11,16 @@ import "package:material_ui/material_ui.dart";
 Future<List<String>> translateEntrySnippets(
   List<String> texts,
   String target, {
+  String source = "auto",
   Future<String> Function(String, String)? translate,
   DateTime Function()? now,
   bool Function()? shouldCancel,
   Duration deadline = const Duration(seconds: 60),
 }) async {
-  final run = translate ?? entryTranslations.translate;
+  final run =
+      translate ??
+      (String text, String to) =>
+          entryTranslations.translate(text, to, source: source);
   final clock = now ?? DateTime.now;
   final values = <String>[];
   // Native companion calls each have a 60s timeout and report every failure as
@@ -66,7 +70,12 @@ Future<List<String>> translateEntryWithSource(
   final selected = translationSourceById(id);
   if (selected == null || selected.isOnDevice) {
     return offlineTranslationBackend.value == companionAppSource.id
-        ? translateEntrySnippets(texts, target, shouldCancel: shouldCancel)
+        ? translateEntrySnippets(
+            texts,
+            target,
+            source: source,
+            shouldCancel: shouldCancel,
+          )
         : offlineSource.batch(texts, source, target);
   }
   return translateEntrySnippets(

@@ -591,6 +591,7 @@ const preferencesAllowList = <String>{
   "conversationExternal",
   "offlineTranslationBackend",
   "entryTranslationSource",
+  "entryTranslationSourceCleared",
   "entryTranslationOffDeviceConsent",
   "conversationShenava",
   "conversationShenavaFull",

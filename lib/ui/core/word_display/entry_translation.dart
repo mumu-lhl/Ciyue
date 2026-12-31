@@ -206,11 +206,34 @@ const detectEntryTranslationState = r"""
 }))()
 """;
 
-/// Whether the active entry WebView currently has inserted translations.
-/// Drives the "Translate in page" / "Remove in-page translation" toggle label.
-final entryPageTranslated = ValueNotifier<bool>(false);
+/// Which WebView currently has inserted translations, and whether it does.
+/// Keyed by controller so a translation finishing on an old entry (or on a
+/// description page) cannot flip the label of a different WebView.
+final entryPageTranslated =
+    ValueNotifier<({InAppWebViewController controller, bool translated})?>(
+      null,
+    );
+
+/// Whether [controller] currently has inserted translations.
+bool isEntryPageTranslated(InAppWebViewController? controller) {
+  final state = entryPageTranslated.value;
+  return controller != null &&
+      state != null &&
+      identical(state.controller, controller) &&
+      state.translated;
+}
 
 int _translationProbeGeneration = 0;
+
+/// Publishes a translated state for [controller] and invalidates any in-flight
+/// probe so a stale result cannot overwrite it.
+void _publishEntryPageTranslated(
+  InAppWebViewController controller,
+  bool translated,
+) {
+  _translationProbeGeneration++;
+  entryPageTranslated.value = (controller: controller, translated: translated);
+}
 
 /// Re-probes the active entry's DOM to keep [entryPageTranslated] in sync with
 /// page loads, word changes and active controller switches. A generation guard
@@ -218,7 +241,10 @@ int _translationProbeGeneration = 0;
 Future<void> refreshEntryPageTranslated() async {
   final controller = activeEntryTranslationController.value;
   if (controller == null) {
-    entryPageTranslated.value = false;
+    // Invalidate pending probes so a late result cannot resurrect a state for
+    // an entry that is no longer active.
+    _translationProbeGeneration++;
+    entryPageTranslated.value = null;
     return;
   }
   final gen = ++_translationProbeGeneration;
@@ -227,10 +253,13 @@ Future<void> refreshEntryPageTranslated() async {
       source: detectEntryTranslationState,
     );
     if (gen != _translationProbeGeneration) return;
-    entryPageTranslated.value = state is Map && state["translated"] == true;
+    entryPageTranslated.value = (
+      controller: controller,
+      translated: state is Map && state["translated"] == true,
+    );
   } catch (_) {
     if (gen == _translationProbeGeneration) {
-      entryPageTranslated.value = false;
+      entryPageTranslated.value = null;
     }
   }
 }
@@ -334,7 +363,7 @@ Future<void> showEntryTranslation(
     );
     if (action == EntryTranslationAction.restore) {
       await controller.evaluateJavascript(source: restoreEntryText);
-      entryPageTranslated.value = false;
+      _publishEntryPageTranslated(controller, false);
       return;
     }
 
@@ -366,7 +395,7 @@ Future<void> showEntryTranslation(
           "window.__ciyueApplyTranslations && window.__ciyueApplyTranslations(${jsonEncode(values)})",
     );
     if (ok != true) throw StateError("Entry changed");
-    entryPageTranslated.value = true;
+    _publishEntryPageTranslated(controller, true);
   } catch (_) {
     if (context.mounted) {
       unawaited(

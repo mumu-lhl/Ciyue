@@ -1,3 +1,5 @@
+import "package:ciyue/ui/core/word_display/entry_translation.dart"
+    show resolveEntryTranslationSourceLanguage;
 import "package:ciyue/viewModels/translate_view_model.dart"
     show resolveTranslateTargetDefault;
 import "package:ciyue/services/translation_sources.dart";
@@ -48,9 +50,6 @@ class NativeEntryTranslation extends StatefulWidget {
 }
 
 class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
-  bool get showSourceLanguage =>
-      entryTranslationSource.value == offlineSource.id;
-  String sourceLanguage = "auto";
   String? target;
   bool busy = false, failed = false;
   String output = "";
@@ -79,12 +78,6 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
           absorbing: busy,
           child: const EntryTranslationSourcePanel(),
         ),
-        if (showSourceLanguage && !busy)
-          OfflineLanguage(
-            sourceLanguage,
-            (v) => setState(() => sourceLanguage = v),
-            source: true,
-          ),
         if (busy)
           const LinearProgressIndicator()
         else
@@ -108,7 +101,7 @@ class _NativeEntryTranslationState extends State<NativeEntryTranslation> {
                     final result = (await translateEntryWithSource(
                       context,
                       [widget.text],
-                      sourceLanguage,
+                      resolveEntryTranslationSourceLanguage(),
                       language,
                     )).single;
                     if (mounted) setState(() => output = result);
