@@ -136,10 +136,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // Free, offline OCR: PaddleOCR's PP-OCR models (Apache-2.0) executed by
-    // ONNX Runtime (MIT), CPU-only. Minimum 1.18.0: det.onnx is IR 10, which
-    // earlier ORT releases reject. Keep pinned; bumping to 1.24+ adds ~22MB of
-    // unused GenAI/WebGPU code for our CPU-only OCR models.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.18.0")
+    // ONNX Runtime (MIT), CPU-only. Pinned to 1.21.1: its arm64-v8a/x86_64
+    // libs have PT_LOAD alignment 0x4000 (16 KB page-size safe), unlike
+    // 1.18.0-1.20.0 (0x1000), while 1.24+ adds ~22MB of unused GenAI/WebGPU
+    // code. det.onnx is IR 10, supported since 1.18.0.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
 
     // Flutter plugins bring older test libraries into the debug runtime.
     // AGP resolves instrumentation dependencies consistently with that runtime.
