@@ -49,12 +49,14 @@ Future<Set<String>> installedPairs() async {
   return installed;
 }
 
-/// Whether [pairDir] contains the decoded model files (`model`, `lex`, `vocab`).
+/// Whether [pairDir] contains the decoded model files: `model`, `lex`, and
+/// either a single `vocab` (unidirectional pairs) or the split `srcvocab` +
+/// `trgvocab` pair (bidirectional pairs).
 Future<bool> pairFilesComplete(String pairDir) async {
   final files = await pairFileNames(pairDir);
-  return files.containsKey("model") &&
-      files.containsKey("lex") &&
-      files.containsKey("vocab");
+  if (!files.containsKey("model") || !files.containsKey("lex")) return false;
+  return files.containsKey("vocab") ||
+      (files.containsKey("srcvocab") && files.containsKey("trgvocab"));
 }
 
 /// `stem -> filename` map for files in [dir].

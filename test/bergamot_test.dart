@@ -43,6 +43,20 @@ void main() {
       expect(await pairFilesComplete(root.path), isTrue);
     });
 
+    test(
+      "pairFilesComplete accepts the split bidirectional vocabulary",
+      () async {
+        await File("${root.path}/model.enzh.intgemm.alphas.bin")
+            .writeAsBytes([1]);
+        await File("${root.path}/lex.50.50.enzh.s2t.bin").writeAsBytes([2]);
+        await File("${root.path}/srcvocab.enzh.spm").writeAsBytes([3]);
+        // trgvocab missing: incomplete.
+        expect(await pairFilesComplete(root.path), isFalse);
+        await File("${root.path}/trgvocab.enzh.spm").writeAsBytes([4]);
+        expect(await pairFilesComplete(root.path), isTrue);
+      },
+    );
+
     test("pairFileNames maps stem to filename", () async {
       await File("${root.path}/model.enfa.intgemm.alphas.bin")
           .writeAsBytes([1]);
