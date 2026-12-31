@@ -1264,12 +1264,6 @@
       }
     }
   },
-  "offlineTextTooLong": "Text must be at most 32,000 UTF-16 units.",
-  "@offlineTextTooLong": {},
-  "offlineTranslate": "Offline translation",
-  "@offlineTranslate": {},
-  "viaEnglish": "Translate through English",
-  "@viaEnglish": {},
   "translationHistory": "Translation History",
   "@translationHistory": {},
   "enableTranslationHistory": "Enable Translation History",
