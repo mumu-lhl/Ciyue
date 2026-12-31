@@ -194,6 +194,19 @@ void main() {
     },
   );
 
+  test(
+    "a pending entry selection does not overwrite a later backend choice",
+    () async {
+      await setEntryTranslationSource("google");
+      final selection = setEntryTranslationSource(companionAppSource.id);
+      await setOfflineTranslationBackend(offlineSource.id);
+      await selection;
+      expect(offlineTranslationBackend.value, offlineSource.id);
+      expect(prefs.getString(offlineTranslationBackendKey), offlineSource.id);
+      expect(entryTranslationSource.value, offlineSource.id);
+    },
+  );
+
   test("consent acknowledgement persists", () async {
     expect(entryTranslationConsentAcknowledged, isFalse);
     await acknowledgeEntryTranslationConsent();

@@ -148,9 +148,30 @@ final entryTranslationSource = ValueNotifier<String>(
   entryTranslationSourceUnset,
 );
 
-/// Monotonic token used to discard out-of-order [setEntryTranslationSource]
-/// calls so a slow on-device selection cannot overwrite a newer choice.
-int _entryTranslationSelectionToken = 0;
+/// Serializes writes to the entry-source / shared-backend preferences. A single
+/// token cannot satisfy both "a backend change must not cancel an in-flight
+/// 'Not set' clear" and "a stale selection must not clobber a newer backend",
+/// so run all three operations in arrival order without interleaving awaits.
+/// When nothing is in flight, [write] starts synchronously (important for
+/// callers that do not await the returned future).
+Future<void>? _activeTranslationSourceWrite;
+
+Future<void> _serializeTranslationSourceWrite(
+  Future<void> Function() write,
+) async {
+  while (_activeTranslationSourceWrite != null) {
+    try {
+      await _activeTranslationSourceWrite;
+    } catch (_) {}
+  }
+  final done = write();
+  _activeTranslationSourceWrite = done;
+  try {
+    await done;
+  } finally {
+    _activeTranslationSourceWrite = null;
+  }
+}
 
 /// Whether the user has an explicitly chosen, currently usable default entry
 /// translation source. A stored off-device source whose key was later removed
@@ -183,54 +204,47 @@ void loadEntryTranslationSource() {
 /// Switches entry translation to [id]. On-device ids delegate to the shared
 /// backend (clearing any off-device override); off-device ids are persisted
 /// explicitly and require prior consent from the caller.
-Future<void> setEntryTranslationSource(String id) async {
-  final token = ++_entryTranslationSelectionToken;
+Future<void> setEntryTranslationSource(String id) =>
+    _serializeTranslationSourceWrite(() => _writeEntryTranslationSource(id));
+
+Future<void> _writeEntryTranslationSource(String id) async {
   await prefs.remove(entryTranslationSourceClearedKey);
-  if (token != _entryTranslationSelectionToken) return;
   // The two on-device backends are Android-only and absent from the registry
   // on desktop, but remain valid targets for the shared backend.
   if (id == offlineSource.id ||
       id == companionAppSource.id ||
       (translationSourceById(id)?.isOnDevice ?? false)) {
     await prefs.remove(entryTranslationSourceKey);
-    if (token != _entryTranslationSelectionToken) return;
-    await setOfflineTranslationBackend(id, token: token);
-    if (token == _entryTranslationSelectionToken) {
-      entryTranslationSource.value = id;
-    }
+    await _writeOfflineTranslationBackend(id);
+    entryTranslationSource.value = id;
     return;
   }
   assert(translationSourceById(id)?.isConfigured == true);
   await prefs.setString(entryTranslationSourceKey, id);
-  if (token == _entryTranslationSelectionToken) {
-    entryTranslationSource.value = id;
-  }
+  entryTranslationSource.value = id;
 }
 
 /// Returns entry translation to the unset state (fresh-install behaviour)
 /// without changing the shared on-device backend used by other pages.
-Future<void> clearEntryTranslationSource() async {
-  final token = ++_entryTranslationSelectionToken;
+Future<void> clearEntryTranslationSource() =>
+    _serializeTranslationSourceWrite(_writeClearEntryTranslationSource);
+
+Future<void> _writeClearEntryTranslationSource() async {
   await prefs.remove(entryTranslationSourceKey);
-  if (token != _entryTranslationSelectionToken) return;
   await prefs.setBool(entryTranslationSourceClearedKey, true);
-  if (token == _entryTranslationSelectionToken) {
-    entryTranslationSource.value = entryTranslationSourceUnset;
-  }
+  entryTranslationSource.value = entryTranslationSourceUnset;
 }
 
-Future<void> setOfflineTranslationBackend(String id, {int? token}) async {
+Future<void> setOfflineTranslationBackend(String id) =>
+    _serializeTranslationSourceWrite(() => _writeOfflineTranslationBackend(id));
+
+Future<void> _writeOfflineTranslationBackend(String id) async {
   assert(id == offlineSource.id || id == companionAppSource.id);
-  // Do not bump _entryTranslationSelectionToken: changing the on-device backend
-  // is orthogonal to an in-flight entry-source selection/clear and must not
-  // cancel an explicit "Not set" clear whose preference removal is pending.
   offlineTranslationBackend.value = id;
   await prefs.setString(offlineTranslationBackendKey, id);
-  // Follow the on-device backend unless an off-device source is active, an
-  // explicit "Not set" choice is in effect, or a newer selection superseded
-  // this call.
-  if ((token == null || token == _entryTranslationSelectionToken) &&
-      prefs.getBool(entryTranslationSourceClearedKey) != true &&
+  // Follow the on-device backend unless an off-device source is active or an
+  // explicit "Not set" choice is in effect.
+  if (prefs.getBool(entryTranslationSourceClearedKey) != true &&
       (translationSourceById(entryTranslationSource.value)?.isOnDevice ??
           true)) {
     entryTranslationSource.value = id;
