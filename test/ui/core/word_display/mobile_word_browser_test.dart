@@ -77,6 +77,7 @@ void main() {
     settings.eInkMode = false;
     settings.screenPaging = false;
     settings.mobileToolbarPreset = MobileToolbarPreset.bottomSingle;
+    settings.showMobileTabControls = true;
     settings.entrySecondaryActionsPlacement =
         EntrySecondaryActionsPlacement.floating;
     await prefs.remove(entryFloatingStarPositionKey);
@@ -170,6 +171,85 @@ void main() {
       expect(find.text("1"), findsOneWidget);
     },
   );
+
+  testWidgets("hiding tab controls removes the new-tab and tab-count buttons", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    settings.showMobileTabControls = false;
+
+    final homeModel = HomeModel();
+    await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      find.descendant(
+        of: find.byType(MobileWordBottomBar),
+        matching: find.byIcon(Icons.add_rounded),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MobileWordBottomBar),
+        matching: find.text("1"),
+      ),
+      findsNothing,
+    );
+    // Navigation itself is untouched: back/forward stay in the bar.
+    expect(
+      find.descendant(
+        of: find.byType(MobileWordBottomBar),
+        matching: find.byIcon(Icons.arrow_back_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MobileWordBottomBar),
+        matching: find.byIcon(Icons.arrow_forward_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("hiding tab controls keeps the double-row bar balanced", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    settings.mobileToolbarPreset = MobileToolbarPreset.bottomDouble;
+    settings.showMobileTabControls = false;
+
+    final homeModel = HomeModel();
+    await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey("bottomDoubleTopRow")),
+        matching: find.byIcon(Icons.add_rounded),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey("bottomDoubleTopRow")),
+        matching: find.byIcon(Icons.more_vert_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Row>(find.byKey(const ValueKey("bottomDoubleBottomRow")))
+          .children
+          .length,
+      3,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets("screen paging adds the two paging buttons without overflowing", (
     tester,

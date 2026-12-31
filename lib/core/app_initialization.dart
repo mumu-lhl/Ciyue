@@ -692,6 +692,7 @@ const preferencesAllowList = <String>{
   "panelHeaderStyle",
   "panelHeaderAlignment",
   "mobileToolbarPreset",
+  "showMobileTabControls",
   "entrySecondaryActionsPlacement",
   "entryFloatingStarPosition",
   "entryFloatingTranslatePosition",
