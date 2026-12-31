@@ -26,6 +26,7 @@ void main() {
       expect(deeplTargetLang("zh"), "ZH");
       expect(deeplTargetLang("zh_TW"), "ZH");
       expect(deeplTargetLang("en"), "EN-US");
+      expect(deeplTargetLang("pt"), "PT-BR");
       expect(deeplTargetLang("de"), "DE");
       expect(deeplSourceLang("auto"), "");
       expect(deeplSourceLang("en"), "EN");
@@ -51,6 +52,7 @@ void main() {
       expect(deeplOfficialTargetLang("zh_TW"), "ZH-HANT");
       expect(deeplOfficialTargetLang("zh_HK"), "ZH-HANT");
       expect(deeplOfficialTargetLang("en"), "EN-US");
+      expect(deeplOfficialTargetLang("pt"), "PT-BR");
       expect(deeplOfficialSourceLang("auto"), "");
       expect(deeplOfficialSourceLang("zh"), "ZH-HANS");
       expect(deeplOfficialSourceLang("zh_TW"), "ZH-HANT");
@@ -106,10 +108,10 @@ void main() {
       await prefs.remove("translationSourcesEnabled");
     });
 
-    test("default order contains all 28 sources", () {
+    test("default order contains all 29 sources", () {
       final order = TranslationSourcesConfig.loadOrder();
-      expect(order.length, 28);
-      expect(order.first, "google");
+      expect(order.length, 29);
+      expect(order.first, "yandexFree");
       expect(
         order,
         containsAll([
@@ -120,6 +122,7 @@ void main() {
           "ai:aimlapi",
           "ai:martllm",
           "ai:trustedrouter",
+          "ai:anubisrouter",
           "ai:gmicloud",
           "ai:ollama",
           "google",
@@ -138,19 +141,21 @@ void main() {
       );
     });
 
-    test("default order groups free, then AI, then key sources", () {
+    test("default order puts preferred sources first, then free, AI, key", () {
       final order = TranslationSourcesConfig.loadOrder();
+      // On the test host (non-Android) only yandexFree is in the preferred
+      // set; bergamot and davidv are Android-only.
       expect(order.sublist(0, 7), [
+        "yandexFree",
         "google",
         "microsoft",
         "deeplFree",
         "baidu",
         "tencent",
         "volcengine",
-        "yandexFree",
       ]);
-      expect(order.sublist(7, 23).every((id) => id.startsWith("ai:")), isTrue);
-      expect(order.sublist(23), [
+      expect(order.sublist(7, 24).every((id) => id.startsWith("ai:")), isTrue);
+      expect(order.sublist(24), [
         "deeplx",
         "deepl",
         "googleCloud",
@@ -159,9 +164,21 @@ void main() {
       ]);
     });
 
+    test("Android default order puts bergamot, davidv, yandexFree first", () {
+      final registry = <TranslationSource>[
+        offlineSource,
+        companionAppSource,
+        ...allTranslationSources,
+      ];
+      expect(
+        TranslationSourcesConfig.defaultOrder(registry: registry).sublist(0, 3),
+        [offlineSource.id, companionAppSource.id, "yandexFree"],
+      );
+    });
+
     test("saved order equal to the old AI-first default migrates", () async {
       final expected = TranslationSourcesConfig.loadOrder();
-      expect(expected.first, "google");
+      expect(expected.first, "yandexFree");
       final sources = allTranslationSources;
       final legacy = [
         for (final s in sources)
@@ -192,7 +209,7 @@ void main() {
       await TranslationSourcesConfig.saveOrder(legacy);
       expect(
         TranslationSourcesConfig.loadOrder(registry: registry),
-        registry.map((s) => s.id).toList(),
+        TranslationSourcesConfig.defaultOrder(registry: registry),
       );
       final custom = [legacy[1], legacy.first, ...legacy.skip(2)];
       await TranslationSourcesConfig.saveOrder(custom);
@@ -269,6 +286,7 @@ void main() {
         ...saved,
         "ai:martllm",
         "ai:trustedrouter",
+        "ai:anubisrouter",
         "ai:gmicloud",
       ]);
     });
@@ -278,7 +296,7 @@ void main() {
       final order = TranslationSourcesConfig.loadOrder();
       expect(order.first, "baidu");
       expect(order[1], "google");
-      expect(order.length, 28);
+      expect(order.length, 29);
     });
 
     test("round-trip enabled list", () async {
@@ -306,6 +324,42 @@ void main() {
       await TranslationSourcesConfig.saveEnabled(["google", "google"]);
       expect(TranslationSourcesConfig.loadEnabled(), ["google"]);
     });
+
+    // Registry as seen on Android: both on-device sources inserted before AI.
+    List<TranslationSource> androidRegistry() {
+      final registry = allTranslationSources.toList();
+      final insertAt = registry.indexWhere((s) => s.isAi);
+      registry.insertAll(insertAt, [offlineSource, companionAppSource]);
+      return registry;
+    }
+
+    test(
+      "adding companion app migrates only the legacy AI-first default",
+      () async {
+        final registry = androidRegistry();
+        final legacy = [
+          for (final s in allTranslationSources)
+            if (s.isAi) s.id,
+          for (final s in allTranslationSources)
+            if (!s.isAi && !s.requiresConfig) s.id,
+          for (final s in allTranslationSources)
+            if (!s.isAi && s.requiresConfig) s.id,
+        ];
+        await TranslationSourcesConfig.saveOrder(legacy);
+        expect(
+          TranslationSourcesConfig.loadOrder(registry: registry),
+          TranslationSourcesConfig.defaultOrder(registry: registry),
+        );
+
+        final custom = [legacy[1], legacy.first, ...legacy.skip(2)];
+        await TranslationSourcesConfig.saveOrder(custom);
+        expect(TranslationSourcesConfig.loadOrder(registry: registry), [
+          ...custom,
+          offlineSource.id,
+          companionAppSource.id,
+        ]);
+      },
+    );
   });
 
   group("source registry", () {
@@ -339,7 +393,7 @@ void main() {
 
     test("each AI provider is its own source", () {
       final aiSources = allTranslationSources.where((s) => s.isAi).toList();
-      expect(aiSources.length, 16);
+      expect(aiSources.length, 17);
       expect(aiSources.first.id, "ai:openai");
       expect(translationSourceById("ai:deepseek")!.name, contains("DeepSeek"));
       expect(translationSourceById("ai:agnes")!.name, contains("Agnes AI"));
@@ -348,6 +402,10 @@ void main() {
       expect(
         translationSourceById("ai:trustedrouter")!.name,
         contains("TrustedRouter"),
+      );
+      expect(
+        translationSourceById("ai:anubisrouter")!.name,
+        contains("Anubis Router"),
       );
       expect(translationSourceById("ai:gmicloud")!.name, contains("GMI Cloud"));
       for (final s in aiSources) {
@@ -359,6 +417,18 @@ void main() {
     test("legacy ai id migrates to the current provider source", () {
       expect(migrateSourceId("google"), "google");
       expect(migrateSourceId("ai:openai"), "ai:openai");
+    });
+
+    test("on-device sources are Bergamot and the companion app only", () {
+      expect(offlineSource.isOnDevice, isTrue);
+      expect(companionAppSource.isOnDevice, isTrue);
+      expect(companionAppSource.id, "davidv");
+      expect(companionAppSource.requiresConfig, isFalse);
+      expect(companionAppSource.isAi, isFalse);
+      for (final s in allTranslationSources) {
+        if (s.id == offlineSource.id || s.id == companionAppSource.id) continue;
+        expect(s.isOnDevice, isFalse, reason: s.id);
+      }
     });
   });
 }

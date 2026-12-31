@@ -767,6 +767,28 @@ class ModelProviderManager {
       ],
       allowCustomModel: true,
     ),
+    "anubisrouter": ModelProvider(
+      name: "anubisrouter",
+      displayedName: "Anubis Router",
+      apiUrl: "https://api.anubisrouter.com/v1/chat/completions",
+      models: [
+        ModelInfo("deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
+        ModelInfo("deepseek/deepseek-v4-pro", "DeepSeek V4 Pro"),
+        ModelInfo("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5"),
+        ModelInfo("anthropic/claude-haiku-5.5", "Claude Haiku 5.5"),
+        ModelInfo("openai/gpt-6.2-sol", "GPT-6.2 Sol"),
+        ModelInfo("google/gemini-4-argon", "Gemini 4 Argon"),
+        ModelInfo("x-ai/grok-4.7", "Grok 4.7"),
+        ModelInfo("moonshotai/kimi-k3", "Kimi K3"),
+        ModelInfo("z-ai/glm-5.3-flash", "GLM 5.3 Flash"),
+        ModelInfo(
+          "deepseek/deepseek-v4.1-flash-1017-abliterated",
+          "DeepSeek V4.1 Flash (uncensored)",
+        ),
+        ModelInfo("qwen/qwen4-35b-abliterated", "Qwen4 35B (uncensored)"),
+      ],
+      allowCustomModel: true,
+    ),
     "gmicloud": ModelProvider(
       name: "gmicloud",
       displayedName: "GMI Cloud",
@@ -1101,6 +1123,11 @@ class ModelProviderManager {
           throw Exception("API key is required to fetch Agnes AI models");
         }
         url = "https://apihub.agnes-ai.com/v1/models";
+      case "anubisrouter":
+        if (trimmedKey.isEmpty) {
+          throw Exception("API key is required to fetch Anubis Router models");
+        }
+        url = "https://api.anubisrouter.com/v1/models";
       case "openai_compatible":
         final base = (customApiUrl != null && customApiUrl.isNotEmpty)
             ? customApiUrl
