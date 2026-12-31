@@ -75,6 +75,19 @@ Then enable the provider in the translation source list: it shows up as its own 
 - **These settings are shared.** The provider selected in AI Settings also drives AI word explanation, chat, and quizzes, so the local model answers those as well.
 - **Check the address first.** If a request fails, open the API URL in a browser on the same device; no response there means the server is not running or not reachable, and the problem is outside Ciyue.
 
+## Offline entry translation (Android)
+
+Entry translation (the translate action inside a dictionary entry) can also run fully offline on Android, without any network. Two interchangeable engines provide it:
+
+- **Bergamot (built-in)** — models are downloaded from the Resource Store (`bergamot-runtime` plus one package per language pair). No extra app is required, and default entry translation runs through it.
+- **Offline Translator companion app** — if you have [Offline Translator](https://f-droid.org/packages/dev.davidv.translator/) installed, Ciyue reuses its language packs through a private interface. Its translation quality is generally better and faster once its app is set up.
+
+Both engines ship small CPU-optimized models designed for privacy and availability, not for peak quality. Keep these expectations in mind:
+
+- **Treat offline engines as a fallback.** When you are online, switching the default entry translation source to an online or AI source gives noticeably better results.
+- **Every model pair involves English.** A combination between two non-English languages (say Japanese → Chinese) pivots through English (ja → en → zh), so quality degrades a little on each hop. That is inherent to the model layout, not a bug — for high-quality direct translation between such languages, use an online or AI source.
+- **The first translation with a pair is slow** (several seconds) while the model loads into memory. The companion app keeps its models loaded, so it gets faster after the first use.
+
 ## Disclaimer
 
 ::: warning Please read

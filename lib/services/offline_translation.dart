@@ -1,6 +1,18 @@
+import "package:ciyue/services/bergamot/local_engine.dart"
+    show identifyLanguage;
 import "package:ciyue/services/entry_translation_cache.dart";
+import "package:ciyue/services/offline_translator.dart" show offlineCode;
 import "package:ciyue/services/translation_sources.dart";
 import "package:material_ui/material_ui.dart";
+
+/// The companion app hosts only X↔English translation models and its AIDL
+/// translates a single pair, so any other source/target combination must
+/// pivot through English.
+@visibleForTesting
+bool companionNeedsEnglishPivot(String source, String target) {
+  final from = offlineCode(source);
+  return from.isNotEmpty && from != "en" && offlineCode(target) != "en";
+}
 
 /// Translate [texts] one by one through [translate], tolerating individual
 /// refusals while bounding the total failure window to [deadline]. Once the
@@ -53,9 +65,11 @@ Future<List<String>> translateEntrySnippets(
 }
 
 /// Translates [texts] with the entry translation source selected by the user:
-/// - on-device Bergamot: single batch call
+/// - on-device Bergamot: single batch call (the engine pivots through English
+///   for pairs that do not exist)
 /// - on-device companion app: cached per-snippet calls with deadline-bounded
-///   fault tolerance
+///   fault tolerance; the companion only hosts X↔English pairs, so non-English
+///   combinations pivot through English explicitly
 /// - any configured online/AI source: per-snippet [TranslationSource.translate]
 ///   with the same deadline-bounded fault tolerance
 /// Shared by the entry translation UIs so source dispatch lives in one place.
@@ -65,18 +79,41 @@ Future<List<String>> translateEntryWithSource(
   String source,
   String target, {
   bool Function()? shouldCancel,
-}) {
+}) async {
   final id = entryTranslationSource.value;
   final selected = translationSourceById(id);
   if (selected == null || selected.isOnDevice) {
-    return offlineTranslationBackend.value == companionAppSource.id
-        ? translateEntrySnippets(
-            texts,
-            target,
-            source: source,
-            shouldCancel: shouldCancel,
-          )
-        : offlineSource.batch(texts, source, target);
+    if (offlineTranslationBackend.value == companionAppSource.id) {
+      // The companion detects the language itself for "auto", but that is too
+      // late to decide on an English pivot: it would detect ja and then fail
+      // on the missing ja→zh pair. Identify here first; on failure fall back
+      // to the companion's own detection.
+      var resolvedSource = source;
+      if (source == "auto") {
+        try {
+          resolvedSource = await identifyLanguage(texts.join("\n"));
+        } catch (_) {}
+      }
+      if (!companionNeedsEnglishPivot(resolvedSource, target)) {
+        return translateEntrySnippets(
+          texts,
+          target,
+          source: source,
+          shouldCancel: shouldCancel,
+        );
+      }
+      // Firefox translation models only exist as X↔English pairs and the
+      // companion's AIDL translates a single pair without pivoting, so a
+      // ja→zh request would fail outright. Route it ja→en→zh; the cache and
+      // deadline-bounded fault tolerance apply to both legs.
+      return _translateCompanionPivot(
+        texts,
+        resolvedSource,
+        target,
+        shouldCancel,
+      );
+    }
+    return offlineSource.batch(texts, source, target);
   }
   return translateEntrySnippets(
     texts,
@@ -87,6 +124,26 @@ Future<List<String>> translateEntryWithSource(
       sourceLanguage: source,
       targetLanguage: target,
     )).text,
+    shouldCancel: shouldCancel,
+  );
+}
+
+Future<List<String>> _translateCompanionPivot(
+  List<String> texts,
+  String source,
+  String target,
+  bool Function()? shouldCancel,
+) async {
+  final midway = await translateEntrySnippets(
+    texts,
+    "en",
+    source: source,
+    shouldCancel: shouldCancel,
+  );
+  return translateEntrySnippets(
+    midway,
+    target,
+    source: "en",
     shouldCancel: shouldCancel,
   );
 }

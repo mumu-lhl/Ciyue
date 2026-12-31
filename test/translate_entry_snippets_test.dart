@@ -1,7 +1,18 @@
-import "package:ciyue/ui/core/word_display/entry_translation.dart";
+import "package:ciyue/services/offline_translation.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("companionNeedsEnglishPivot covers non-English combinations", () {
+    // ja→zh needs the pivot; en-involved pairs and "auto" (which the companion
+    // detects itself) do not.
+    expect(companionNeedsEnglishPivot("ja", "zh"), isTrue);
+    expect(companionNeedsEnglishPivot("de", "fr"), isTrue);
+    expect(companionNeedsEnglishPivot("zh_TW", "ja"), isTrue);
+    expect(companionNeedsEnglishPivot("en", "zh"), isFalse);
+    expect(companionNeedsEnglishPivot("zh", "en"), isFalse);
+    expect(companionNeedsEnglishPivot("auto", "zh"), isFalse);
+  });
+
   test(
     "deadline expiry preserves collected successes and skips the rest",
     () async {

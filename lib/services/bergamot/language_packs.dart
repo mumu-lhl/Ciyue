@@ -29,6 +29,12 @@ Future<Map<String, String>> installedBergamotDirs() async {
   return dirs;
 }
 
+/// Install directory of the shared runtime, or null when it is not installed.
+Future<String?> installedBergamotRuntimeDir() async {
+  final dirs = await installedBergamotDirs();
+  return dirs[bergamotRuntimeItemId];
+}
+
 /// Language pairs available locally: requires the runtime plus the pair's
 /// model files to be installed from the Store.
 Future<Set<String>> installedPairs() async {
@@ -49,12 +55,14 @@ Future<Set<String>> installedPairs() async {
   return installed;
 }
 
-/// Whether [pairDir] contains the decoded model files (`model`, `lex`, `vocab`).
+/// Whether [pairDir] contains the decoded model files: `model`, `lex`, and
+/// either a single `vocab` (unidirectional pairs) or the split `srcvocab` +
+/// `trgvocab` pair (bidirectional pairs).
 Future<bool> pairFilesComplete(String pairDir) async {
   final files = await pairFileNames(pairDir);
-  return files.containsKey("model") &&
-      files.containsKey("lex") &&
-      files.containsKey("vocab");
+  if (!files.containsKey("model") || !files.containsKey("lex")) return false;
+  return files.containsKey("vocab") ||
+      (files.containsKey("srcvocab") && files.containsKey("trgvocab"));
 }
 
 /// `stem -> filename` map for files in [dir].
