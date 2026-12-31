@@ -1719,6 +1719,8 @@
   "@storeMirrorNone": {},
   "storeMirrorCustom": "自定义代理前缀",
   "@storeMirrorCustom": {},
+  "storeMirrorJsdelivr": "国内镜像（jsDelivr + hf-mirror）",
+  "@storeMirrorJsdelivr": {},
   "storeCustomMirrorPrefix": "自定义镜像前缀",
   "@storeCustomMirrorPrefix": {},
   "storeOfficialSource": "官方源",
