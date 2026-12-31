@@ -613,6 +613,24 @@ items:
         apiUrl,
       );
     });
+
+    test("rewrites huggingface.co to hf-mirror.com in CN mirror mode only", () {
+      const url =
+          "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx";
+      expect(
+        applyStoreMirror(url, mode: StoreMirrorMode.jsdelivr),
+        "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx",
+      );
+      expect(applyStoreMirror(url, mode: StoreMirrorMode.none), url);
+      expect(
+        applyStoreMirror(
+          url,
+          mode: StoreMirrorMode.custom,
+          customPrefix: "https://gh-proxy.com",
+        ),
+        url,
+      );
+    });
   });
 
   group("matchStoreAssetPattern", () {
