@@ -363,6 +363,9 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
     final preset = ref.watch(
       settingsProvider.select((settings) => settings.mobileToolbarPreset),
     );
+    final showTabControls = ref.watch(
+      settingsProvider.select((settings) => settings.showMobileTabControls),
+    );
     final secondaryPlacement = ref.watch(
       settingsProvider.select(
         (settings) => settings.entrySecondaryActionsPlacement,
@@ -388,38 +391,45 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
         icon: const Icon(Icons.arrow_forward_rounded),
         onPressed: homeModel.canGoForward ? () => homeModel.goForward() : null,
       ),
-      IconButton(
-        tooltip: locale.newTab,
-        icon: const Icon(Icons.add_rounded),
-        onPressed: () => homeModel.newTab(),
-      ),
-      Tooltip(
-        message: locale.tabs,
-        child: InkWell(
-          onTap: () => homeModel.toggleTabOverview(),
-          borderRadius: BorderRadius.circular(7),
-          child: Container(
-            width: 26,
-            height: 26,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: colorScheme.onSurfaceVariant,
-                width: 1.8,
+      // The tab controls are a matter of taste, not state: lookups reuse the
+      // current tab, so readers who want a single-tab bar turn them off in
+      // settings. A modified click from an external keyboard or mouse can
+      // still open another tab, so the overflow menu offers the tab overview
+      // once more than one tab exists.
+      if (showTabControls) ...[
+        IconButton(
+          tooltip: locale.newTab,
+          icon: const Icon(Icons.add_rounded),
+          onPressed: () => homeModel.newTab(),
+        ),
+        Tooltip(
+          message: locale.tabs,
+          child: InkWell(
+            onTap: () => homeModel.toggleTabOverview(),
+            borderRadius: BorderRadius.circular(7),
+            child: Container(
+              width: 26,
+              height: 26,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: colorScheme.onSurfaceVariant,
+                  width: 1.8,
+                ),
+                borderRadius: BorderRadius.circular(7),
               ),
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Text(
-              "${homeModel.tabs.length}",
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurfaceVariant,
-                fontSize: 12,
+              child: Text(
+                "${homeModel.tabs.length}",
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
               ),
             ),
           ),
         ),
-      ),
+      ],
       PopupMenuButton<String>(
         tooltip: locale.more,
         icon: const Icon(Icons.more_vert_rounded),
@@ -471,6 +481,9 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
               break;
             case "edit_ai":
               editAIExplanation(context, ref, word);
+              break;
+            case "tab_overview":
+              homeModel.toggleTabOverview();
               break;
             case "close_tab":
               homeModel.closeTab(homeModel.activeTabIndex);
@@ -568,6 +581,17 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
                 ),
               ),
             ],
+            if (!showTabControls && homeModel.tabs.length > 1)
+              PopupMenuItem(
+                value: "tab_overview",
+                child: Row(
+                  children: [
+                    const Icon(Icons.tab_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(locale.tabs),
+                  ],
+                ),
+              ),
             PopupMenuItem(
               value: "close_tab",
               child: Row(
@@ -648,9 +672,10 @@ class _MobileWordBottomBarState extends ConsumerState<MobileWordBottomBar> {
             child: twoRows
                 ? Column(
                     children: [
-                      // Split the five navigation buttons so neither row is
-                      // lopsided: [+ N ⋮] above, [← → 🔊] below. When screen
-                      // paging is on, one paging button goes to each row.
+                      // Bottom row keeps back/forward; the rest (new tab, tab
+                      // count, ⋮ — subject to the tab-controls setting) goes
+                      // above, so neither row is lopsided. When screen paging
+                      // is on, one paging button goes to each row.
                       Expanded(
                         child: Row(
                           key: const ValueKey("bottomDoubleTopRow"),

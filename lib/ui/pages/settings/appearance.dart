@@ -17,6 +17,7 @@ import "appearance/e_ink_mode_switch.dart";
 import "appearance/entry_secondary_actions_placement_selector.dart";
 import "appearance/group_name_in_app_bar_switch.dart";
 import "appearance/language_selector.dart";
+import "appearance/mobile_tab_controls_switch.dart";
 import "appearance/mobile_toolbar_preset_selector.dart";
 import "appearance/more_options_button_switch.dart";
 import "appearance/panel_header_alignment_selector.dart";
@@ -73,15 +74,12 @@ class AppearanceSettingsPage extends StatelessWidget {
                 const SettingsGroupCard(
                   children: [
                     DictionarySwitchStyleSelector(),
+                    EntrySecondaryActionsPlacementSelector(),
                     PanelHeaderStyleSelector(),
                     PanelHeaderAlignmentSelector(),
                     SearchbarLocationSelector(),
                     TabBarPositionSelector(),
                     MobileToolbarPresetSelector(),
-                    EntrySecondaryActionsPlacementSelector(),
-                    SearchbarInWordDisplaySwitch(),
-                    SearchPaneSwitch(),
-                    ActionButtonLabelsSwitch(),
                     AdvanceSwitch(),
                   ],
                 ),
@@ -89,6 +87,10 @@ class AppearanceSettingsPage extends StatelessWidget {
                   const SizedBox(height: 16),
                   const SettingsGroupCard(
                     children: [
+                      MobileTabControlsSwitch(),
+                      SearchbarInWordDisplaySwitch(),
+                      SearchPaneSwitch(),
+                      ActionButtonLabelsSwitch(),
                       DrawerIconSwitch(),
                       MoreOptionsButtonSwitch(),
                       GroupNameInAppBarSwitch(),

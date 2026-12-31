@@ -117,6 +117,11 @@ class Settings extends ChangeNotifier {
   late PanelHeaderAlignment panelHeaderAlignment;
   late MobileToolbarPreset mobileToolbarPreset;
   late EntrySecondaryActionsPlacement entrySecondaryActionsPlacement;
+
+  /// Whether the phone-sized entry bottom bar shows the new-tab button and
+  /// the tab count. Readers who never want more than one tab can hide them;
+  /// the controls only matter for managing a multi-tab session.
+  late bool showMobileTabControls;
   late MouseGestureAction rockerGestureAction;
   late MouseGestureAction wheelGestureAction;
 
@@ -364,6 +369,8 @@ class Settings extends ChangeNotifier {
       (preset) => preset.name == legacyMobileToolbarPreset,
       orElse: () => MobileToolbarPreset.bottomSingle,
     );
+
+    showMobileTabControls = prefs.getBool("showMobileTabControls") ?? true;
 
     entrySecondaryActionsPlacement = EntrySecondaryActionsPlacement.values
         .firstWhere(
@@ -751,6 +758,12 @@ class Settings extends ChangeNotifier {
   ) async {
     entrySecondaryActionsPlacement = placement;
     await prefs.setString("entrySecondaryActionsPlacement", placement.name);
+    notifyListeners();
+  }
+
+  Future<void> setShowMobileTabControls(bool value) async {
+    showMobileTabControls = value;
+    await prefs.setBool("showMobileTabControls", value);
     notifyListeners();
   }
 

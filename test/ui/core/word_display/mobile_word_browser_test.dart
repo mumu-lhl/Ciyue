@@ -77,6 +77,7 @@ void main() {
     settings.eInkMode = false;
     settings.screenPaging = false;
     settings.mobileToolbarPreset = MobileToolbarPreset.bottomSingle;
+    settings.showMobileTabControls = true;
     settings.entrySecondaryActionsPlacement =
         EntrySecondaryActionsPlacement.floating;
     await prefs.remove(entryFloatingStarPositionKey);
@@ -168,6 +169,144 @@ void main() {
       expect(forwardButton.onPressed, isNull);
 
       expect(find.text("1"), findsOneWidget);
+    },
+  );
+
+  testWidgets("hiding tab controls removes the new-tab and tab-count buttons", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    settings.showMobileTabControls = false;
+
+    final homeModel = HomeModel();
+    await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      find.descendant(
+        of: find.byType(MobileWordBottomBar),
+        matching: find.byIcon(Icons.add_rounded),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MobileWordBottomBar),
+        matching: find.text("1"),
+      ),
+      findsNothing,
+    );
+    // Navigation itself is untouched: back/forward stay in the bar.
+    expect(
+      find.descendant(
+        of: find.byType(MobileWordBottomBar),
+        matching: find.byIcon(Icons.arrow_back_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MobileWordBottomBar),
+        matching: find.byIcon(Icons.arrow_forward_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("hiding tab controls keeps the double-row bar balanced", (
+    tester,
+  ) async {
+    usePhoneSurface(tester);
+    settings.mobileToolbarPreset = MobileToolbarPreset.bottomDouble;
+    settings.showMobileTabControls = false;
+
+    final homeModel = HomeModel();
+    await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey("bottomDoubleTopRow")),
+        matching: find.byIcon(Icons.add_rounded),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey("bottomDoubleTopRow")),
+        matching: find.byIcon(Icons.more_vert_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Row>(find.byKey(const ValueKey("bottomDoubleBottomRow")))
+          .children
+          .length,
+      3,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    "hidden tab controls keep a tab overview entry in the overflow menu",
+    (tester) async {
+      usePhoneSurface(tester);
+      settings.showMobileTabControls = false;
+
+      final homeModel = HomeModel();
+      homeModel.openWordInNewTab("apple");
+      homeModel.openWordInNewTab("banana");
+
+      await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text("Tabs"), findsOneWidget);
+      await tester.tap(find.text("Tabs"));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(MobileTabOverview), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    "tab overview entry stays out of the menu with visible controls or one tab",
+    (tester) async {
+      usePhoneSurface(tester);
+      final homeModel = HomeModel();
+      await tester.pumpWidget(buildTestWidget(homeModel: homeModel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Visible controls already offer the tab count button.
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text("Tabs"), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Hidden controls with a single tab have nothing to switch between.
+      await settings.setShowMobileTabControls(false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text("Tabs"), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 
