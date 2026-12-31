@@ -69,7 +69,7 @@ void main() {
   });
 
   test("fetchModels lists the models of the key by their exact ID", () async {
-    const id = "deepseek/deepseek-v4.1-flash-1017-abliterated";
+    const id = "deepseek/deepseek-v4.1-flash-1214-abliterated";
     final adapter = _RecordingAdapter({
       "object": "list",
       "data": [

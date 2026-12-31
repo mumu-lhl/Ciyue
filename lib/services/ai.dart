@@ -782,7 +782,7 @@ class ModelProviderManager {
         ModelInfo("moonshotai/kimi-k3", "Kimi K3"),
         ModelInfo("z-ai/glm-5.3-flash", "GLM 5.3 Flash"),
         ModelInfo(
-          "deepseek/deepseek-v4.1-flash-1017-abliterated",
+          "deepseek/deepseek-v4.1-flash-1214-abliterated",
           "DeepSeek V4.1 Flash (uncensored)",
         ),
         ModelInfo("qwen/qwen4-35b-abliterated", "Qwen4 35B (uncensored)"),
