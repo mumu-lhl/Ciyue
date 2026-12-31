@@ -298,7 +298,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // Hidden controls with a single tab have nothing to switch between.
-      settings.showMobileTabControls = false;
+      await settings.setShowMobileTabControls(false);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
