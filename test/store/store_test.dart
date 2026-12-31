@@ -300,6 +300,44 @@ items:
       expect(model.extract, isFalse);
     });
 
+    test("parses Bergamot translation model metadata and digests", () {
+      const yaml = """
+schemaVersion: 1
+items:
+  - id: bergamot-en-fa
+    type: translation_model
+    name: Bergamot English → Persian
+    author: BrowserMT / davidv
+    license: Apache-2.0
+    sourceUrl: https://offline-translator.davidv.dev/
+    languages:
+      - en
+      - fa
+    format: bergamot
+    source:
+      type: direct
+      files:
+        - url: https://offline-translator.davidv.dev/model.bin.gz
+          filename: model.enfa.intgemm.alphas.bin.gz
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          bytes: 17141051
+""";
+
+      final warnings = <String>[];
+      final catalog = StoreCatalogParser.parse(yaml, onWarning: warnings.add);
+
+      expect(warnings, isEmpty);
+      final model = catalog.items.single;
+      expect(model.type, StoreItemType.translationModel);
+      expect(model.format, StoreItemFormat.bergamot);
+      expect(model.extract, isFalse);
+      expect(model.languages, ["en", "fa"]);
+      final file = model.source.directFiles.single;
+      expect(file.filename, "model.enfa.intgemm.alphas.bin.gz");
+      expect(file.sha256, "a" * 64);
+      expect(file.bytes, 17141051);
+    });
+
     test("skips OCR model items without writing systems", () {
       const yaml = """
 schemaVersion: 1

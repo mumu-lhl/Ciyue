@@ -326,13 +326,26 @@ class _PersonalDictionaryEntryEditorPageState
                           ),
                         )
                       : SingleChildScrollView(
-                          padding: const EdgeInsets.all(16),
+                          padding: EdgeInsets.only(
+                            left: 16,
+                            right: 16,
+                            top: 16,
+                            // See the Hunspell page: keep the last row clear of the navigation bar.
+                            bottom:
+                                16 + MediaQuery.viewPaddingOf(context).bottom,
+                          ),
                           child: SelectionArea(
                             child: GptMarkdown(_bodyController.text),
                           ),
                         )
                 : Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.only(
+                      left: 16,
+                      right: 16,
+                      top: 16,
+                      // See the Hunspell page: keep the last row clear of the navigation bar.
+                      bottom: 16 + MediaQuery.viewPaddingOf(context).bottom,
+                    ),
                     child: Column(
                       children: [
                         TextField(
