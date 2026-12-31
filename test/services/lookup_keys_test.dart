@@ -96,11 +96,12 @@ void main() {
         sqlLikeVariants("école"),
         containsAll(["école", "École", "ÉCOLE"]),
       );
-      expect(sqlLikeVariants("т*", wildcard: true), containsAll(["т*", "Т*"]));
+      expect(sqlLikeVariants("т*"), containsAll(["т*", "Т*"]));
     });
 
     test("ASCII and caseless queries keep only width variants", () {
       expect(sqlLikeVariants("test"), ["test", "ｔｅｓｔ"]);
+      expect(sqlLikeVariants("t*"), ["t*", "ｔ*"]);
       expect(sqlLikeVariants("کتاب"), ["کتاب"]);
     });
   });

@@ -1245,25 +1245,7 @@ void main() {
       FullTextIndexRow(rowid: 10, headword: "動詞", body: "品詞の一つ"),
     ];
 
-    test("fuzzy suggestions rank exact matches across widths first", () async {
-      final service = await makeFtsService(const [
-        FullTextIndexRow(rowid: 1, headword: "ｃｕｔ", body: ""),
-        FullTextIndexRow(rowid: 2, headword: "cat", body: ""),
-      ]);
-      final lookup = makeLookup(
-        dictionary: FakeDictionarySource(id: 1, entries: const {}),
-        morphology: FakeMorphology(stemsResult: const []),
-        enabled: false,
-      );
-      final result = await lookup.searchSuggestions(
-        "ｃａｔ",
-        mode: SearchMode.fuzzy,
-        fullText: service,
-      );
-      expect(result.dictionarySuggestions, ["cat", "ｃｕｔ"]);
-    });
-
-    test("fuzzy and wildcard reach non-ASCII case spellings", () async {
+    test("wildcard reaches non-ASCII case spellings", () async {
       final service = await makeFtsService(const [
         FullTextIndexRow(rowid: 1, headword: "Тест", body: ""),
         FullTextIndexRow(rowid: 2, headword: "École", body: ""),
@@ -1273,15 +1255,13 @@ void main() {
         morphology: FakeMorphology(stemsResult: const []),
         enabled: false,
       );
-      for (final (mode, query, expected) in const [
-        (SearchMode.fuzzy, "тест", "Тест"),
-        (SearchMode.fuzzy, "école", "École"),
-        (SearchMode.wildcard, "те*", "Тест"),
-        (SearchMode.wildcard, "éco*", "École"),
+      for (final (query, expected) in const [
+        ("те*", "Тест"),
+        ("éco*", "École"),
       ]) {
         final result = await lookup.searchSuggestions(
           query,
-          mode: mode,
+          mode: SearchMode.wildcard,
           fullText: service,
         );
         expect(result.dictionarySuggestions, contains(expected));
@@ -1303,7 +1283,7 @@ void main() {
           for (final pane in [paneFirst, !paneFirst])
             lookup.searchSuggestions(
               pane ? "Ｔｅｓｔ" : "Ｗｏｒｄ",
-              mode: SearchMode.fuzzy,
+              mode: SearchMode.wildcard,
               fullText: service,
               browseOrder: pane,
               isCurrent: pane ? () => true : null,
@@ -1327,13 +1307,19 @@ void main() {
         morphology: FakeMorphology(stemsResult: const []),
         enabled: false,
       );
-      for (final mode in [SearchMode.fuzzy, SearchMode.wildcard]) {
-        final results = await Future.wait([
-          lookup.searchSuggestions("Te", mode: mode, fullText: service),
-          lookup.searchSuggestions("Test", mode: mode, fullText: service),
-        ]);
-        expect(results.last.dictionarySuggestions, contains("Test"));
-      }
+      final results = await Future.wait([
+        lookup.searchSuggestions(
+          "Te",
+          mode: SearchMode.wildcard,
+          fullText: service,
+        ),
+        lookup.searchSuggestions(
+          "Test",
+          mode: SearchMode.wildcard,
+          fullText: service,
+        ),
+      ]);
+      expect(results.last.dictionarySuggestions, contains("Test"));
       final result = await lookup.searchSuggestions(
         "Ｔ*",
         mode: SearchMode.wildcard,

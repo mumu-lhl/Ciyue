@@ -1,13 +1,13 @@
 # Search modes
 
-The search bar can look up words in six different ways. Tap the **mode
+The search bar can look up words in five different ways. Tap the **mode
 button** — it sits at the right edge of the search bar, and also in the
 expanded search view next to the clear (✕) button — to cycle through them.
 The current mode is shown by its icon, and on long-press by a tooltip such
 as "Search mode: Prefix". Your choice is saved and restored the next time
 you open Ciyue.
 
-The six modes, in cycle order:
+The five modes, in cycle order:
 
 | Mode | Icon | Matches | Needs the full-text index? |
 | --- | --- | --- | --- |
@@ -16,7 +16,6 @@ The six modes, in cycle order:
 | Multi-word | 🔗 | Headwords containing **every** term you type, not necessarily adjacent. | Yes |
 | Full text | 🔍 | Text **inside definitions**, not just headwords. | Yes |
 | Wildcard | `Icons.pattern` | Headwords matching a pattern with `*` and `?`. | Yes |
-| Fuzzy | `Icons.spellcheck` | Headwords within one typo of your query. | Yes |
 
 ## Prefix — the default
 
@@ -61,14 +60,6 @@ and `colour`, and `??d` matches three-letter words ending in `d`. SQL
 metacharacters such as `%` and `_` are treated as literal characters; only
 `*` and `?` are wildcards.
 
-## Fuzzy — tolerate a typo
-
-Matches headwords within **one edit** of your query: one insertion, deletion,
-substitution, or swap of two adjacent characters. Useful when you are not sure
-of the spelling. Queries must be 2 to 48 Unicode characters long. In the
-drop-down, exact matches are listed first, followed by other matches in
-headword order (the wide pane sorts by headword).
-
 ## The full-text index
 
 Every mode except Prefix reads from the **full-text index** that Ciyue builds
@@ -104,11 +95,10 @@ The order follows the mode, which is what makes that list worth scanning:
 | Multi-word | The headword |
 | Full text | The entries that matched, each with its surrounding text |
 | Wildcard | The headword |
-| Fuzzy | The headword |
 
 The drop-down under the search bar stops at 30 matches per dictionary, because
 a drop-down is for picking one; the pane asks for 200, because there it is a
-list to read. Only prefix works without an index: the other five need the
+list to read. Only prefix works without an index: the other four need the
 full-text index, and the pane reports its state instead of showing an empty
 column.
 

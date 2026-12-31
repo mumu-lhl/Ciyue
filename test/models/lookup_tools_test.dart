@@ -17,11 +17,10 @@ void main() {
     }
   });
 
-  test("fuzzy patterns accept 2..48 code points only", () {
-    expect(typoPatterns("a"), isEmpty);
-    expect(typoPatterns("a" * maxFuzzyQueryLength), isNotEmpty);
-    expect(typoPatterns("a" * (maxFuzzyQueryLength + 1)), isEmpty);
-    expect(typoPatterns("😀" * maxFuzzyQueryLength), isNotEmpty);
-    expect(typoPatterns("😀" * (maxFuzzyQueryLength + 1)), isEmpty);
+  test("wildcardPattern maps only * and ? and escapes SQL metacharacters", () {
+    expect(wildcardPattern("col*r?"), "col%r_");
+    expect(wildcardPattern("**a??"), "%a__");
+    expect(wildcardPattern("100%_!"), "100!%!_!!");
+    expect(wildcardPattern("  "), isEmpty);
   });
 }

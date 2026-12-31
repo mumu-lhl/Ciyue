@@ -40,34 +40,3 @@ Map<String, Uri> onlineDictionaries(String input) {
       ),
   };
 }
-
-/// Longest fuzzy query, in Unicode code points, that [typoPatterns] accepts.
-const int maxFuzzyQueryLength = 48;
-
-/// SQL LIKE alternatives for exactly one insertion, deletion, substitution
-/// or adjacent swap. Escape each Unicode scalar before joining alternatives.
-List<String> typoPatterns(String input) {
-  final runes = input.runes.take(maxFuzzyQueryLength + 1).toList();
-  if (runes.length < 2 || runes.length > maxFuzzyQueryLength) {
-    return const [];
-  }
-  final chars = runes
-      .map((r) => String.fromCharCode(r))
-      .map((c) => const {"!", "%", "_"}.contains(c) ? "!$c" : c)
-      .toList();
-  final patterns = <String>{};
-  for (var i = 0; i <= chars.length; i++) {
-    final left = chars.take(i).join();
-    final right = chars.skip(i + 1).join();
-    patterns.add("${left}_${chars.skip(i).join()}");
-    if (i == chars.length) break;
-    patterns.add("$left$right");
-    patterns.add("${left}_$right");
-    if (i + 1 < chars.length) {
-      patterns.add(
-        "$left${chars[i + 1]}${chars[i]}${chars.skip(i + 2).join()}",
-      );
-    }
-  }
-  return patterns.toList();
-}

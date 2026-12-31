@@ -13,8 +13,6 @@
   "@listUpdated": {},
   "listUpdateError": "更新失败，保留原有列表。",
   "@listUpdateError": {},
-  "searchModeFuzzy": "模糊查找",
-  "@searchModeFuzzy": {},
   "dnsUnavailable": "DNS 不可用，仅本地过滤",
   "@dnsUnavailable": {},
   "blockedRequests": "已拦截",

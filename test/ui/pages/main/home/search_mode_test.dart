@@ -134,6 +134,14 @@ void main() {
     await prefs.setString("searchMode", "fullText");
     expect(Settings().searchMode, SearchMode.fullText);
 
+    await prefs.setString("searchMode", "wildcard");
+    expect(Settings().searchMode, SearchMode.wildcard);
+
+    // A stored mode that no longer exists (fuzzy was removed) falls back to
+    // prefix, never throws.
+    await prefs.setString("searchMode", "fuzzy");
+    expect(Settings().searchMode, SearchMode.prefix);
+
     // An unknown stored value falls back to prefix, never throws.
     await prefs.setString("searchMode", "bogus");
     expect(Settings().searchMode, SearchMode.prefix);
@@ -199,45 +207,44 @@ void main() {
       return router;
     }
 
-    testWidgets("cycles prefix -> suffix -> multi-word -> full text", (
-      tester,
-    ) async {
-      final controller = SearchController();
-      addTearDown(controller.dispose);
-      final router = buildRouter(controller);
-      addTearDown(router.dispose);
+    testWidgets(
+      "cycles prefix -> suffix -> multi-word -> full text -> wildcard",
+      (tester) async {
+        final controller = SearchController();
+        addTearDown(controller.dispose);
+        final router = buildRouter(controller);
+        addTearDown(router.dispose);
 
-      await pumpBar(tester, controller: controller, router: router);
+        await pumpBar(tester, controller: controller, router: router);
 
-      expect(find.byTooltip("Search mode: Prefix"), findsOneWidget);
-      expect(find.byIcon(Icons.first_page), findsOneWidget);
+        expect(find.byTooltip("Search mode: Prefix"), findsOneWidget);
+        expect(find.byIcon(Icons.first_page), findsOneWidget);
 
-      await tester.tap(find.byTooltip("Search mode: Prefix"));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip("Search mode: Suffix"), findsOneWidget);
-      expect(prefs.getString("searchMode"), "suffix");
+        await tester.tap(find.byTooltip("Search mode: Prefix"));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip("Search mode: Suffix"), findsOneWidget);
+        expect(prefs.getString("searchMode"), "suffix");
 
-      await tester.tap(find.byTooltip("Search mode: Suffix"));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip("Search mode: Multi-word"), findsOneWidget);
-      expect(prefs.getString("searchMode"), "multiWord");
+        await tester.tap(find.byTooltip("Search mode: Suffix"));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip("Search mode: Multi-word"), findsOneWidget);
+        expect(prefs.getString("searchMode"), "multiWord");
 
-      await tester.tap(find.byTooltip("Search mode: Multi-word"));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip("Search mode: Full text"), findsOneWidget);
-      expect(prefs.getString("searchMode"), "fullText");
+        await tester.tap(find.byTooltip("Search mode: Multi-word"));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip("Search mode: Full text"), findsOneWidget);
+        expect(prefs.getString("searchMode"), "fullText");
 
-      await tester.tap(find.byTooltip("Search mode: Full text"));
-      await tester.pumpAndSettle();
-      expect(prefs.getString("searchMode"), "wildcard");
-      await tester.tap(find.byTooltip("Search mode: Wildcard (* ?)"));
-      await tester.pumpAndSettle();
-      expect(prefs.getString("searchMode"), "fuzzy");
-      await tester.tap(find.byTooltip("Search mode: Fuzzy"));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip("Search mode: Prefix"), findsOneWidget);
-      expect(prefs.getString("searchMode"), "prefix");
-    });
+        await tester.tap(find.byTooltip("Search mode: Full text"));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip("Search mode: Wildcard (* ?)"), findsOneWidget);
+        expect(prefs.getString("searchMode"), "wildcard");
+        await tester.tap(find.byTooltip("Search mode: Wildcard (* ?)"));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip("Search mode: Prefix"), findsOneWidget);
+        expect(prefs.getString("searchMode"), "prefix");
+      },
+    );
 
     testWidgets("long-press opens the mode list and picks a mode directly", (
       tester,
@@ -258,6 +265,8 @@ void main() {
       expect(find.text("Suffix"), findsOneWidget);
       expect(find.text("Multi-word"), findsOneWidget);
       expect(find.text("Full text"), findsOneWidget);
+      expect(find.text("Wildcard (* ?)"), findsOneWidget);
+      expect(find.text("Fuzzy"), findsNothing);
       expect(find.byIcon(Icons.check), findsOneWidget);
 
       await tester.tap(find.text("Full text"));

@@ -1101,7 +1101,6 @@
     "updateLocalAds": "Atualiza sa lista locale",
     "listUpdated": "Lista locale atualizada",
     "listUpdateError": "Atualizatzione fallida. Règulas pretzedentes mantentas.",
-    "searchModeFuzzy": "Aprossimativa",
     "dnsUnavailable": "DNS non disponìbile · filtru locale ebbia",
     "blockedRequests": "Rechestas blocadas",
     "unfilteredBrowser": "Aberi in su navigadore chene filtru",

@@ -549,18 +549,6 @@ class FullTextSearchService extends ChangeNotifier {
     );
   }
 
-  Future<List<FullTextHit>> searchFuzzy(
-    String query, {
-    int limit = 50,
-    bool browseOrder = false,
-    bool Function()? isCurrent,
-  }) => _searchReady(
-    (store, id) =>
-        store.searchFuzzyOne(id, query, limit: limit, browseOrder: browseOrder),
-    isCurrent: isCurrent,
-    headwordLimit: browseOrder ? limit : null,
-  );
-
   Future<List<FullTextHit>> searchWildcard(
     String query, {
     int limit = 50,

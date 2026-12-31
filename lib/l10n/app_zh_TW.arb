@@ -1481,8 +1481,6 @@
   "@listUpdated": {},
   "lookupOnline": "線上詞典",
   "@lookupOnline": {},
-  "searchModeFuzzy": "模糊查詢",
-  "@searchModeFuzzy": {},
   "searchModeWildcard": "萬用字元 (* ?)",
   "@searchModeWildcard": {},
   "storageBabylonCopies": "已轉換的 Babylon 副本",

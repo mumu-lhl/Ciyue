@@ -19,8 +19,10 @@ enum SearchMode {
 
   /// Matches inside definitions, served by the full-text index.
   fullText,
+
+  /// Headwords matching a `*`/`?` glob, served by SQL LIKE over the
+  /// headword column of the full-text index.
   wildcard,
-  fuzzy,
 }
 
 extension SearchModeCycle on SearchMode {

@@ -13,8 +13,6 @@
   "@listUpdated": {},
   "listUpdateError": "به‌روزرسانی ناموفق بود. فهرست قبلی حفظ شد.",
   "@listUpdateError": {},
-  "searchModeFuzzy": "جست‌وجوی تقریبی",
-  "@searchModeFuzzy": {},
   "dnsUnavailable": "DNS در دسترس نیست، فقط فیلتر محلی فعال است",
   "@dnsUnavailable": {},
   "blockedRequests": "درخواست‌های مسدودشده",

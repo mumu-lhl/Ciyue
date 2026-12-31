@@ -199,15 +199,15 @@ String _mapWidth(String value, {bool wildcard = false}) {
   );
 }
 
-/// Spellings to try for the SQL LIKE-backed modes (fuzzy and wildcard).
+/// Spellings to try for the SQL LIKE-backed wildcard mode.
 ///
 /// SQLite's LIKE and NOCASE collation fold ASCII case only, so a query like
-/// `тест` or `école` never reaches `Тест` / `École` on its own. A query with a
+/// `те*` or `éco*` never reaches `Тест` / `École` on its own. A query with a
 /// non-ASCII cased letter therefore crosses [widthVariants] with
 /// [caseVariants]; ASCII-only queries keep the width variants, where LIKE
 /// already folds case, and caseless scripts add no work.
-List<String> sqlLikeVariants(String word, {bool wildcard = false}) {
-  final widths = widthVariants(word, wildcard: wildcard);
+List<String> sqlLikeVariants(String word) {
+  final widths = widthVariants(word, wildcard: true);
   final hasNonAsciiCase = word.runes.any((rune) {
     if (rune <= 0x7F) return false;
     final char = String.fromCharCode(rune);

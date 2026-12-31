@@ -387,11 +387,13 @@ void main() {
     ];
     await service.ensureBuilt(dictionary);
     final expected = cannedRows.take(200).map((r) => r.headword);
-    final hits = await service.searchFuzzy("龘龘", limit: 200, browseOrder: true);
-    expect(hits.map((h) => h.headword), orderedEquals(expected));
-    expect((await service.searchFuzzy("龘龘")).first.headword, "龘龘");
     final wildcard = await service.searchWildcard("?龘", limit: 200);
     expect(wildcard.map((h) => h.headword), orderedEquals(expected));
+    final capped = await service.searchWildcard("?龘");
+    expect(
+      capped.map((h) => h.headword),
+      orderedEquals(cannedRows.take(50).map((r) => r.headword)),
+    );
   });
 
   test("dropDictionary removes the index", () async {
