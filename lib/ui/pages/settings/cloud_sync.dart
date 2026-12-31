@@ -651,6 +651,7 @@ class _CloudSyncSettingsPageState extends ConsumerState<CloudSyncSettingsPage> {
                         decoration: InputDecoration(
                           labelText: l10n.cloudSyncSftpFingerprint,
                           helperText: l10n.cloudSyncSftpFingerprintHint,
+                          helperMaxLines: 3,
                         ),
                         onChanged: (_) => _invalidatePreview(),
                       ),
