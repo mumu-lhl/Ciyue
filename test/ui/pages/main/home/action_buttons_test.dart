@@ -108,6 +108,10 @@ void main() {
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    // The switch lives in the Advanced card, which only renders once the
+    // Advanced toggle is on.
+    await settings.setAdvance(true);
+    addTearDown(() => settings.setAdvance(false));
 
     await tester.pumpWidget(
       ProviderScope(
