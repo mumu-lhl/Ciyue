@@ -29,6 +29,12 @@ Future<Map<String, String>> installedBergamotDirs() async {
   return dirs;
 }
 
+/// Install directory of the shared runtime, or null when it is not installed.
+Future<String?> installedBergamotRuntimeDir() async {
+  final dirs = await installedBergamotDirs();
+  return dirs[bergamotRuntimeItemId];
+}
+
 /// Language pairs available locally: requires the runtime plus the pair's
 /// model files to be installed from the Store.
 Future<Set<String>> installedPairs() async {
