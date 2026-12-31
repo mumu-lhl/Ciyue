@@ -340,7 +340,7 @@ class StoreItemEntry {
   /// Storage key used to track installed items, active downloads, and updates
   /// without colliding across different catalog sources.
   ///
-  /// Bergamot model ids ("bergamot-runtime", "bergamot-<pair>") are an app-wide
+  /// Bergamot model ids ("bergamot-runtime", `bergamot-<pair>`) are an app-wide
   /// convention: language_packs.dart looks them up as bare ids regardless of
   /// which catalog source the item came from, so they are never namespaced.
   String get storageKey {

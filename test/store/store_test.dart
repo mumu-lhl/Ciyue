@@ -737,7 +737,7 @@ items:
     );
     final official = StoreCatalogSource.official();
 
-    final yaml = '''
+    final yaml = """
 items:
   - id: bergamot-runtime
     type: translation_model
@@ -766,7 +766,7 @@ items:
     source:
       type: direct
       url: https://example.com/dict.zip
-''';
+""";
     final items = StoreCatalogParser.parse(yaml).items;
     final runtime = items[0];
     final dict = items[1];
