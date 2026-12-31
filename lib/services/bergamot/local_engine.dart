@@ -4,6 +4,7 @@ import "dart:io";
 import "dart:math";
 
 import "package:flutter/services.dart";
+import "package:ciyue/core/app_globals.dart" show talker;
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
 
 import "bergamot_script.dart";
@@ -43,9 +44,12 @@ Future<List<String>> translateLocally(
   final from = source == "auto"
       ? await identifyLanguage(texts.join("\n"))
       : source;
+  talker.info("Bergamot: language=$from target=$target texts=${texts.length}");
   final route = translationRoute(from, target);
+  talker.info("Bergamot: route=$route");
   if (route.isEmpty) return texts;
   final assets = await localAssets(route);
+  talker.info("Bergamot: assets=${assets.keys.toList()}");
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final random = Random.secure();
   final token = base64Url.encode(
@@ -113,13 +117,16 @@ Future<List<String>> translateLocally(
         }
       }
     });
+    final sw = Stopwatch()..start();
     await view.run().timeout(const Duration(seconds: 20));
     final controller = await ready.future.timeout(const Duration(seconds: 20));
+    talker.info("Bergamot: webview ready in ${sw.elapsedMilliseconds}ms");
     var result = texts;
     for (final pair in route) {
       final codes = pair.split("-");
       final files = await modelFilesForPair(pair);
       if (files.isEmpty) throw StateError("Missing Bergamot model for $pair");
+      talker.info("Bergamot: loading pair $pair");
       final answer = await controller
           .callAsyncJavaScript(
             functionBody: "return await window.runModel(source, target, sentences, files);",
@@ -137,6 +144,9 @@ Future<List<String>> translateLocally(
       }
       result = values.cast<String>().toList();
     }
+    talker.info(
+      "Bergamot: translated ${result.length} in ${sw.elapsedMilliseconds}ms",
+    );
     return result;
   } finally {
     await server.close(force: true);

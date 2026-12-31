@@ -404,7 +404,8 @@ Future<void> showEntryTranslation(
     );
     if (ok != true) throw StateError("Entry changed");
     _publishEntryPageTranslated(controller, true);
-  } catch (_) {
+  } catch (e, st) {
+    talker.warning("Entry translation failed: $e\n$st");
     if (context.mounted) {
       unawaited(
         ToastService.show(l.translationFailed, context, type: ToastType.error),

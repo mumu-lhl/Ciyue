@@ -3,3 +3,9 @@
 # OrtSession.run aborts the process with a ClassNotFoundException in JNI.
 -keep class ai.onnxruntime.** { *; }
 -dontwarn ai.onnxruntime.**
+
+# ML Kit on-device language identification (ciyue/local-language identify):
+# R8 full mode breaks its internal method-call handler, which then throws
+# NullPointerException on every identifyLanguage() call.
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
