@@ -29,7 +29,7 @@ void main() {
 
     expect(find.byIcon(Icons.translate), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsOneWidget);
-    expect(find.bySemanticsLabel("Translate entry"), findsOneWidget);
+    expect(find.bySemanticsLabel("Translate in page"), findsOneWidget);
     final fab = tester.widget<FloatingActionButton>(
       find.byType(FloatingActionButton),
     );
@@ -57,5 +57,24 @@ void main() {
 
     expect(find.byType(IconButton), findsNothing);
     expect(find.byIcon(Icons.translate), findsNothing);
+  });
+
+  test("one-tap action prioritises selection, then restore, then full", () {
+    expect(
+      entryTranslationAction(hasSelection: true, translated: true),
+      EntryTranslationAction.translateSelection,
+    );
+    expect(
+      entryTranslationAction(hasSelection: true, translated: false),
+      EntryTranslationAction.translateSelection,
+    );
+    expect(
+      entryTranslationAction(hasSelection: false, translated: true),
+      EntryTranslationAction.restore,
+    );
+    expect(
+      entryTranslationAction(hasSelection: false, translated: false),
+      EntryTranslationAction.translateFull,
+    );
   });
 }

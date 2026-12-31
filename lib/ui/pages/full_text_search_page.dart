@@ -299,6 +299,10 @@ class _FullTextSearchPageState extends ConsumerState<FullTextSearchPage> {
           // list would overflow the column.
           Expanded(
             child: ListView(
+              // See the Hunspell page: keep the last row clear of the navigation bar.
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewPaddingOf(context).bottom,
+              ),
               children: [
                 ...pending.map(statusRow),
                 if (_searching)

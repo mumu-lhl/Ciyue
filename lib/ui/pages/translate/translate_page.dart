@@ -13,6 +13,7 @@ import "package:ciyue/ui/core/language_names.dart";
 import "package:ciyue/ui/core/language_picker.dart";
 import "package:ciyue/ui/core/custom_context_menu.dart";
 import "package:ciyue/ui/pages/image_ocr/image_ocr_picker.dart";
+import "package:ciyue/ui/pages/main/main.dart";
 import "package:ciyue/ui/pages/translate/translate_history_page.dart";
 import "package:ciyue/ui/pages/translate/translate_settings_page.dart";
 import "package:ciyue/utils.dart";
@@ -40,10 +41,19 @@ class _AiTranslatePageState extends State<AiTranslatePage> {
   void initState() {
     super.initState();
     _viewModel = AiTranslateViewModel();
+    MainPage.pendingTranslateText.addListener(_consumePendingTranslateText);
+  }
+
+  void _consumePendingTranslateText() {
+    final text = MainPage.pendingTranslateText.value;
+    if (text == null || text.isEmpty) return;
+    MainPage.pendingTranslateText.value = null;
+    _viewModel.setInputText(text);
   }
 
   @override
   void dispose() {
+    MainPage.pendingTranslateText.removeListener(_consumePendingTranslateText);
     _viewModel.dispose();
     super.dispose();
   }
