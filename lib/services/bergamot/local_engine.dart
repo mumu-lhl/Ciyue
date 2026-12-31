@@ -3,9 +3,9 @@ import "dart:convert";
 import "dart:io";
 import "dart:math";
 
-import "package:flutter/foundation.dart" show visibleForTesting;
+import "package:flutter/foundation.dart" show mapEquals, visibleForTesting;
 import "package:flutter/services.dart";
-import "package:ciyue/core/app_globals.dart" show talker;
+import "package:ciyue/core/app_globals.dart" show storeInstalledItemDao, talker;
 import "package:flutter_inappwebview/flutter_inappwebview.dart";
 import "package:path/path.dart" as p;
 
@@ -41,12 +41,23 @@ Future<String> identifyLanguage(String text) async {
 /// different pair reuses the WebView but reloads the model, and an idle
 /// session is torn down to release memory.
 class _BergamotSession {
-  _BergamotSession(this.server, this.view, this.controller, this.assets);
+  _BergamotSession(
+    this.server,
+    this.view,
+    this.controller,
+    this.assets,
+    this.installationMarks,
+  );
 
   final HttpServer server;
   final HeadlessInAppWebView view;
   final InAppWebViewController controller;
   final Map<String, File> assets;
+
+  /// Installed-at timestamp of every item backing [assets]. A pack update
+  /// overwrites the same paths, so file checks cannot detect it; comparing
+  /// these marks invalidates the loaded model instead.
+  final Map<String, DateTime> installationMarks;
   Timer? idleTimer;
   bool disposed = false;
 
@@ -108,7 +119,7 @@ Future<List<String>> _translateLocally(
   talker.info("Bergamot: route=$route");
   if (route.isEmpty) return texts;
 
-  var session = await _ensureBergamotSession(route);
+  final session = await _ensureBergamotSession(route);
   try {
     return await _runRoute(session, route, texts);
   } catch (e) {
@@ -117,13 +128,20 @@ Future<List<String>> _translateLocally(
     // a cold start before giving up.
     talker.warning("Bergamot: session translation failed, retrying: $e");
     await _discardBergamotSession(session);
-    session = await _ensureBergamotSession(route);
-    return _runRoute(session, route, texts);
+    final replacement = await _ensureBergamotSession(route);
+    try {
+      return await _runRoute(replacement, route, texts);
+    } catch (_) {
+      // The retry failed too; do not keep an untrusted session alive.
+      await _discardBergamotSession(replacement);
+      rethrow;
+    }
   }
 }
 
 /// Returns the kept-alive session for [route], rebuilding it when the model
-/// files have been uninstalled or the previous session was torn down.
+/// files have been uninstalled or updated, or the previous session was torn
+/// down.
 Future<_BergamotSession> _ensureBergamotSession(List<String> route) async {
   final existing = _activeBergamotSession;
   if (existing != null && !existing.disposed) {
@@ -137,16 +155,48 @@ Future<_BergamotSession> _ensureBergamotSession(List<String> route) async {
         }
       }
     }
-    if (intact) {
-      existing.idleTimer?.cancel();
+    final marks = await _installationMarks(route);
+    final updated = !mapEquals(marks, existing.installationMarks);
+    if (!intact || updated) {
+      // A pack update overwrites the same paths, so the worker may still hold
+      // the old model: reuse is unsafe either way.
+      await _discardBergamotSession(existing);
+    } else {
+      // Acquire assets before cancelling the idle timer: a validation failure
+      // (e.g. an uninstalled pair) must leave the teardown schedule intact.
       final assets = await _assetsForRoute(route);
-      existing.assets.clear();
-      existing.assets.addAll(assets);
-      return existing;
+      if (existing.disposed) {
+        // The idle timer fired while the assets were being checked.
+        await existing.dispose();
+      } else {
+        existing.idleTimer?.cancel();
+        existing.assets
+          ..clear()
+          ..addAll(assets);
+        existing.installationMarks
+          ..clear()
+          ..addAll(marks);
+        return existing;
+      }
     }
-    await _discardBergamotSession(existing);
   }
   return _startBergamotSession(route);
+}
+
+/// Installed-at timestamps of the items backing [route], used to detect pack
+/// updates that overwrite files in place.
+Future<Map<String, DateTime>> _installationMarks(List<String> route) async {
+  final wanted = {
+    bergamotRuntimeItemId,
+    for (final pair in route) "$bergamotPairPrefix$pair",
+  };
+  final marks = <String, DateTime>{};
+  for (final row in await storeInstalledItemDao.all()) {
+    if (wanted.contains(row.itemId)) {
+      marks[row.itemId] = row.installedAt;
+    }
+  }
+  return marks;
 }
 
 Future<_BergamotSession> _startBergamotSession(List<String> route) async {
@@ -215,10 +265,25 @@ Future<_BergamotSession> _startBergamotSession(List<String> route) async {
     }
   });
   final sw = Stopwatch()..start();
-  await view.run().timeout(const Duration(seconds: 20));
-  final controller = await ready.future.timeout(const Duration(seconds: 20));
+  InAppWebViewController controller;
+  try {
+    await view.run().timeout(const Duration(seconds: 20));
+    controller = await ready.future.timeout(const Duration(seconds: 20));
+  } catch (_) {
+    // The session object does not exist yet; release the raw resources so
+    // repeated failures cannot leak servers or WebViews.
+    await server.close(force: true);
+    await view.dispose();
+    rethrow;
+  }
   talker.info("Bergamot: webview ready in ${sw.elapsedMilliseconds}ms");
-  final session = _BergamotSession(server, view, controller, assets);
+  final session = _BergamotSession(
+    server,
+    view,
+    controller,
+    assets,
+    await _installationMarks(route),
+  );
   _activeBergamotSession = session;
   _scheduleIdleTeardown(session);
   return session;
