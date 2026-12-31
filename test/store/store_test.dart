@@ -728,6 +728,74 @@ items:
     });
   });
 
+  group("StoreItemEntry.storageKey", () {
+    const custom = StoreCatalogSource(
+      id: "custom_1",
+      name: "Community",
+      url: "https://example.com/a.yaml",
+      enabled: true,
+    );
+    final official = StoreCatalogSource.official();
+
+    final yaml = '''
+items:
+  - id: bergamot-runtime
+    type: translation_model
+    name: Bergamot Runtime
+    description: Shared Bergamot WASM runtime.
+    author: BrowserMT
+    license: MPL-2.0
+    sourceUrl: https://github.com/browsermt/bergamot-translator
+    format: bergamot
+    extract: false
+    source:
+      type: direct
+      files:
+        - url: https://example.com/runtime.tgz
+          filename: runtime.tgz
+          sha256: 9011be93222d839d7448ffdf00549d53ce8f541fd782ffc79779d1756397c41f
+  - id: some-dict
+    type: dictionary
+    name: Some Dictionary
+    description: A dictionary.
+    author: Someone
+    license: MIT
+    sourceUrl: https://example.com/
+    format: stardict
+    extract: true
+    source:
+      type: direct
+      url: https://example.com/dict.zip
+''';
+    final items = StoreCatalogParser.parse(yaml).items;
+    final runtime = items[0];
+    final dict = items[1];
+
+    test("bergamot items keep bare ids across catalog sources", () {
+      // language_packs.dart looks Bergamot models up by bare id regardless of
+      // the catalog source, so custom sources must not namespace them.
+      expect(
+        StoreItemEntry(source: custom, item: runtime).storageKey,
+        "bergamot-runtime",
+      );
+      expect(
+        StoreItemEntry(source: official, item: runtime).storageKey,
+        "bergamot-runtime",
+      );
+    });
+
+    test("non-bergamot items stay namespaced for custom sources", () {
+      expect(
+        StoreItemEntry(source: custom, item: dict).storageKey,
+        "custom_1::some-dict",
+      );
+      expect(
+        StoreItemEntry(source: official, item: dict).storageKey,
+        "some-dict",
+      );
+    });
+  });
+
   group("StoreService.fetchCatalogs", () {
     setUpAll(() async {
       await settings.setStoreMirrorMode(StoreMirrorMode.none);
