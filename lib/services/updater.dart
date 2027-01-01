@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:ffi" show Abi;
 import "dart:io";
 
 import "package:ciyue/core/app_globals.dart";
@@ -37,9 +38,11 @@ class Updater {
   ///
   /// macOS is excluded for now: the signed update feed and release packaging
   /// do not produce macOS entries yet, so macOS clients fall back to the
-  /// legacy GitHub Releases check below.
+  /// legacy GitHub Releases check below. So does Windows on Arm64, because the
+  /// feed has no architectures and would replace the app with the x64 one.
   static bool get supportsDesktopUpdates =>
-      Platform.isWindows || Platform.isLinux;
+      Platform.isWindows && Abi.current() != Abi.windowsArm64 ||
+      Platform.isLinux;
 
   /// Public feed URL used by the desktop updater.
   static Uri get appArchiveUrl {
