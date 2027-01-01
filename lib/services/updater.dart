@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:ffi" show Abi;
 import "dart:io";
 
 import "package:ciyue/core/app_globals.dart";
@@ -37,9 +38,14 @@ class Updater {
   ///
   /// macOS is excluded for now: the signed update feed and release packaging
   /// do not produce macOS entries yet, so macOS clients fall back to the
-  /// legacy GitHub Releases check below.
+  /// legacy GitHub Releases check below. So does Windows on Arm64, because the
+  /// feed has no architectures and would replace the app with the x64 one.
   static bool get supportsDesktopUpdates =>
-      Platform.isWindows || Platform.isLinux;
+      supportsDesktopUpdatesOn(Abi.current());
+
+  /// [supportsDesktopUpdates] for a given [abi], such as `windows_arm64`.
+  static bool supportsDesktopUpdatesOn(Abi abi) =>
+      abi == Abi.windowsX64 || "$abi".startsWith("linux_");
 
   /// Public feed URL used by the desktop updater.
   static Uri get appArchiveUrl {
@@ -232,7 +238,30 @@ class Updater {
         releaseBody: body,
       );
     }
-    return latestVersion != packageInfo.version;
+    return isNewerVersion(
+      installedVersion: packageInfo.version,
+      latestVersion: latestVersion,
+    );
+  }
+
+  /// Whether [latestVersion] is newer than [installedVersion]. The latest
+  /// release can be older, for example after switching from preview to stable.
+  ///
+  /// On macOS, Flutter turns 2.0.0-beta.1 into 2.0.0.1, which cannot be
+  /// ordered. In that case, any different version counts as newer.
+  static bool isNewerVersion({
+    required String installedVersion,
+    required String latestVersion,
+  }) {
+    try {
+      final installed = desktop_updater.DesktopVersionInfo.parse(
+        installedVersion,
+      );
+      final latest = desktop_updater.DesktopVersionInfo.parse(latestVersion);
+      return latest.version!.compareTo(installed.version!) > 0;
+    } on FormatException {
+      return latestVersion != installedVersion;
+    }
   }
 
   static Future<void> _autoUpdateDesktop() async {

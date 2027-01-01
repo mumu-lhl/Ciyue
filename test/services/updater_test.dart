@@ -1,7 +1,42 @@
+import "dart:ffi" show Abi;
+
 import "package:ciyue/services/updater.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  test("signed desktop updates are for Windows x64 and Linux", () {
+    expect(Updater.supportsDesktopUpdatesOn(Abi.windowsX64), isTrue);
+    expect(Updater.supportsDesktopUpdatesOn(Abi.linuxX64), isTrue);
+    expect(Updater.supportsDesktopUpdatesOn(Abi.linuxArm64), isTrue);
+    // The feed would replace the Arm64 app with the x64 one.
+    expect(Updater.supportsDesktopUpdatesOn(Abi.windowsArm64), isFalse);
+    expect(Updater.supportsDesktopUpdatesOn(Abi.macosArm64), isFalse);
+  });
+
+  group("Updater.isNewerVersion", () {
+    bool isNewer(String latest, {required String than}) =>
+        Updater.isNewerVersion(installedVersion: than, latestVersion: latest);
+
+    test("reports newer releases only", () {
+      expect(isNewer("2.10.0", than: "2.9.0"), isTrue);
+      expect(isNewer("2.4.0", than: "2.4.0"), isFalse);
+      expect(isNewer("2.3.0", than: "2.4.0"), isFalse);
+    });
+
+    test("orders preview releases", () {
+      expect(isNewer("2.5.0-beta.1", than: "2.4.0"), isTrue);
+      expect(isNewer("2.5.0-beta.10", than: "2.5.0-beta.9"), isTrue);
+      expect(isNewer("2.5.0", than: "2.5.0-beta.1"), isTrue);
+      // Regression: after switching from preview to stable, the older stable
+      // release was reported as an update.
+      expect(isNewer("2.4.0", than: "2.5.0-beta.1"), isFalse);
+    });
+
+    test("falls back to inequality for macOS preview versions", () {
+      expect(isNewer("2.5.0-beta.2", than: "2.5.0.1"), isTrue);
+    });
+  });
+
   group("Updater.displayVersion", () {
     test("strips a leading v from stable and preview tags", () {
       expect(Updater.displayVersion("v2.2.0"), "2.2.0");

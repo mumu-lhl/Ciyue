@@ -10,6 +10,10 @@ on:
         required: false
         type: string
         default: "ci"
+      arch:
+        required: false
+        type: string
+        default: "x64"
       artifact_name:
         required: false
         type: string
@@ -41,7 +45,9 @@ on:
 jobs:
   build-windows:
     name: Build Windows (${{ inputs.workflow_profile }})
-    runs-on: windows-latest
+    runs-on: ${{ inputs.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    # A failed Arm64 build must not hold back a release.
+    continue-on-error: ${{ inputs.arch == 'arm64' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -114,9 +120,19 @@ jobs:
           }
 
       - uses: subosito/flutter-action@v2
+        if: ${{ inputs.arch == 'x64' }}
         with:
           flutter-version: ${{ inputs.flutter_version }}
           cache: true
+
+      # Flutter has no SDK download for Windows Arm64. A clone fetches the Arm64
+      # Dart SDK and engine by itself.
+      - name: Set up Flutter for Arm64
+        if: ${{ inputs.arch == 'arm64' }}
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch "${{ inputs.flutter_version }}" https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\flutter"
+          "$env:RUNNER_TEMP\flutter\bin" >> $env:GITHUB_PATH
 
       - name: Install dependencies
         run: flutter pub get
@@ -216,9 +232,9 @@ jobs:
       - name: Normalize Flutter Windows bundle path
         shell: pwsh
         run: |
-          $legacyReleaseDir = "build/windows/x64/runner/Release"
+          $legacyReleaseDir = "build/windows/${{ inputs.arch }}/runner/Release"
           $legacyReleasePath = [System.IO.Path]::GetFullPath($legacyReleaseDir)
-          $releaseDir = Get-ChildItem -Path "build/windows/x64" -Directory -Recurse |
+          $releaseDir = Get-ChildItem -Path "build/windows/${{ inputs.arch }}" -Directory -Recurse |
             Where-Object {
               $_.FullName -match '[\\/]runner[\\/]Release$' -and
               [System.IO.Path]::GetFullPath($_.FullName) -ne $legacyReleasePath
@@ -248,7 +264,7 @@ jobs:
           # omit the older VS2022 redist directory that this workflow used to copy
           # from. Prefer redist CRT directories when present, but fall back to the
           # runner's installed x64 CRT DLLs so CI artifacts can still be uploaded.
-          $releaseDir = "build/windows/x64/runner/Release"
+          $releaseDir = "build/windows/${{ inputs.arch }}/runner/Release"
           $dllNames = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
 
           $visualStudioRoots = @()
@@ -269,7 +285,7 @@ jobs:
             if (Test-Path $redistRoot) {
               $candidateDirs += Get-ChildItem $redistRoot -Directory |
                 Sort-Object Name -Descending |
-                ForEach-Object { Get-ChildItem (Join-Path $_.FullName "x64") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue }
+                ForEach-Object { Get-ChildItem (Join-Path $_.FullName "${{ inputs.arch }}") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue }
             }
           }
           $candidateDirs += Join-Path $env:SystemRoot "System32"
@@ -300,7 +316,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.artifact_name }}-unsigned-app
-          path: build/windows/x64/runner/Release/ciyue.exe
+          path: build/windows/${{ inputs.arch }}/runner/Release/ciyue.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -342,7 +358,7 @@ jobs:
             throw "Signed ciyue.exe failed release signature validation (Status: $($signature.Status), Message: $($signature.StatusMessage))"
           }
 
-          Copy-Item -Path $signed.FullName -Destination "build/windows/x64/runner/Release/ciyue.exe" -Force
+          Copy-Item -Path $signed.FullName -Destination "build/windows/${{ inputs.arch }}/runner/Release/ciyue.exe" -Force
           Write-Host "Installed signed ciyue.exe (Status: $($signature.Status), Signer: $($signature.SignerCertificate.Subject))"
 
       - name: Upload runtime bundle
@@ -350,7 +366,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.artifact_name }}
-          path: build/windows/x64/runner/Release/
+          path: build/windows/${{ inputs.arch }}/runner/Release/
           if-no-files-found: error
 
       - name: Install Inno Setup
@@ -359,7 +375,7 @@ jobs:
 
       - name: Compression
         if: ${{ inputs.package_release_artifacts }}
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ciyue-windows.zip
+        run: Compress-Archive -Path build/windows/${{ inputs.arch }}/runner/Release/* -DestinationPath ciyue-windows.zip
 
       - name: Build exe
         if: ${{ inputs.package_release_artifacts }}
@@ -378,7 +394,7 @@ jobs:
           }
 
           Write-Host "Building installer for Ciyue $appVersion"
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$appVersion" inno_setup.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$appVersion" "/DArch=${{ inputs.arch }}" inno_setup.iss
           if ($LASTEXITCODE -ne 0) {
             throw "ISCC.exe failed with exit code $LASTEXITCODE"
           }
@@ -434,12 +450,20 @@ jobs:
           Copy-Item -Path $signed.FullName -Destination "ciyue-installer.exe" -Force
           Write-Host "Installed signed ciyue-installer.exe (Status: $($signature.Status), Signer: $($signature.SignerCertificate.Subject))"
 
+      # Signing expects the usual file names, so the Arm64 files are renamed last.
+      - name: Rename Arm64 release artifacts
+        if: ${{ inputs.package_release_artifacts && inputs.arch == 'arm64' }}
+        shell: pwsh
+        run: |
+          Rename-Item ciyue-installer.exe ciyue-installer-arm64.exe
+          Rename-Item ciyue-windows.zip ciyue-windows-arm64.zip
+
       - name: Upload release artifacts
         if: ${{ inputs.package_release_artifacts }}
         uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.artifact_name }}
           path: |
-            ciyue-installer.exe
-            ciyue-windows.zip
+            ciyue-installer*.exe
+            ciyue-windows*.zip
           if-no-files-found: error

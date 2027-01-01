@@ -74,6 +74,18 @@ jobs:
       enable_build_cache: true
       package_release_artifacts: true
 
+  build-windows-arm64:
+    needs: check-activity
+    if: needs.check-activity.outputs.should_run == 'true'
+    uses: ./.github/workflows/windows-build.yml
+    with:
+      flutter_version: 3.50.3
+      workflow_profile: nightly
+      arch: arm64
+      include_metadata_defines: true
+      artifact_name: Windows-arm64
+      package_release_artifacts: true
+
   build-linux:
     needs: check-activity
     if: needs.check-activity.outputs.should_run == 'true'
@@ -117,6 +129,7 @@ jobs:
         build-android,
         build-android-full,
         build-windows,
+        build-windows-arm64,
         build-linux,
         build-macos,
         build-flatpak,
@@ -160,7 +173,7 @@ jobs:
 
       - uses: ncipollo/release-action@v1
         with:
-          artifacts: "APK/ciyue-*-release.apk,APK-FULL/ciyue-*-full.apk,Windows/*,Linux/*,macOS/*,Flatpak/ciyue-x86_64.flatpak,Extension/*"
+          artifacts: "APK/ciyue-*-release.apk,APK-FULL/ciyue-*-full.apk,Windows/*,Windows-arm64/*,Linux/*,macOS/*,Flatpak/ciyue-x86_64.flatpak,Extension/*"
           tag: "nightly"
           name: "Nightly Build"
           body: ${{ steps.release_body.outputs.body }}

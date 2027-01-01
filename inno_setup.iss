@@ -7,6 +7,10 @@
   #error MyAppVersion is undefined. Pass the app version from pubspec.yaml via ISCC.exe /DMyAppVersion=<version>
 #endif
 
+#ifndef Arch
+  #define Arch "x64"
+#endif
+
 [Setup]
 AppName=Ciyue
 AppVersion={#MyAppVersion}
@@ -18,9 +22,12 @@ OutputBaseFilename=ciyue-installer
 Compression=lzma
 SolidCompression=yes
 LicenseFile=LICENSE
+#if Arch == "arm64"
+ArchitecturesAllowed=arm64
+#endif
 
 [Files]
-Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "build\windows\{#Arch}\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Ciyue"; Filename: "{app}\Ciyue.exe"
