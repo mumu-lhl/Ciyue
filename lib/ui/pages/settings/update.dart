@@ -142,6 +142,7 @@ class CheckForUpdates extends StatelessWidget {
               context,
             );
           }
+          return;
         }
         if (update.isUpdateAvailable) {
           if (context.mounted) {

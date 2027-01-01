@@ -26,9 +26,14 @@ class UpdateAvailable extends StatelessWidget {
         ),
         TextButton(
           onPressed: () async {
-            final url = settings.updateChannel == UpdateChannel.nightly
-                ? "https://github.com/mumu-lhl/Ciyue/releases/tag/nightly"
-                : "https://github.com/mumu-lhl/Ciyue/releases/latest";
+            final url = switch (settings.updateChannel) {
+              UpdateChannel.stable =>
+                "https://github.com/mumu-lhl/Ciyue/releases/latest",
+              UpdateChannel.preview =>
+                "https://github.com/mumu-lhl/Ciyue/releases/tag/v${update.version}",
+              UpdateChannel.nightly =>
+                "https://github.com/mumu-lhl/Ciyue/releases/tag/nightly",
+            };
             if (await canLaunchUrl(Uri.parse(url))) {
               unawaited(launchUrl(Uri.parse(url)));
             }
